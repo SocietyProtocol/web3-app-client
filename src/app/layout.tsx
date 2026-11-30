@@ -10,6 +10,7 @@ import { TopLoader } from "@/components/TopLoader/TopLoader";
 import { HydrationBoundary, dehydrate } from "@tanstack/react-query";
 import { getQueryClient } from "@/lib/tanstack-query";
 import { fetchAuctionStatus } from "@/data/auction/utils";
+import { auctionStatusQueryKey } from "@/data/auction/queryKeys";
 import { env } from "@/lib/env";
 import PostHogPageView from "@/components/PostHogPageView";
 
@@ -44,13 +45,18 @@ export default async function RootLayout({
   const queryClient = getQueryClient();
 
   if (env.auctionId !== undefined) {
-    await queryClient.prefetchQuery({
-      queryKey: ["auction", env.auctionId],
-      queryFn: () =>
-        env.auctionId
-          ? fetchAuctionStatus(env.auctionId)
-          : Promise.resolve(undefined),
-    });
+    // The status dot in the sidebar (useAuctionStatus), on every page. Not
+    // the auction page's key: this is the four-field AuctionStatus shape.
+    // The layout is rendered at build time and useAuctionStatus never
+    // refetches, so only an indexed auction is handed over: its end time does
+    // not change. Without one the browser asks for itself, or the dot would
+    // stay inactive until the next deploy.
+    const status = await fetchAuctionStatus(env.auctionId).catch(
+      () => undefined,
+    );
+    if (status?.auctionDetail) {
+      queryClient.setQueryData(auctionStatusQueryKey(env.auctionId), status);
+    }
   } else {
     console.warn("Auction ID is not set. Skipping auction data prefetch.");
   }

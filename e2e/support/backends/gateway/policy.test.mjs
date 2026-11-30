@@ -9,7 +9,7 @@ import { CommunitySortOption, CommunityTier } from "@/data/communities/types";
 import { fetchCommunities } from "@/data/communities/utils";
 import { CommunityMembersSortOption } from "@/data/community-members/types";
 import { MAX_NAME_MATCHES, fetchCommunityMembers } from "@/data/community-members/utils";
-import { fetchUsers } from "@/data/users/utils";
+import { MAX_ID_IN, fetchExistingUserIds, fetchUsers } from "@/data/users/utils";
 import { GATEWAY_SOURCE, PERSISTED_DOCUMENTS, gatewayRefusal } from "./policy.mjs";
 
 const graph = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -124,6 +124,24 @@ describe("the app's own filters", () => {
     const sent = await variablesOf(() => fetchUsers({ searchText: "ada lovelace" }));
     expect(JSON.stringify(sent.at(-1).where)).toContain("metadata_");
     for (const variables of sent) expect(answer("Users", variables)).toBeUndefined();
+  });
+
+  it("the old-wallet lookup's id_in chunk is as long as the gateway allows, and no longer", () => {
+    const lookup = (length) => ({
+      first: MAX_ID_IN,
+      skip: 0,
+      orderBy: "profile__createdAt",
+      orderDirection: "asc",
+      where: { id_in: Array.from({ length }, (_, index) => address(index + 1)), profile_not: null },
+    });
+    expect(answer("Users", lookup(MAX_ID_IN))).toBeUndefined();
+    expect(answer("Users", lookup(MAX_ID_IN + 1))).toEqual(LIMITS);
+  });
+
+  it("the recipient hints' one Users lookup for their Light Accounts passes", async () => {
+    const sent = await variablesOf(() => fetchExistingUserIds([1, 2, 3, 4, 5].map(address)));
+    expect(sent).toHaveLength(1);
+    expect(answer("Users", sent[0])).toBeUndefined();
   });
 
   it("the badges list with a search, every filter and every sort passes", async () => {

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchAuctionStatus } from "./utils";
+import { auctionStatusQueryKey } from "./queryKeys";
 import { useNow } from "@/hooks/useNow";
 import { useMemo } from "react";
 import { AuctionStatusEnum } from "@/components/Auction/types";
@@ -7,7 +8,7 @@ import { env } from "@/lib/env";
 
 export const useAuctionStatus = () => {
   const { data, isLoading } = useQuery({
-    queryKey: ["auctionStatus", env.auctionId],
+    queryKey: auctionStatusQueryKey(env.auctionId),
     queryFn: () => {
       if (env.auctionId === undefined) {
         return undefined;

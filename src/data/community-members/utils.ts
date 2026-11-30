@@ -12,6 +12,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { requireGraphData } from "@/lib/graph-response";
 import { MILLISECONDS_PER_MINUTE, TEN_MINUTES_IN_MS } from "@/consts/time";
 import { defaultOptions } from "./consts";
+import { NAME_MATCH_QUERY_KEY_PREFIX } from "./queryKeys";
 import {
   CommunityMembersQueryOptions,
   CommunityMembersSortOption,
@@ -80,10 +81,11 @@ export const NAME_MATCH_STALE_TIME_MS = 5 * MILLISECONDS_PER_MINUTE;
  * Cache key of the name-match lookup. Holds only what the lookup's
  * variables depend on: no sort, page size or skip. It sits under
  * "community-members", so the mutations that invalidate the member lists
- * (a mint or burn changes who is a member) mark it stale too.
+ * (a mint or burn changes who is a member) mark it stale too; see
+ * NAME_MATCH_QUERY_KEY_PREFIX for the order those keys must be listed in.
  */
 export const nameMatchQueryKey = (communityId: string, searchText: string) =>
-  ["community-members", "name-match", communityId, searchText] as const;
+  [...NAME_MATCH_QUERY_KEY_PREFIX, communityId, searchText] as const;
 
 /**
  * fetchNameMatchedMemberIds through the query cache, so pages and sort

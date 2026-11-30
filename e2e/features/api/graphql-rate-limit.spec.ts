@@ -1,12 +1,22 @@
 import { expect, test } from "../../fixtures";
 import { directoryMember } from "../../support/builders/accounts-directory";
-import { GRAPHQL_BURST, neighbourOf, useUpGraphqlAllowance, watchGraphqlAnswers } from "../../support/graphql-limit";
+import {
+  GRAPHQL_TEST_BUDGET,
+  graphqlBudgetEnv,
+  neighbourOf,
+  useUpGraphqlAllowance,
+  watchGraphqlAnswers,
+} from "../../support/graphql-limit";
 import { ProfileDetails } from "../../support/pages/profile-details";
 
 /**
  * The /api/graphql rate limit as a visitor meets it (the route's contract
- * is P8 in graphql-contract.api.spec.ts). The limit is a bucket of sixty
- * requests per Cloudflare visitor IP that refills one a second.
+ * is P8 in graphql-contract.api.spec.ts). The limit is a bucket per
+ * Cloudflare visitor IP; by default it holds 600 requests and refills ten a
+ * second, far more than these pages ask. These tests run on a second app
+ * server with a tight budget from the environment (sixty, refilling one a
+ * second: GRAPHQL_RATE_LIMIT_BURST, GRAPHQL_RATE_LIMIT_PER_SECOND), the same
+ * code, so the allowance can be used up and watched refilling.
  *
  * The page is a public profile, /user/<address>, of a member pushed as an
  * overlay: it needs no wallet and asks /api/graphql for a handful of
@@ -14,6 +24,8 @@ import { ProfileDetails } from "../../support/pages/profile-details";
  */
 
 test.describe("the /api/graphql rate limit in the browser", () => {
+  test.use({ appEnv: graphqlBudgetEnv(GRAPHQL_TEST_BUDGET) });
+
   test(
     "P9: a visitor gets the page although a neighbour behind the same Cloudflare edge has used up their allowance",
     { tag: ["@core"] },
@@ -29,7 +41,7 @@ test.describe("the /api/graphql rate limit in the browser", () => {
       // allowance as well.
       const neighbour = { "cf-connecting-ip": neighbourOf(testIp), "x-forwarded-for": testIp };
       const { served } = await useUpGraphqlAllowance(api, neighbour);
-      expect(served).toBeGreaterThanOrEqual(GRAPHQL_BURST);
+      expect(served).toBeGreaterThanOrEqual(GRAPHQL_TEST_BUDGET.burst);
 
       const answers = watchGraphqlAnswers(page);
       const profile = new ProfileDetails(page);

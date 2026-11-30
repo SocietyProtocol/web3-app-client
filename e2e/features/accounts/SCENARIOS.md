@@ -17,11 +17,11 @@ a self-funded user operation): re-read `src/lib/outpost-routing.ts` before autom
 
 | ID | Scenario | Persona | Needs | Tag | Test |
 |---|---|---|---|---|---|
-| F1 | /accounts lists cards; infinite scroll loads more | LO | G | @smoke | `accounts-directory.spec.ts`. The test seeds more than two pages; the cards' avatars use the images of the directory's pages and send no `User` request of their own. Like F2 to F5 it also ends with "no request of the directory was refused with 429" (a visitor has a burst of 60 /api/graphql requests that refills one a second) |
-| F2 | Search by name or address; URL param persists on reload; clear | LO | G | @core | `accounts-directory.spec.ts`; no request refused with 429 |
-| F3 | Sort Newest / Name | LO | G | @core | `accounts-directory.spec.ts`; no request refused with 429 |
-| F4 | Role filter (Governors, Contributors, Core Team, Advisors, Moderators, Basic) | LO | G | @core | `accounts-directory.spec.ts`; no request refused with 429 |
-| F5 | Each migrated member appears once (old wallet hidden once its Society address has a profile) | LO | G | @core | `accounts-directory.spec.ts`. The test seeds more than two pages; no request refused with 429 |
+| F1 | /accounts lists cards; infinite scroll loads more | LO | G | @smoke | `accounts-directory.spec.ts`. The test seeds more than two pages; the cards' avatars use the images of the directory's pages and send no `User` request of their own. Like F2 to F5 it also ends with "no request of the directory was refused with 429" (a visitor has a burst of 600 /api/graphql requests that refills ten a second) and "a page view's budget, a tenth of that (sixty at once, one a second), would have refused none of them either" |
+| F2 | Search by name or address; URL param persists on reload; clear | LO | G | @core | `accounts-directory.spec.ts`; no request refused with 429, none over a page view's budget |
+| F3 | Sort Newest / Name | LO | G | @core | `accounts-directory.spec.ts`; no request refused with 429, none over a page view's budget |
+| F4 | Role filter (Governors, Contributors, Core Team, Advisors, Moderators, Basic) | LO | G | @core | `accounts-directory.spec.ts`; no request refused with 429, none over a page view's budget |
+| F5 | Each migrated member appears once (old wallet hidden once its Society address has a profile) | LO | G | @core | `accounts-directory.spec.ts`. The test seeds more than two pages; no request refused with 429, none over a page view's budget |
 | F6 | Empty result "No accounts found"; GraphQL error state | LO | G | @edge | `accounts-directory.spec.ts`: two tests |
 | F7 | "Setup Account" button for a connected user without a profile | NEW | W G | @core | `accounts-directory.spec.ts`: three tests, one of them for an address the subgraph knows without a profile |
 | F8 | /user/<address> read-only profile (no Edit, no Manage referrals); `?edit=true` on it is ignored: the read-only profile, no edit form, for a connected member, for a visitor without a wallet (no prompt to connect) and on the member's own owner wallet (the form saves the Society address) | LO, MEM | W G C | @smoke | `public-profile.spec.ts`: four tests (the `?edit=true` cases are @core, @core and @edge) |

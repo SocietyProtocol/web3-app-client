@@ -6,7 +6,10 @@ import {
   hydrate,
   type DehydratedState,
 } from "@tanstack/react-query";
-import { auctionQueryKey, auctionStatusQueryKey } from "@/data/auction/queryKeys";
+import {
+  auctionQueryKey,
+  auctionStatusQueryKey,
+} from "@/data/auction/queryKeys";
 
 // The root layout and the auction page are async server components: they are
 // called as functions and the dehydrated state they hand to the browser is
@@ -16,7 +19,12 @@ const fullAuction = {
   auctionDetail: { id: "7", auctionId: "7", orders: [], exactOrder: null },
 };
 const statusOnly = {
-  auctionDetail: { id: "7", auctionId: "7", chainId: "1", endTimeTimestamp: "1" },
+  auctionDetail: {
+    id: "7",
+    auctionId: "7",
+    chainId: "1",
+    endTimeTimestamp: "1",
+  },
 };
 
 const auction = vi.hoisted(() => ({
@@ -35,11 +43,17 @@ vi.mock("@mui/material/InitColorSchemeScript", () => ({ default: () => null }));
 vi.mock("@rainbow-me/rainbowkit/styles.css", () => ({}));
 vi.mock("../globals.css", () => ({}));
 vi.mock("../providers", () => ({ Providers: () => null }));
-vi.mock("@/components/Layout/LayoutContent", () => ({ LayoutContent: () => null }));
+vi.mock("@/components/Layout/LayoutContent", () => ({
+  LayoutContent: () => null,
+}));
 vi.mock("@/components/TopLoader/TopLoader", () => ({ TopLoader: () => null }));
 vi.mock("@/components/PostHogPageView", () => ({ default: () => null }));
-vi.mock("@/components/Auction/AuctionContext", () => ({ AuctionProvider: () => null }));
-vi.mock("@/components/Auction/AuctionDetails", () => ({ AuctionDetails: () => null }));
+vi.mock("@/components/Auction/AuctionContext", () => ({
+  AuctionProvider: () => null,
+}));
+vi.mock("@/components/Auction/AuctionDetails", () => ({
+  AuctionDetails: () => null,
+}));
 vi.mock("@/components/Auction/AuctionDetailsSkeleton", () => ({
   AuctionDetailsSkeleton: () => null,
 }));
@@ -57,7 +71,9 @@ const dehydratedStates = (node: ReactNode): DehydratedState[] => {
   if (Array.isArray(node)) return node.flatMap(dehydratedStates);
   if (!isValidElement<Record<string, unknown>>(node)) return [];
   const own =
-    node.type === HydrationBoundary ? [node.props.state as DehydratedState] : [];
+    node.type === HydrationBoundary
+      ? [node.props.state as DehydratedState]
+      : [];
   return [...own, ...dehydratedStates(node.props.children as ReactNode)];
 };
 
@@ -78,26 +94,58 @@ describe("auction data handed from the server to the browser", () => {
     const tree = await RootLayout({ children: null });
     const cache = browserCache(dehydratedStates(tree));
 
-    expect(cache.getQueryData(auctionStatusQueryKey(AUCTION_ID))).toEqual(statusOnly);
+    expect(cache.getQueryData(auctionStatusQueryKey(AUCTION_ID))).toEqual(
+      statusOnly,
+    );
     // useAuction never refetches (staleTime Infinity), so status-shaped data
     // here would stand in for the full auction on the auction page.
     expect(cache.getQueryData(auctionQueryKey(AUCTION_ID))).toBeUndefined();
   });
 
-  it("the auction page hands over the full auction it prefetched", async () => {
+  it("the layout hands over no status when the auction is not indexed yet", async () => {
+    // useAuctionStatus never refetches and the layout is rendered at build
+    // time: a null status handed over would keep the dot inactive until the
+    // next deploy, so the browser must ask for itself.
+    auction.fetchAuctionStatus.mockResolvedValue({ auctionDetail: null });
+    const cache = browserCache(
+      dehydratedStates(await RootLayout({ children: null })),
+    );
+
+    expect(
+      cache.getQueryData(auctionStatusQueryKey(AUCTION_ID)),
+    ).toBeUndefined();
+  });
+
+  it("the layout renders when the status request fails", async () => {
+    auction.fetchAuctionStatus.mockRejectedValue(new Error("refused"));
+    const cache = browserCache(
+      dehydratedStates(await RootLayout({ children: null })),
+    );
+
+    expect(
+      cache.getQueryData(auctionStatusQueryKey(AUCTION_ID)),
+    ).toBeUndefined();
+  });
+
+  it("the auction page hands over no server-fetched auction", async () => {
+    // The page is prerendered at build time and useAuction never refetches
+    // (staleTime Infinity): a handed-over auction would freeze its prices
+    // and orders at build time. The browser fetches it.
     const tree = await AuctionPage();
     const cache = browserCache(dehydratedStates(tree));
 
-    expect(auction.fetchAuction).toHaveBeenCalledWith(AUCTION_ID);
-    expect(cache.getQueryData(auctionQueryKey(AUCTION_ID))).toEqual(fullAuction);
+    expect(auction.fetchAuction).not.toHaveBeenCalled();
+    expect(cache.getQueryData(auctionQueryKey(AUCTION_ID))).toBeUndefined();
   });
 
-  it("the auction page under the layout ends with the full auction and the status apart", async () => {
+  it("the auction page under the layout holds only the status", async () => {
     const layout = dehydratedStates(await RootLayout({ children: null }));
     const page = dehydratedStates(await AuctionPage());
     const cache = browserCache([...layout, ...page]);
 
-    expect(cache.getQueryData(auctionQueryKey(AUCTION_ID))).toEqual(fullAuction);
-    expect(cache.getQueryData(auctionStatusQueryKey(AUCTION_ID))).toEqual(statusOnly);
+    expect(cache.getQueryData(auctionQueryKey(AUCTION_ID))).toBeUndefined();
+    expect(cache.getQueryData(auctionStatusQueryKey(AUCTION_ID))).toEqual(
+      statusOnly,
+    );
   });
 });

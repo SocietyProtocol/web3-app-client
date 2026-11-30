@@ -47,13 +47,16 @@ export default async function RootLayout({
   if (env.auctionId !== undefined) {
     // The status dot in the sidebar (useAuctionStatus), on every page. Not
     // the auction page's key: this is the four-field AuctionStatus shape.
-    await queryClient.prefetchQuery({
-      queryKey: auctionStatusQueryKey(env.auctionId),
-      queryFn: () =>
-        env.auctionId
-          ? fetchAuctionStatus(env.auctionId)
-          : Promise.resolve(undefined),
-    });
+    // The layout is rendered at build time and useAuctionStatus never
+    // refetches, so only an indexed auction is handed over: its end time does
+    // not change. Without one the browser asks for itself, or the dot would
+    // stay inactive until the next deploy.
+    const status = await fetchAuctionStatus(env.auctionId).catch(
+      () => undefined,
+    );
+    if (status?.auctionDetail) {
+      queryClient.setQueryData(auctionStatusQueryKey(env.auctionId), status);
+    }
   } else {
     console.warn("Auction ID is not set. Skipping auction data prefetch.");
   }

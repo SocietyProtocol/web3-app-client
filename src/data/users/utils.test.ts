@@ -5,6 +5,7 @@ import {
   fetchMigratedLegacyAccounts,
   fetchUsers,
   isUnfilteredAccountRoles,
+  MAX_ID_IN,
 } from "./utils";
 
 const graph = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -26,6 +27,13 @@ vi.mock("@/consts/legacy-account-map.json", () => ({
       "0x00000000000000000000000000000000000000e3":
         "0x00000000000000000000000000000000000000A3",
     },
+    // A map longer than one gateway id_in list.
+    "5": Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [
+        `0x${(0xe000 + index).toString(16).padStart(40, "0")}`,
+        `0x${(0xa000 + index).toString(16).padStart(40, "0")}`,
+      ]),
+    ),
   },
 }));
 
@@ -164,6 +172,25 @@ describe("migrated legacy accounts", () => {
     expect(graph.execute.mock.calls[0][1].where.id_in).toEqual([
       "0x00000000000000000000000000000000000000a3",
     ]);
+  });
+
+  it("sends a long map in id_in lists the gateway accepts", async () => {
+    graph.execute.mockImplementation(async (_document, variables) => ({
+      data: { users: variables.where.id_in.map((id: string) => ({ id })) },
+    }));
+
+    const migrated = await fetchMigratedLegacyAccounts(5);
+
+    const lists = graph.execute.mock.calls.map(
+      ([, variables]) => variables.where.id_in as string[],
+    );
+    expect(lists.map((list) => list.length)).toEqual([MAX_ID_IN, 100 - MAX_ID_IN]);
+    expect(MAX_ID_IN).toBe(64);
+    for (const [, variables] of graph.execute.mock.calls) {
+      expect(variables.first).toBeLessThanOrEqual(1000);
+      expect(variables.first).toBeGreaterThanOrEqual(variables.where.id_in.length);
+    }
+    expect(migrated).toHaveLength(100);
   });
 
   it("skips the lookup when the chain has no legacy accounts", async () => {

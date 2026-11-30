@@ -16,8 +16,12 @@ import { defaultOptions } from "./consts";
 import { UserQueryOptions } from "./types";
 import { appChainId, getLegacyMap } from "./legacyAccounts";
 
-/** Subgraph page cap; the migrated-account lookup pages through larger maps. */
-const MAX_PAGE = 1000;
+/**
+ * Most ids one `id_in` filter may hold: the query gateway refuses a Users
+ * request whose filter has a longer list (its `maxArrayLength`), so longer
+ * lists are sent in chunks of this size.
+ */
+export const MAX_ID_IN = 64;
 
 const ACCOUNT_ROLE_TO_PROTOCOL: Record<
   Exclude<AccountRole, AccountRole.Basic>,
@@ -149,15 +153,15 @@ export const fetchMigratedLegacyAccounts = async (
   const smarts = [...ownerBySmart.keys()];
   const migrated: string[] = [];
 
-  for (let index = 0; index < smarts.length; index += MAX_PAGE) {
+  for (let index = 0; index < smarts.length; index += MAX_ID_IN) {
     const res = await execute(UsersDocument, {
-      first: MAX_PAGE,
+      first: MAX_ID_IN,
       skip: 0,
       // The query gateway only allows the directory's orderings for Users.
       orderBy: "profile__createdAt",
       orderDirection: "asc",
       where: {
-        id_in: smarts.slice(index, index + MAX_PAGE),
+        id_in: smarts.slice(index, index + MAX_ID_IN),
         profile_not: null,
       },
     });

@@ -10,6 +10,7 @@ import { TopLoader } from "@/components/TopLoader/TopLoader";
 import { HydrationBoundary, dehydrate } from "@tanstack/react-query";
 import { getQueryClient } from "@/lib/tanstack-query";
 import { fetchAuctionStatus } from "@/data/auction/utils";
+import { auctionStatusQueryKey } from "@/data/auction/queryKeys";
 import { env } from "@/lib/env";
 import PostHogPageView from "@/components/PostHogPageView";
 
@@ -44,8 +45,10 @@ export default async function RootLayout({
   const queryClient = getQueryClient();
 
   if (env.auctionId !== undefined) {
+    // The status dot in the sidebar (useAuctionStatus), on every page. Not
+    // the auction page's key: this is the four-field AuctionStatus shape.
     await queryClient.prefetchQuery({
-      queryKey: ["auction", env.auctionId],
+      queryKey: auctionStatusQueryKey(env.auctionId),
       queryFn: () =>
         env.auctionId
           ? fetchAuctionStatus(env.auctionId)

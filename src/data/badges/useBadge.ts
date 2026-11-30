@@ -9,5 +9,7 @@ export const useBadge = (id?: string) => {
       return fetchBadge(id);
     },
     enabled: !!id,
+    // Transactions invalidate this key explicitly; no refetch on tab focus.
+    refetchOnWindowFocus: false,
   });
 };

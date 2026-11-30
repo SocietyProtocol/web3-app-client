@@ -10,10 +10,8 @@ import {
   Skeleton,
   Link,
 } from "@mui/material";
-import { truncateAddress } from "@/utils/string";
 import { holdsAny } from "@/components/shared/accountIdentity";
 import { useIdentityAddresses } from "@/components/shared/useLegacyAccounts";
-import { Hex } from "viem";
 import { Logo } from "../icons/Logo";
 import { useBadge } from "../../data/badges/useBadge";
 import { Dispatch, SetStateAction, useMemo } from "react";
@@ -35,7 +33,7 @@ import {
   useBadgeTotalSupplies,
 } from "@/data/badges/useBadgeQuantities";
 import { HolderAmountChip } from "./HolderAmountChip";
-import { useUserQuery } from "@/data/users/useUserQuery";
+import { badgeCreatorTag } from "./badgeCreator";
 import { useWagmiReady } from "@/atoms/wagmiReady";
 
 export interface BadgeDetailsProps {
@@ -73,11 +71,8 @@ export const BadgeDetails = ({
     [data?.badge?.managers, userAddresses],
   );
 
-  const creatorAddress = data?.badge?.creatorAddress
-    ? (data?.badge?.creatorAddress as Hex)
-    : undefined;
-
-  const creator = useUserQuery(creatorAddress);
+  // The creator comes with the badge (createdBy): no second request.
+  const creator = useMemo(() => badgeCreatorTag(data?.badge), [data?.badge]);
 
   const { canMint, canBurn, canTransfer } = useMemo(
     () =>
@@ -261,16 +256,13 @@ export const BadgeDetails = ({
         justifyContent="center"
         data-testid="badge-creator"
       >
-        {data?.badge?.creatorAddress && (
+        {creator && (
           <UserTag
-            id={creatorAddress}
-            loading={showLoader || creator.isLoading}
-            name={
-              creator.data?.name ??
-              (creatorAddress ? truncateAddress(creatorAddress) : "")
-            }
-            imageUrl={creator.data?.imageUrl}
-            bio={creator.data?.bio}
+            id={creator.id}
+            loading={showLoader}
+            name={creator.name}
+            imageUrl={creator.imageUrl}
+            bio={creator.bio}
             link
           />
         )}

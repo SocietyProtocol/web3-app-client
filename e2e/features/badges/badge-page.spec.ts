@@ -55,6 +55,19 @@ test.describe("badge page", () => {
       // Nobody holds it yet.
       await expect(pages.badge.holders.section).toContainText("Holders (0)");
       await expect(pages.badge.holders.section).toContainText("No holders found");
+
+      // One graph request for the whole view: the server fetches the badge
+      // and hands it to the browser, which does not ask for it again, and
+      // the creator comes with the badge instead of in a User request.
+      const asked = await subgraph.requests();
+      const badgeRequests = asked.filter(
+        (request) => request.operationName === "Badge" && request.variables.id === badgeId.toString(),
+      );
+      const creatorRequests = asked.filter(
+        (request) => request.operationName === "User" && request.variables.id === creator.address.toLowerCase(),
+      );
+      expect(badgeRequests, "Badge requests for this page view").toHaveLength(1);
+      expect(creatorRequests, "User requests for the creator").toEqual([]);
     },
   );
 

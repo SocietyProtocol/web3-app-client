@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { pollMs } from "@/lib/e2e-timing";
+import { BROWSER_GRAPH_ENDPOINT } from "@/lib/graph-fetch";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
 
 interface WaitForSubgraphSyncOptions {
@@ -75,7 +76,7 @@ const STATUS_QUERY = PERSISTED_GRAPH_DOCUMENTS.get("Status");
  */
 export async function fetchSubgraphStatus(signal?: AbortSignal): Promise<bigint> {
   if (!STATUS_QUERY) throw new SubgraphStatusError("The Status query is not persisted");
-  const response = await fetch("/api/graphql", {
+  const response = await fetch(BROWSER_GRAPH_ENDPOINT, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ query: STATUS_QUERY, operationName: "Status", variables: {} }),

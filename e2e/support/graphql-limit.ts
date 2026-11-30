@@ -48,25 +48,41 @@ export function cheapGraphqlRequest(api: APIRequestContext, headers: Record<stri
 /**
  * Sends cheap requests as the visitor `headers` names (the `api` context's
  * own IP when empty) until one is refused with 429, and says how many were
- * served before it and how long that took. Every answer before the 429 must
- * be the 415 of a served request. `budget` is the one the server runs with.
+ * served (answered 415) and how long that took. Every answer must be the 415
+ * of a served request or a 429. `budget` is the one the server runs with.
+ *
+ * Requests go `inParallel` at a time: one by one for a small budget, whose
+ * refill a sequential loop cannot outrun, and in batches for a large one
+ * (ten a second refills faster than a busy shared app may answer one by
+ * one). When a batch meets the 429, its other requests may still be served,
+ * so `served` counts every 415, which keeps it at least the burst.
  */
 export async function useUpGraphqlAllowance(
   api: APIRequestContext,
   headers: Record<string, string> = {},
   budget: GraphqlBudget = GRAPHQL_TEST_BUDGET,
+  inParallel = 1,
 ) {
   const started = Date.now();
-  // The bucket refills while the loop runs, so a slow machine is served
-  // more than the burst; twice the burst is far more than a loop can earn.
-  for (let served = 0; served <= 2 * budget.burst; served += 1) {
-    const response = await cheapGraphqlRequest(api, headers);
-    if (response.status() === 429) return { served, elapsedMs: Date.now() - started, refused: response };
-    if (response.status() !== 415) {
-      throw new Error(`request ${served + 1} was answered ${response.status()}, not 415 or 429`);
+  let served = 0;
+  for (;;) {
+    const responses = await Promise.all(
+      Array.from({ length: inParallel }, () => cheapGraphqlRequest(api, headers)),
+    );
+    let refused: (typeof responses)[number] | undefined;
+    for (const response of responses) {
+      if (response.status() === 429) refused ??= response;
+      else if (response.status() === 415) served += 1;
+      else throw new Error(`request ${served + 1} was answered ${response.status()}, not 415 or 429`);
+    }
+    const elapsedMs = Date.now() - started;
+    if (refused) return { served, elapsedMs, refused };
+    // The bucket refills while the loop runs, so the cap is what it can
+    // have earned by now, not a fixed count: past that the limit is broken.
+    if (served > mostServedIn(elapsedMs, budget)) {
+      throw new Error(`/api/graphql served ${served} requests in ${elapsedMs} ms without a 429`);
     }
   }
-  throw new Error(`/api/graphql served ${2 * budget.burst + 1} requests without a 429`);
 }
 
 /** The most requests a bucket can serve in a row that took `elapsedMs`: the burst and what refilled meanwhile. */

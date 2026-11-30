@@ -295,7 +295,9 @@ test.describe("/api/graphql: the whole contract", () => {
     async ({ api }) => {
       // The stack's own app runs with the production default (no
       // GRAPHQL_RATE_LIMIT_* values): this is the budget real visitors get.
-      const { served, elapsedMs, refused } = await useUpGraphqlAllowance(api, {}, GRAPHQL_DEFAULT_BUDGET);
+      // Fifty at a time: one by one, the refill of ten a second could keep
+      // up with a busy shared app and the burst would never run out.
+      const { served, elapsedMs, refused } = await useUpGraphqlAllowance(api, {}, GRAPHQL_DEFAULT_BUDGET, 50);
       expect(served).toBeGreaterThanOrEqual(GRAPHQL_DEFAULT_BUDGET.burst);
       expect(served, `served in ${elapsedMs} ms`).toBeLessThanOrEqual(mostServedIn(elapsedMs, GRAPHQL_DEFAULT_BUDGET));
       // Ten tokens a second: the next one is well under a second away.

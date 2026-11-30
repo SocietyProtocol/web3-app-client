@@ -139,8 +139,11 @@ read itself during the test.
 as Cloudflare reports it (`cf-connecting-ip`, then `x-real-ip`, then the last `x-forwarded-for`
 hop: `clientIp` in `src/lib/aa/rate-limit.ts`), for `/api/graphql` and `/api/aa/rpc` alike. Every
 test gets its own IP in both headers (the `testIp` fixture). `/api/graphql` allows a visitor a
-burst of sixty requests that refills one a second; `support/graphql-limit.ts` uses it up and
-watches a page's answers (P8 to P10). One limit still applies inside a test: five
+burst of 600 requests that refills ten a second (the production default; the stack's app sets no
+`GRAPHQL_RATE_LIMIT_*` values). The tests of that limit run on a second app server with a tight
+budget of sixty that refills one a second (`appEnv`, next section); `support/graphql-limit.ts`
+uses it up and watches a page's answers (P8 to P10), and replays a page's requests against a
+page view's budget, a tenth of the default (F1 to F5). One limit still applies inside a test: five
 paymaster calls a minute per sender, two per sponsored send, so a persona's third sponsored
 send in quick succession is refused. Split such a scenario, or seed with `chain.sendSponsored`,
 which does not go through the proxy.
@@ -162,7 +165,8 @@ can be given (no `NEXT_PUBLIC_*`, which the build fixes, and no `E2E_*`). The se
 with empty in-memory counts and stops at the end of the test, which costs a few seconds; its
 log is attached to a failed test. It stops by itself when the worker that started it is gone
 (`support/stack/app-variant.mjs`). Used by `features/api/aa-rpc-profile-limits.api.spec.ts`
-(P11 to P13) and `features/onboarding/onboarding-sponsorship-limits.spec.ts` (C17 to C19).
+(P11 to P13), `features/onboarding/onboarding-sponsorship-limits.spec.ts` (C17 to C19) and the
+`/api/graphql` rate-limit tests (P8 to P10).
 
 **Keys.** All test keys derive from the TEST-ONLY mnemonic in `env/hermetic.json`. It is
 public on purpose and only ever used on the local fork. Never fund those addresses on a real
@@ -202,7 +206,7 @@ and `src/lib/e2e-timing.ts` uses it in place of those intervals:
 | Receipt of a sponsored user operation (`send-sponsored-user-operation.ts`) | 4 s, viem's default | 200 ms |
 | Retry after AA10 (`AA10_RETRY_MS`) | 3 s | 200 ms |
 | Status of a `wallet_sendCalls` batch (`account-capabilities.ts`) | 3 s | 200 ms |
-| Subgraph sync (`useWaitForSubgraphSync`) | 1 s | 500 ms: each poll is a request to `/api/graphql`, which allows a visitor a burst of 60 that refills one a second |
+| Subgraph sync (`useWaitForSubgraphSync`) | 1 s | 500 ms: each poll is a request to `/api/graphql`, which allows a visitor a burst of 600 that refills ten a second |
 
 The value is compiled into the bundle and ignored unless the bundle is the suite's own build
 (see "The lock on the test switches"), when it is not a whole number from 50 to 1000, and when

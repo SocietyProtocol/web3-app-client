@@ -144,6 +144,13 @@ export const APP_RUNTIME_ENV = {
   // (e2e/support/app-variant.ts, `appEnv` in e2e/fixtures.ts).
   SPONSORED_PROFILES_PER_IP_PER_DAY: "0",
   SPONSORED_PROFILE_INTERVAL_SECONDS: "0",
+  // The /api/graphql budget is the production default (600 at once, ten a
+  // second). Empty values keep it (src/lib/graphql-rate-limit-budget.ts) and,
+  // being set, stop `next start` from taking a developer's .env.local value
+  // instead. The tests of the limit itself set a tight budget on a second
+  // app server (graphqlBudgetEnv in e2e/support/graphql-limit.ts).
+  GRAPHQL_RATE_LIMIT_BURST: "",
+  GRAPHQL_RATE_LIMIT_PER_SECOND: "",
   PORT: String(PORTS.app),
   HOSTNAME: HOST,
 };

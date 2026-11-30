@@ -81,6 +81,17 @@ describe("TokenBucketLimiter.has", () => {
   });
 });
 
+describe("TokenBucketLimiter.msUntilToken", () => {
+  it("is zero with a token left, else the time until the next one refills", () => {
+    const limiter = new TokenBucketLimiter(10, 1_000);
+    expect(limiter.msUntilToken("a", 0)).toBe(0);
+    for (let i = 0; i < 10; i++) limiter.take("a", 0);
+    expect(limiter.msUntilToken("a", 0)).toBe(100);
+    expect(limiter.msUntilToken("a", 60)).toBe(40);
+    expect(limiter.msUntilToken("a", 100)).toBe(0);
+  });
+});
+
 describe("TokenBucketLimiter.give", () => {
   it("returns a taken token, up to the capacity", () => {
     const limiter = new TokenBucketLimiter(1, 1_000);

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
+import { resetGraphqlRateLimit } from "@/lib/graphql-rate-limit-budget";
 import { GET, POST } from "./route";
 
 const gatewayUrl = "https://gateway.example/graphql";
@@ -455,8 +456,8 @@ describe("/api/graphql", () => {
           body: "{}",
         }),
       );
-    const useUp = async (ip: string) => {
-      for (let i = 0; i < 60; i += 1) {
+    const useUp = async (ip: string, count: number) => {
+      for (let i = 0; i < count; i += 1) {
         expect((await fromVisitor(ip)).status).toBe(415);
       }
     };
@@ -464,19 +465,22 @@ describe("/api/graphql", () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      resetGraphqlRateLimit();
     });
 
     afterEach(() => {
       vi.useRealTimers();
+      vi.unstubAllEnvs();
+      resetGraphqlRateLimit();
     });
 
     it("keys on the visitor IP, not on the Cloudflare edge or a forwarded hop", async () => {
       const upstreamFetch = vi.spyOn(globalThis, "fetch");
 
-      await useUp("route-test-visitor-a");
+      await useUp("route-test-visitor-a", 600);
       const refused = await fromVisitor("route-test-visitor-a");
       expect(refused.status).toBe(429);
-      expect(refused.headers.get("retry-after")).toBe("60");
+      expect(refused.headers.get("retry-after")).toBe("1");
       // Another forwarded hop does not give the visitor a fresh bucket.
       expect((await fromVisitor("route-test-visitor-a", "route-test-other-edge")).status).toBe(429);
       // Another visitor behind the same edge is served.
@@ -484,19 +488,38 @@ describe("/api/graphql", () => {
       expect(upstreamFetch).not.toHaveBeenCalled();
     });
 
-    it("serves a burst of sixty, then one request a second, and the whole burst after a minute", async () => {
-      await useUp("route-test-refill");
+    it("serves a burst of 600 by default, then ten requests a second, and the whole burst after a minute", async () => {
+      await useUp("route-test-refill", 600);
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
 
-      vi.advanceTimersByTime(999);
+      vi.advanceTimersByTime(99);
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
       vi.advanceTimersByTime(1);
       expect((await fromVisitor("route-test-refill")).status).toBe(415);
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
 
-      vi.advanceTimersByTime(60_000);
-      await useUp("route-test-refill");
+      vi.advanceTimersByTime(1_000);
+      await useUp("route-test-refill", 10);
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
+
+      vi.advanceTimersByTime(60_000);
+      await useUp("route-test-refill", 600);
+      expect((await fromVisitor("route-test-refill")).status).toBe(429);
+    });
+
+    it("takes the budget from GRAPHQL_RATE_LIMIT_BURST and GRAPHQL_RATE_LIMIT_PER_SECOND", async () => {
+      vi.stubEnv("GRAPHQL_RATE_LIMIT_BURST", "5");
+      vi.stubEnv("GRAPHQL_RATE_LIMIT_PER_SECOND", "1");
+      resetGraphqlRateLimit();
+
+      await useUp("route-test-env", 5);
+      const refused = await fromVisitor("route-test-env");
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get("retry-after")).toBe("1");
+
+      vi.advanceTimersByTime(1_000);
+      expect((await fromVisitor("route-test-env")).status).toBe(415);
+      expect((await fromVisitor("route-test-env")).status).toBe(429);
     });
   });
 

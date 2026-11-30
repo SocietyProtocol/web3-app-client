@@ -1,5 +1,6 @@
 import { parse, print, type DocumentNode } from "graphql";
-import { clientIp, TokenBucketLimiter } from "@/lib/aa/rate-limit";
+import { clientIp } from "@/lib/aa/rate-limit";
+import { takeGraphqlRequest } from "@/lib/graphql-rate-limit-budget";
 import { getGraphGatewayEnv } from "@/lib/server-env";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
 import { stripDataUriImages } from "@/lib/strip-data-uri";
@@ -9,18 +10,9 @@ export const runtime = "nodejs";
 const MAX_BODY_BYTES = 128 * 1024;
 const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 20_000;
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQUESTS = 60;
 
 const ALLOWED_GRAPH_OPERATIONS = new Set(
   PERSISTED_GRAPH_DOCUMENTS.keys(),
-);
-
-// Bounded by TokenBucketLimiter's maxKeys, so one entry per visitor IP
-// cannot grow without limit on a long-running process.
-const requestLimiter = new TokenBucketLimiter(
-  RATE_LIMIT_MAX_REQUESTS,
-  RATE_LIMIT_WINDOW_MS,
 );
 
 /**
@@ -76,8 +68,13 @@ async function discardBody(response: Response) {
   }
 }
 
-function isRateLimited(request: Request) {
-  return !requestLimiter.take(clientIp(request.headers));
+/**
+ * The per-visitor budget (src/lib/graphql-rate-limit-budget.ts, from
+ * GRAPHQL_RATE_LIMIT_BURST and GRAPHQL_RATE_LIMIT_PER_SECOND). Returns the
+ * Retry-After in seconds when the visitor has used it up.
+ */
+function rateLimitRetryAfter(request: Request) {
+  return takeGraphqlRequest(clientIp(request.headers));
 }
 
 async function readLimitedBody(request: Request) {
@@ -288,9 +285,10 @@ function sanitizeResponse(value: unknown) {
 }
 
 export async function POST(request: Request) {
-  if (isRateLimited(request)) {
+  const retryAfter = rateLimitRetryAfter(request);
+  if (retryAfter !== undefined) {
     return jsonError("Too many GraphQL requests", 429, {
-      "retry-after": "60",
+      "retry-after": String(retryAfter),
     });
   }
 

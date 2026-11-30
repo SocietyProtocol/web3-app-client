@@ -6,7 +6,7 @@ import {
   legacyPairsByState,
 } from "../../support/builders/accounts-directory";
 import { user, type ProtocolRole } from "../../support/builders/entities";
-import { watchGraphqlAnswers } from "../../support/graphql-limit";
+import { PAGE_VIEW_BUDGET, watchGraphqlAnswers } from "../../support/graphql-limit";
 import { AccountsPage, ROLE_PARAM, type AccountRoleFilter } from "../../support/pages/accounts-directory";
 import { onlyShortAddress } from "../../support/pages/connect-wallet";
 
@@ -20,13 +20,21 @@ import { onlyShortAddress } from "../../support/pages/connect-wallet";
  */
 
 /**
- * Browsing the directory stays within the visitor's /api/graphql allowance, a
- * burst of 60 that refills one a second (src/app/api/graphql/route.ts): no
- * request of the page is refused with 429. The cards' avatars use the image
- * of the directory's own pages and ask for no User of their own.
+ * Browsing the directory stays well inside the visitor's /api/graphql
+ * allowance (src/lib/graphql-rate-limit-budget.ts; by default a burst of 600
+ * that refills ten a second): no request of the page is refused with 429.
+ * That alone would hardly ever fail at the default, so the page's requests
+ * are also replayed against a page view's budget, a tenth of it (sixty at
+ * once, one a second): one query per card, as the directory once sent for
+ * every avatar, breaks it. The cards' avatars use the image of the
+ * directory's own pages and ask for no User of their own.
  */
 function expectNoGraphqlRefused(answers: ReturnType<typeof watchGraphqlAnswers>) {
   expect(answers.refused(), "requests of the directory to /api/graphql refused with 429").toBe(0);
+  expect(
+    answers.overBudget(PAGE_VIEW_BUDGET),
+    `of the directory's ${answers.sent()} requests to /api/graphql, those a page view's budget would refuse`,
+  ).toBe(0);
 }
 
 /** The page size of the directory (defaultOptions.pageSize in src/data/users/consts.ts). */

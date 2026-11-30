@@ -25,6 +25,15 @@ export class TokenBucketLimiter {
     return this.tokens(key, now) >= 1;
   }
 
+  /**
+   * Milliseconds until key has a whole token again: 0 when it has one now.
+   * Read after a refused take() to tell the client when to come back.
+   */
+  msUntilToken(key: string, now = Date.now()) {
+    const missing = 1 - this.tokens(key, now);
+    return missing <= 0 ? 0 : Math.ceil(missing * (this.refillMs / this.capacity));
+  }
+
   /** Gives back one token taken from key, up to the capacity. */
   give(key: string, now = Date.now()) {
     if (!this.buckets.has(key)) return;

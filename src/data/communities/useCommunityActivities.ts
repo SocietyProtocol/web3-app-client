@@ -33,7 +33,7 @@ export const useCommunityActivities = (
     },
     enabled: !!communityId,
     // A focus refetch re-downloads every loaded page. The feed still refreshes
-    // whenever the page mounts again (staleTime stays 0).
+    // when the page mounts again after the default 60s staleTime.
     refetchOnWindowFocus: false,
   });
 };

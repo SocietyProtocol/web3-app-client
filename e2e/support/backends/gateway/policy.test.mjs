@@ -1,6 +1,7 @@
 // Unit tests of the gateway checks the subgraph fake applies (policy.mjs).
 // They run with vitest (`yarn test`), not with Playwright.
 import { describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
 import { BadgeCategory, BadgeSortOption } from "@/data/badges/types";
 import { fetchBadges } from "@/data/badges/utils";
@@ -164,7 +165,7 @@ describe("the app's own filters", () => {
 
   it("the members tab without a search passes", async () => {
     const [variables] = await variablesOf(() =>
-      fetchCommunityMembers({ communityId: "116", orderBy: CommunityMembersSortOption.Name }),
+      fetchCommunityMembers({ communityId: "116", orderBy: CommunityMembersSortOption.Name }, new QueryClient()),
     );
     expect(answer("CommunityMembers", variables)).toBeUndefined();
   });
@@ -174,7 +175,7 @@ describe("the app's own filters", () => {
   // with `user_: { or: [name, address, id_in: <those ids>] }`.
   it("the members tab search passes, by name and by address", async () => {
     for (const searchText of ["ada", address(7)]) {
-      const [lookup, members] = await variablesOf(() => fetchCommunityMembers({ communityId: "116", searchText }));
+      const [lookup, members] = await variablesOf(() => fetchCommunityMembers({ communityId: "116", searchText }, new QueryClient()));
       expect(lookup.where, searchText).toEqual({ communities_contains: ["116"], metadata_: { name_contains_nocase: searchText } });
       expect(answer("Users", lookup), searchText).toBeUndefined();
       expect(members.where.user_.or, searchText).toHaveLength(2);
@@ -185,7 +186,7 @@ describe("the app's own filters", () => {
   it("the members tab search passes with as many name matches as the lookup returns", async () => {
     const matches = Array.from({ length: MAX_NAME_MATCHES }, (_, index) => ({ id: address(index + 1) }));
     const [lookup, members] = await variablesOf(
-      () => fetchCommunityMembers({ communityId: "116", searchText: "ada" }),
+      () => fetchCommunityMembers({ communityId: "116", searchText: "ada" }, new QueryClient()),
       { users: matches },
     );
     expect(lookup.first).toBe(MAX_NAME_MATCHES);

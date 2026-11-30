@@ -2,6 +2,7 @@ import type { Address } from "viem";
 import { CHAIN_ID } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
 import { BADGE_PICTURE_SVG } from "../../support/builders/badges-seed";
+import { watchPageGraphRequests } from "../../support/page-graph-requests";
 import { BadgeDetailPanel } from "../../support/pages/badges-detail";
 
 /**
@@ -29,6 +30,7 @@ test.describe("badge page", () => {
       await subgraph.sync();
 
       const detail = new BadgeDetailPanel(page);
+      const graph = watchPageGraphRequests(page, `/badges/${badgeId}`);
       await pages.badge.open(badgeId);
       await expect(page).toHaveTitle(new RegExp(`Badge #${badgeId}\\b`));
 
@@ -55,6 +57,26 @@ test.describe("badge page", () => {
       // Nobody holds it yet.
       await expect(pages.badge.holders.section).toContainText("Holders (0)");
       await expect(pages.badge.holders.section).toContainText("No holders found");
+
+      // The server fetches the badge and hands it to the browser, which does
+      // not ask for it again, and the creator comes with the badge instead of
+      // in a User request: one Badge per server render of the page, none from
+      // the browser.
+      expect(graph.browser("Badge"), "Badge requests from the browser").toEqual([]);
+      expect(graph.browser("User"), "User requests from the browser").toEqual([]);
+      await expect
+        .poll(
+          async () =>
+            (await subgraph.requests()).filter(
+              (request) => request.operationName === "Badge" && request.variables.id === badgeId.toString(),
+            ).length - graph.renders(),
+          { message: "Badge requests beyond one per server render" },
+        )
+        .toBe(0);
+      const creatorRequests = (await subgraph.requests()).filter(
+        (request) => request.operationName === "User" && request.variables.id === creator.address.toLowerCase(),
+      );
+      expect(creatorRequests, "User requests for the creator").toEqual([]);
     },
   );
 

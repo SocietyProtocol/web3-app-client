@@ -13,6 +13,17 @@ query Badge($id: ID!) {
       imageUrl
     }
     creatorAddress
+    createdBy {
+      id
+      name
+      bio
+      imageUrl
+      metadata {
+        name
+        bio
+        imageUrl
+      }
+    }
     createdAt
     holdersCount
     profileUser {
@@ -25,7 +36,7 @@ query Badge($id: ID!) {
       id
       name
     }
-    holders {
+    holders(first: 1000) {
       id
       name
       bio
@@ -36,7 +47,7 @@ query Badge($id: ID!) {
         imageUrl
       }
     }
-    managers {
+    managers(first: 1000) {
       id
       name
       bio
@@ -56,7 +67,7 @@ query Badge($id: ID!) {
           name
         }
       }
-      holders {
+      holders(first: 1000) {
         id
       }
     }
@@ -69,7 +80,7 @@ query Badge($id: ID!) {
           name
         }
       }
-      holders {
+      holders(first: 1000) {
         id
       }
     }
@@ -82,7 +93,7 @@ query Badge($id: ID!) {
           name
         }
       }
-      holders {
+      holders(first: 1000) {
         id
       }
     }

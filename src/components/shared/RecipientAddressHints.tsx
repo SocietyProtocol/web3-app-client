@@ -3,7 +3,7 @@
 import { Alert, Button, Stack, Typography } from "@mui/material";
 import { Address, isAddress } from "viem";
 import { useBytecode, useTransactionCount } from "wagmi";
-import { useUserQuery } from "@/data/users/useUserQuery";
+import { useExistingUserIds } from "@/data/users/useExistingUserIds";
 import { useOutpostAccount } from "@/hooks/useOutpostAccount";
 import { isContractWalletCode } from "@/lib/outpost-routing";
 import { lightAccountAddress } from "@/lib/smart-account";
@@ -47,27 +47,30 @@ const mono = { fontFamily: "monospace" } as const;
  */
 const WalletHint = ({
   address,
+  societyAddress,
+  societyUserExists,
   onReplace,
   disabled,
   allowReplace,
 }: {
   address: Address;
+  societyAddress: Address;
+  /** Whether the address's Light Account has a User in the subgraph. */
+  societyUserExists: boolean;
   onReplace: (from: string, to: Address) => void;
   disabled?: boolean;
   allowReplace: boolean;
 }) => {
-  const societyAddress = lightAccountAddress(address);
   const bytecode = useBytecode({
     address,
     query: { staleTime: Infinity },
   });
   const nonce = useTransactionCount({ address, query: { enabled: allowReplace } });
-  const societyUser = useUserQuery(allowReplace ? societyAddress : undefined);
 
   if (bytecode.isLoading || bytecode.isError) return null;
   if (isContractWalletCode(bytecode.data)) return null;
 
-  const knownWallet = (nonce.data ?? 0) > 0 || !!societyUser.data;
+  const knownWallet = (nonce.data ?? 0) > 0 || societyUserExists;
 
   return (
     <Alert
@@ -122,6 +125,16 @@ export const RecipientAddressHints = ({
       !legacy.ownerOf(a) &&
       a.toLowerCase() !== ownSocietyAddress,
   ) as Address[];
+  const hinted = candidates.slice(0, maxHints).map((address) => ({
+    address,
+    societyAddress: lightAccountAddress(address),
+  }));
+  // One Users request for every hint's Light Account, not one User each.
+  const societyUsers = useExistingUserIds(
+    hinted.map((hint) => hint.societyAddress),
+    { enabled: allowReplace },
+  );
+  const existing = new Set(societyUsers.data ?? []);
 
   if (!visibleMapped.length && !candidates.length) return null;
 
@@ -146,10 +159,12 @@ export const RecipientAddressHints = ({
           )}
         </Alert>
       )}
-      {candidates.slice(0, maxHints).map((address) => (
+      {hinted.map(({ address, societyAddress }) => (
         <WalletHint
           key={address.toLowerCase()}
           address={address}
+          societyAddress={societyAddress}
+          societyUserExists={existing.has(societyAddress.toLowerCase())}
           onReplace={onReplace}
           disabled={disabled}
           allowReplace={allowReplace}

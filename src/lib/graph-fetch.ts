@@ -2,7 +2,7 @@ import { parse } from "graphql";
 import { PERSISTED_GRAPH_DOCUMENTS } from "./persisted-graphql.generated";
 import { getGraphGatewayEnv } from "./server-env";
 
-const BROWSER_GRAPH_ENDPOINT = "/api/graphql";
+export const BROWSER_GRAPH_ENDPOINT = "/api/graphql";
 const IS_CODEGEN = process.env.GRAPHCLIENT_CODEGEN === "1";
 
 /**

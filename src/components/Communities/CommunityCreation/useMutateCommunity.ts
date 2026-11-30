@@ -15,6 +15,7 @@ import { useDebounceValue } from "@/hooks/useDebounceValue";
 import { useMutateMetadata } from "@/hooks/useMutateMetadata";
 import { useOutpostAccount } from "@/hooks/useOutpostAccount";
 import { decodeCommunityDetailsUpdated } from "@/data/communities/decodeUtils";
+import { createCommunityInvalidationKeys } from "@/data/creationInvalidationKeys";
 
 interface UseMutateCommunityProps {
   onSuccess?: (transactionReceipt: TransactionReceipt) => void;
@@ -36,8 +37,8 @@ export const useMutateCommunity = ({
   });
 
   const queryKeysToInvalidateOnSuccess = useMemo(
-    () => [["communities"], ["community"]],
-    [],
+    () => createCommunityInvalidationKeys(address),
+    [address],
   );
 
   // The real call needs the uploaded badge URIs; preview the community as

@@ -1,6 +1,7 @@
 // Unit tests of the gateway checks the subgraph fake applies (policy.mjs).
 // They run with vitest (`yarn test`), not with Playwright.
 import { describe, expect, it, vi } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
 import { BadgeCategory, BadgeSortOption } from "@/data/badges/types";
 import { fetchBadges } from "@/data/badges/utils";
@@ -8,7 +9,7 @@ import { CommunitySortOption, CommunityTier } from "@/data/communities/types";
 import { fetchCommunities } from "@/data/communities/utils";
 import { CommunityMembersSortOption } from "@/data/community-members/types";
 import { MAX_NAME_MATCHES, fetchCommunityMembers } from "@/data/community-members/utils";
-import { fetchUsers } from "@/data/users/utils";
+import { MAX_ID_IN, fetchExistingUserIds, fetchUsers } from "@/data/users/utils";
 import { GATEWAY_SOURCE, PERSISTED_DOCUMENTS, gatewayRefusal } from "./policy.mjs";
 
 const graph = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -125,6 +126,24 @@ describe("the app's own filters", () => {
     for (const variables of sent) expect(answer("Users", variables)).toBeUndefined();
   });
 
+  it("the old-wallet lookup's id_in chunk is as long as the gateway allows, and no longer", () => {
+    const lookup = (length) => ({
+      first: MAX_ID_IN,
+      skip: 0,
+      orderBy: "profile__createdAt",
+      orderDirection: "asc",
+      where: { id_in: Array.from({ length }, (_, index) => address(index + 1)), profile_not: null },
+    });
+    expect(answer("Users", lookup(MAX_ID_IN))).toBeUndefined();
+    expect(answer("Users", lookup(MAX_ID_IN + 1))).toEqual(LIMITS);
+  });
+
+  it("the recipient hints' one Users lookup for their Light Accounts passes", async () => {
+    const sent = await variablesOf(() => fetchExistingUserIds([1, 2, 3, 4, 5].map(address)));
+    expect(sent).toHaveLength(1);
+    expect(answer("Users", sent[0])).toBeUndefined();
+  });
+
   it("the badges list with a search, every filter and every sort passes", async () => {
     const owners = [address(1), address(2)];
     for (const orderBy of Object.values(BadgeSortOption)) {
@@ -164,7 +183,7 @@ describe("the app's own filters", () => {
 
   it("the members tab without a search passes", async () => {
     const [variables] = await variablesOf(() =>
-      fetchCommunityMembers({ communityId: "116", orderBy: CommunityMembersSortOption.Name }),
+      fetchCommunityMembers({ communityId: "116", orderBy: CommunityMembersSortOption.Name }, new QueryClient()),
     );
     expect(answer("CommunityMembers", variables)).toBeUndefined();
   });
@@ -174,7 +193,7 @@ describe("the app's own filters", () => {
   // with `user_: { or: [name, address, id_in: <those ids>] }`.
   it("the members tab search passes, by name and by address", async () => {
     for (const searchText of ["ada", address(7)]) {
-      const [lookup, members] = await variablesOf(() => fetchCommunityMembers({ communityId: "116", searchText }));
+      const [lookup, members] = await variablesOf(() => fetchCommunityMembers({ communityId: "116", searchText }, new QueryClient()));
       expect(lookup.where, searchText).toEqual({ communities_contains: ["116"], metadata_: { name_contains_nocase: searchText } });
       expect(answer("Users", lookup), searchText).toBeUndefined();
       expect(members.where.user_.or, searchText).toHaveLength(2);
@@ -185,7 +204,7 @@ describe("the app's own filters", () => {
   it("the members tab search passes with as many name matches as the lookup returns", async () => {
     const matches = Array.from({ length: MAX_NAME_MATCHES }, (_, index) => ({ id: address(index + 1) }));
     const [lookup, members] = await variablesOf(
-      () => fetchCommunityMembers({ communityId: "116", searchText: "ada" }),
+      () => fetchCommunityMembers({ communityId: "116", searchText: "ada" }, new QueryClient()),
       { users: matches },
     );
     expect(lookup.first).toBe(MAX_NAME_MATCHES);

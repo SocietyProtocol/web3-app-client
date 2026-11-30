@@ -236,8 +236,10 @@ export const useTransaction = ({
     hash: txHash,
   });
 
+  // A write that does not wait for the subgraph does not poll it either.
   const { isSynced, isWaiting, isTimeout } = useWaitForSubgraphSync(
     txReceipt.data?.blockNumber,
+    { enabled: waitForSync },
   );
 
   // Estimate gas for the transaction

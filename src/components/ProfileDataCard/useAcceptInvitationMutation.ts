@@ -5,6 +5,7 @@ import { useTransaction } from "@/hooks/useTransaction";
 import { Address, Hex, TransactionReceipt } from "viem";
 import { capturePostHogEvent } from "@/lib/posthog";
 import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { NAME_MATCH_QUERY_KEY_PREFIX } from "@/data/community-members/queryKeys";
 
 interface AcceptInvitationData {
   inviter: Address;
@@ -34,7 +35,11 @@ export const useAcceptInvitationMutation = ({
       : undefined,
     successMessage: "Invitation accepted successfully",
     errorMessage: "Failed to accept invitation",
-    queryKeysToInvalidateOnSuccess: [["user", address?.toLowerCase()]],
+    queryKeysToInvalidateOnSuccess: [
+      ["user", address?.toLowerCase()],
+      // A new member must match a search by name right away.
+      [...NAME_MATCH_QUERY_KEY_PREFIX],
+    ],
     onSuccess: (receipt) => {
       capturePostHogEvent("invitation_accepted", {
         wallet_address: address?.toLowerCase(),

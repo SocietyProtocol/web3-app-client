@@ -57,7 +57,7 @@ export function cheapGraphqlRequest(api: APIRequestContext, headers: Record<stri
  * one). When a batch meets the 429, its other requests may still be served,
  * so `served` counts every 415, which keeps it at least the burst.
  */
-export async function useUpGraphqlAllowance(
+export async function drainGraphqlAllowance(
   api: APIRequestContext,
   headers: Record<string, string> = {},
   budget: GraphqlBudget = GRAPHQL_TEST_BUDGET,
@@ -83,6 +83,53 @@ export async function useUpGraphqlAllowance(
       throw new Error(`/api/graphql served ${served} requests in ${elapsedMs} ms without a 429`);
     }
   }
+}
+
+export type UsedUpAllowance = Awaited<ReturnType<typeof drainGraphqlAllowance>> & {
+  /** When the allowance ran out (Date.now()), right before the page's first request went on. */
+  at: number;
+};
+
+/**
+ * Uses up the allowance of the visitor `headers` names (the `api` context's
+ * own IP when empty) at the moment the page sends its first request to
+ * /api/graphql, and only then lets that request, and every later one, go on
+ * to the server. Call it before the page is opened; `usedUp` settles once
+ * the page has asked.
+ *
+ * Using the allowance up before opening the page does not prove a refusal:
+ * the bucket refills while the browser loads the page (on a busy machine a
+ * first navigation of a fresh server takes seconds), and a page that asks
+ * for a handful of queries finds that many tokens again. Held like this, the
+ * page's requests reach a bucket that ran out milliseconds before.
+ */
+export async function drainGraphqlAllowanceOnFirstRequest(
+  page: Page,
+  api: APIRequestContext,
+  headers: Record<string, string> = {},
+  budget: GraphqlBudget = GRAPHQL_TEST_BUDGET,
+): Promise<{ usedUp: Promise<UsedUpAllowance> }> {
+  let usingUp: Promise<UsedUpAllowance> | undefined;
+  let settle!: { resolve: (value: UsedUpAllowance) => void; reject: (reason: unknown) => void };
+  const usedUp = new Promise<UsedUpAllowance>((resolve, reject) => (settle = { resolve, reject }));
+  // Awaited by the test; a failure is reported there, not as an unhandled rejection.
+  usedUp.catch(() => undefined);
+  await page.route(
+    (url) => url.pathname === "/api/graphql",
+    async (route) => {
+      usingUp ??= drainGraphqlAllowance(api, headers, budget).then((result) => ({ ...result, at: Date.now() }));
+      try {
+        settle.resolve(await usingUp);
+      } catch (error) {
+        settle.reject(error);
+        await route.abort("failed").catch(() => undefined);
+        return;
+      }
+      // On to the context's network rules, which add the test's IP headers.
+      await route.fallback().catch(() => undefined);
+    },
+  );
+  return { usedUp };
 }
 
 /** The most requests a bucket can serve in a row that took `elapsedMs`: the burst and what refilled meanwhile. */

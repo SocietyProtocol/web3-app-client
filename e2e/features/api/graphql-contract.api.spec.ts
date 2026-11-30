@@ -8,7 +8,7 @@ import {
   graphqlBudgetEnv,
   mostServedIn,
   neighbourOf,
-  useUpGraphqlAllowance,
+  drainGraphqlAllowance,
 } from "../../support/graphql-limit";
 
 /**
@@ -297,7 +297,7 @@ test.describe("/api/graphql: the whole contract", () => {
       // GRAPHQL_RATE_LIMIT_* values): this is the budget real visitors get.
       // Fifty at a time: one by one, the refill of ten a second could keep
       // up with a busy shared app and the burst would never run out.
-      const { served, elapsedMs, refused } = await useUpGraphqlAllowance(api, {}, GRAPHQL_DEFAULT_BUDGET, 50);
+      const { served, elapsedMs, refused } = await drainGraphqlAllowance(api, {}, GRAPHQL_DEFAULT_BUDGET, 50);
       expect(served).toBeGreaterThanOrEqual(GRAPHQL_DEFAULT_BUDGET.burst);
       expect(served, `served in ${elapsedMs} ms`).toBeLessThanOrEqual(mostServedIn(elapsedMs, GRAPHQL_DEFAULT_BUDGET));
       // Ten tokens a second: the next one is well under a second away.
@@ -324,7 +324,7 @@ test.describe("/api/graphql: the whole contract", () => {
       async ({ api, graphql }) => {
         // Refused requests take a token like any other (the limit is checked
         // first), so these do not load the subgraph.
-        const { served, elapsedMs, refused } = await useUpGraphqlAllowance(api);
+        const { served, elapsedMs, refused } = await drainGraphqlAllowance(api);
         // The whole burst at once, and no more than refilled meanwhile (one a second).
         expect(served).toBeGreaterThanOrEqual(GRAPHQL_TEST_BUDGET.burst);
         expect(served, `served in ${elapsedMs} ms`).toBeLessThanOrEqual(mostServedIn(elapsedMs));
@@ -349,7 +349,7 @@ test.describe("/api/graphql: the whole contract", () => {
         // cf-connecting-ip. Here the edge hop is the one this test sends anyway.
         const neighbour = neighbourOf(testIp);
         const status = { query: PERSISTED_GRAPH_DOCUMENTS.get("Status")!, operationName: "Status", variables: {} };
-        await useUpGraphqlAllowance(api);
+        await drainGraphqlAllowance(api);
 
         // The neighbour at the same edge is served: their own bucket is full.
         const neighbourServed = await api.post(GRAPHQL, {
@@ -360,15 +360,19 @@ test.describe("/api/graphql: the whole contract", () => {
         expect(((await neighbourServed.json()) as GraphqlBody).data).toHaveProperty("_meta");
 
         // The visitor who used theirs up cannot get a fresh one by sending
-        // another x-forwarded-for, or a list of them.
+        // another x-forwarded-for, or a list of them. Their bucket refills one
+        // token a second meanwhile (the neighbour's query above can take that
+        // long on a busy machine), so it is used up again right before each
+        // try: a 429 then means no fresh bucket, not merely no refilled token.
         for (const forwarded of [neighbour, `${neighbour}, ${testIp}`, `${testIp}, ${neighbour}`]) {
+          await drainGraphqlAllowance(api);
           const spoofed = await cheapGraphqlRequest(api, { "x-forwarded-for": forwarded });
           expect(spoofed.status(), `x-forwarded-for: ${forwarded}`).toBe(429);
         }
 
         // And the neighbour's bucket is still their own: using it up does not
         // touch anyone else's, and is not touched by this visitor's requests.
-        const { served } = await useUpGraphqlAllowance(api, { "cf-connecting-ip": neighbour, "x-forwarded-for": testIp });
+        const { served } = await drainGraphqlAllowance(api, { "cf-connecting-ip": neighbour, "x-forwarded-for": testIp });
         expect(served, "the neighbour had the whole burst but the one Status query").toBeGreaterThanOrEqual(
           GRAPHQL_TEST_BUDGET.burst - 1,
         );
@@ -379,7 +383,7 @@ test.describe("/api/graphql: the whole contract", () => {
       "P8: a visitor who used the burst up is served again one request a second, not after a whole minute",
       { tag: ["@core"] },
       async ({ api }) => {
-        await useUpGraphqlAllowance(api);
+        await drainGraphqlAllowance(api);
 
         // The next token comes within a second of the refusal (polled; the
         // refused polls take nothing, a bucket below one token is left as it is).

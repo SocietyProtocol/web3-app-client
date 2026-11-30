@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
 import { badgeCreatorTag } from "@/components/Badges/badgeCreator";
 import { getBadgePermissions } from "@/data/badges/utils";
+import { requireGraphData } from "@/lib/graph-response";
 import { createExecutor } from "./query.mjs";
 import { EntityStore } from "./store.mjs";
 
@@ -16,11 +17,19 @@ const HOLDERS = Array.from({ length: 150 }, (_, index) => address(1000 + index))
 
 function storeWithManyHolders() {
   const store = new EntityStore();
+  // As the subgraph keeps a profile: the User's own name, bio and image are
+  // null, and the profile's Metadata entity carries them.
+  store.write({
+    op: "upsert",
+    type: "Metadata",
+    id: "creator-profile",
+    fields: { name: "Badge Maker", bio: "Makes badges", imageUrl: "ipfs://bafycreator" },
+  });
   store.write({
     op: "upsert",
     type: "User",
     id: CREATOR,
-    fields: { name: "Badge Maker", bio: "Makes badges", imageUrl: "ipfs://bafycreator" },
+    fields: { name: null, bio: null, imageUrl: null, metadata: "creator-profile" },
   });
   for (const id of [BADGE, MINTER_BADGE]) {
     store.write({
@@ -54,13 +63,14 @@ async function badgeQuery(id) {
     { block: { number: 1 } },
   );
   expect(result.errors).toBeUndefined();
-  return result.data.badge;
+  // What fetchBadge hands the page: the Metadata fields copied onto empty ones.
+  return requireGraphData(result.data, "Badge").badge;
 }
 
 describe("the Badge document", () => {
-  it("brings the creator's name, bio and image, so the page needs no User request", async () => {
+  it("brings the creator's profile name, bio and image (from its metadata), so the page needs no User request", async () => {
     const badge = await badgeQuery(BADGE);
-    expect(badge.createdBy).toEqual({
+    expect(badge.createdBy).toMatchObject({
       id: CREATOR,
       name: "Badge Maker",
       bio: "Makes badges",

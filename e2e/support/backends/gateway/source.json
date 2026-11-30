@@ -2,8 +2,8 @@
   "repository": "web3-app-subgraph",
   "path": "infra/query-gateway/generated/registry.js",
   "ref": "fix/badge-createdBy-registry",
-  "commit": "088814329e0ae12bdc4735a96ec8a3036cc572f5",
-  "registrySha256": "795ea6cd0db1af3c725fd05633c4812fbf0a607eb196cc99d50777a1d9131bc2",
+  "commit": "9e230051e5d7294a6fb3e43fc0171facc5936aeb",
+  "registrySha256": "399d530a0d5141fea6c97629d960d476b7fba617ebb278d60d471e1f8b0e1ea3",
   "validatorCommit": "8d467c6ccd1f90b301967d15135d3ee335566e85",
   "validatorSha256": "317d756e987d65835939823104d45ea5a8f22f3c80817f742b3d2db2872223d7"
 }

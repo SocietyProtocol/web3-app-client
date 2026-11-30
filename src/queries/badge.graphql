@@ -18,6 +18,11 @@ query Badge($id: ID!) {
       name
       bio
       imageUrl
+      metadata {
+        name
+        bio
+        imageUrl
+      }
     }
     createdAt
     holdersCount

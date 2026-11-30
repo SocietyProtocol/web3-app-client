@@ -8,7 +8,7 @@ import { CommunitySortOption, CommunityTier } from "@/data/communities/types";
 import { fetchCommunities } from "@/data/communities/utils";
 import { CommunityMembersSortOption } from "@/data/community-members/types";
 import { MAX_NAME_MATCHES, fetchCommunityMembers } from "@/data/community-members/utils";
-import { MAX_ID_IN, fetchUsers } from "@/data/users/utils";
+import { MAX_ID_IN, fetchExistingUserIds, fetchUsers } from "@/data/users/utils";
 import { GATEWAY_SOURCE, PERSISTED_DOCUMENTS, gatewayRefusal } from "./policy.mjs";
 
 const graph = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -135,6 +135,12 @@ describe("the app's own filters", () => {
     });
     expect(answer("Users", lookup(MAX_ID_IN))).toBeUndefined();
     expect(answer("Users", lookup(MAX_ID_IN + 1))).toEqual(LIMITS);
+  });
+
+  it("the recipient hints' one Users lookup for their Light Accounts passes", async () => {
+    const sent = await variablesOf(() => fetchExistingUserIds([1, 2, 3, 4, 5].map(address)));
+    expect(sent).toHaveLength(1);
+    expect(answer("Users", sent[0])).toBeUndefined();
   });
 
   it("the badges list with a search, every filter and every sort passes", async () => {

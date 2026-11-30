@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountRole, ALL_ACCOUNT_ROLES } from "../accounts/types";
 import {
   buildWhereClause,
+  fetchExistingUserIds,
   fetchMigratedLegacyAccounts,
   fetchUsers,
   isUnfilteredAccountRoles,
@@ -226,6 +227,64 @@ describe("migrated legacy accounts", () => {
     expect(graph.execute.mock.calls[0][1].where.and).toEqual([
       { profile_not: null },
     ]);
+  });
+});
+
+describe("fetchExistingUserIds", () => {
+  beforeEach(() => {
+    graph.execute.mockReset();
+  });
+
+  const address = (index: number) =>
+    `0x${index.toString(16).padStart(40, "0")}`;
+
+  it("asks for every address in one Users request and returns the ones found", async () => {
+    graph.execute.mockResolvedValueOnce({
+      data: { users: [{ id: address(2) }, { id: address(5) }] },
+    });
+    const addresses = [1, 2, 3, 4, 5].map((index) =>
+      address(index).toUpperCase().replace("0X", "0x"),
+    );
+
+    const found = await fetchExistingUserIds(addresses);
+
+    expect(graph.execute).toHaveBeenCalledTimes(1);
+    expect(graph.execute).toHaveBeenCalledWith("UsersDocument", {
+      first: 5,
+      skip: 0,
+      orderBy: "name",
+      orderDirection: "asc",
+      where: { id_in: [1, 2, 3, 4, 5].map(address) },
+    });
+    expect(found.sort()).toEqual([address(2), address(5)]);
+  });
+
+  it("does not filter on a profile, so a User without one still counts", async () => {
+    graph.execute.mockResolvedValueOnce({ data: { users: [] } });
+
+    await fetchExistingUserIds([address(1)]);
+
+    const [, variables] = graph.execute.mock.calls[0];
+    expect(variables.where).toEqual({ id_in: [address(1)] });
+    expect(variables.orderBy).not.toBe("profile__createdAt");
+  });
+
+  it("sends duplicates once and more than MAX_ID_IN addresses in chunks", async () => {
+    graph.execute.mockResolvedValue({ data: { users: [] } });
+    const many = Array.from({ length: MAX_ID_IN + 1 }, (_, index) =>
+      address(index + 1),
+    );
+
+    await fetchExistingUserIds([...many, many[0].toUpperCase().replace("0X", "0x")]);
+
+    expect(
+      graph.execute.mock.calls.map(([, variables]) => variables.where.id_in.length),
+    ).toEqual([MAX_ID_IN, 1]);
+  });
+
+  it("sends nothing for an empty list", async () => {
+    expect(await fetchExistingUserIds([])).toEqual([]);
+    expect(graph.execute).not.toHaveBeenCalled();
   });
 });
 

@@ -179,6 +179,37 @@ export const fetchMigratedLegacyAccounts = async (
 };
 
 /**
+ * Which of the given addresses have a User in the subgraph, in one Users
+ * request per MAX_ID_IN addresses (instead of one heavy User request each).
+ * Sorted by name: the directory's other sort, profile__createdAt, would drop
+ * users without a profile, and any User counts here.
+ *
+ * @param addresses Addresses to look up, any case
+ * @returns Lowercase ids of the addresses that have a User
+ */
+export const fetchExistingUserIds = async (
+  addresses: readonly string[],
+): Promise<string[]> => {
+  const ids = [...new Set(addresses.map((address) => address.toLowerCase()))];
+  const existing = new Set<string>();
+
+  for (let index = 0; index < ids.length; index += MAX_ID_IN) {
+    const chunk = ids.slice(index, index + MAX_ID_IN);
+    const res = await execute(UsersDocument, {
+      first: chunk.length,
+      skip: 0,
+      orderBy: "name",
+      orderDirection: "asc",
+      where: { id_in: chunk },
+    });
+    const data = requireGraphData(res.data as UsersQuery | undefined, "Users");
+    for (const user of data.users) existing.add(user.id.toLowerCase());
+  }
+
+  return [...existing];
+};
+
+/**
  * Fetches users based on the provided query options.
  *
  * @param options Query options

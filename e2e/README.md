@@ -142,7 +142,8 @@ test gets its own IP in both headers (the `testIp` fixture). `/api/graphql` allo
 burst of 600 requests that refills ten a second (the production default; the stack's app sets no
 `GRAPHQL_RATE_LIMIT_*` values). The tests of that limit run on a second app server with a tight
 budget of sixty that refills one a second (`appEnv`, next section); `support/graphql-limit.ts`
-uses it up and watches a page's answers (P8 to P10), and replays a page's requests against a
+uses it up and watches a page's answers (P8 to P10; in the browser it is used up when the page
+sends its first request, which waits for that, since it refills while the page loads), and replays a page's requests against a
 page view's budget, a tenth of the default (F1 to F5). One limit still applies inside a test: five
 paymaster calls a minute per sender, two per sponsored send, so a persona's third sponsored
 send in quick succession is refused. Split such a scenario, or seed with `chain.sendSponsored`,

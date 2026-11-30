@@ -1,4 +1,6 @@
-import { fetchBadge } from "@/data/badges/utils";
+import { HydrationBoundary, dehydrate } from "@tanstack/react-query";
+import { badgeQueryOptions } from "@/data/badges/badgeQuery";
+import { getQueryClient } from "@/lib/tanstack-query";
 import { BadgePageLayout } from "./BadgePageLayout";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -26,9 +28,12 @@ export default async function BadgePage({
   const { id } = await params;
   const { edit } = await searchParams;
 
+  // The badge is fetched once, here, and handed to the browser under the
+  // key useBadge reads, so the browser does not send the same query again.
+  const queryClient = getQueryClient();
   let badgeExists = false;
   try {
-    const data = await fetchBadge(id);
+    const data = await queryClient.fetchQuery(badgeQueryOptions(id));
     badgeExists = !!data?.badge;
   } catch (error) {
     console.error("Error prefetching badge:", error);
@@ -39,6 +44,8 @@ export default async function BadgePage({
   }
 
   return (
-    <BadgePageLayout id={id} initiallyEditing={edit === "true"} />
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <BadgePageLayout id={id} initiallyEditing={edit === "true"} />
+    </HydrationBoundary>
   );
 }

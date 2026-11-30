@@ -76,6 +76,13 @@ test.describe("community detail: looking at a community", () => {
       ]);
       await expect(detail.activityRows.first()).toContainText("joined the community");
       await expect(detail.loadMoreActivitiesButton).toHaveCount(0);
+
+      // The server fetches the community and hands it to the browser, which
+      // does not ask for it again.
+      const communityRequests = (await subgraph.requests()).filter(
+        (request) => request.operationName === "Community" && request.variables.id === String(harbour.id),
+      );
+      expect(communityRequests, "Community requests for this page view").toHaveLength(1);
     },
   );
 

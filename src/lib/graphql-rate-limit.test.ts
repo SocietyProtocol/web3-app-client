@@ -6,7 +6,7 @@ import {
 } from "./graphql-rate-limit";
 
 describe("clientIp", () => {
-  it("prefers cf-connecting-ip, then x-real-ip, then the last x-forwarded-for hop", () => {
+  it("prefers cf-connecting-ip, then the last x-forwarded-for hop, and ignores x-real-ip", () => {
     expect(
       clientIp(
         new Headers({
@@ -23,7 +23,8 @@ describe("clientIp", () => {
           "x-forwarded-for": "203.0.113.9, 198.51.100.3",
         }),
       ),
-    ).toBe("198.51.100.2");
+    ).toBe("198.51.100.3");
+    expect(clientIp(new Headers({ "x-real-ip": "198.51.100.2" }))).toBe("unknown");
     expect(
       clientIp(new Headers({ "x-forwarded-for": "203.0.113.9, 198.51.100.3" })),
     ).toBe("198.51.100.3");

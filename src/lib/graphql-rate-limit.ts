@@ -74,12 +74,14 @@ export class TokenBucketLimiter {
  * The visitor's IP as Cloudflare reports it. Behind Cloudflare and Caddy the
  * first x-forwarded-for hop is the Cloudflare edge, so it would put every
  * visitor on that edge in one bucket. The last hop is the one our own proxy
- * appended; the first is whatever the client sent.
+ * appended; the first is whatever the client sent. x-real-ip is not used:
+ * our proxy does not set it, so it would be whatever the client sent and
+ * would let a client pick a fresh bucket on every request.
  */
 export function clientIp(headers: Headers) {
   const cloudflare = headers.get("cf-connecting-ip")?.trim();
   const forwarded = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  return cloudflare || headers.get("x-real-ip")?.trim() || forwarded || "unknown";
+  return cloudflare || forwarded || "unknown";
 }
 
 /**
@@ -88,7 +90,7 @@ export function clientIp(headers: Headers) {
  * few people sharing one office or NAT address, and 10 a second (600 a
  * minute) refills it within a minute. This guards against floods from one
  * address; graph-node itself is protected by the query gateway's in-flight
- * cap and queue.
+ * cap (a queue in front of that cap is pending in the subgraph repo).
  */
 export const DEFAULT_GRAPHQL_RATE_LIMIT_BURST = 600;
 export const DEFAULT_GRAPHQL_RATE_LIMIT_PER_SECOND = 10;

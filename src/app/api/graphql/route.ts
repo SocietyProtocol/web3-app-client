@@ -31,7 +31,7 @@ const requestLimiter = new TokenBucketLimiter(
 /**
  * Gateway answers that mean "busy, try again shortly": passed on with their
  * status and Retry-After so the browser can retry. Answering them with 502
- * turned a full gateway queue into what looked like an outage (and behind
+ * turned a busy gateway into what looked like an outage (and behind
  * Cloudflare a 502 becomes an HTML error page).
  */
 const GATEWAY_BUSY_STATUSES = new Set([429, 503]);

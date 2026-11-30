@@ -21,6 +21,7 @@ import {
   decodeBadgePermissions,
   decodeEditorsUpdated,
 } from "@/data/badges/decodeUtils";
+import { createBadgeInvalidationKeys } from "@/data/creationInvalidationKeys";
 
 interface UseMutateBadgeProps {
   onSuccess?: (transactionReceipt: TransactionReceipt) => void;
@@ -70,11 +71,10 @@ export const useMutateBadge = ({
     preview,
     waitForSync: true,
     successMessage: "Badge created successfully",
-    queryKeysToInvalidateOnSuccess: [
-      ["badges"],
-      ["badge"],
-      ...(communityId ? [["community", communityId], ["communities"]] : []),
-    ],
+    queryKeysToInvalidateOnSuccess: createBadgeInvalidationKeys(
+      communityId,
+      address,
+    ),
     onSuccess: (transactionReceipt) => {
       const [created] = decodeBadgeCreatedEvents(transactionReceipt);
       const permissions = decodeBadgePermissions(transactionReceipt);

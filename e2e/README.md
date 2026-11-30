@@ -207,7 +207,7 @@ and `src/lib/e2e-timing.ts` uses it in place of those intervals:
 | Receipt of a sponsored user operation (`send-sponsored-user-operation.ts`) | 4 s, viem's default | 200 ms |
 | Retry after AA10 (`AA10_RETRY_MS`) | 3 s | 200 ms |
 | Status of a `wallet_sendCalls` batch (`account-capabilities.ts`) | 3 s | 200 ms |
-| Subgraph sync (`useWaitForSubgraphSync`) | 1 s | 500 ms: each poll is a request to `/api/graphql`, which allows a visitor a burst of 600 that refills ten a second |
+| Subgraph sync (`useWaitForSubgraphSync`) | 1 s, then 2 s, 3 s and every 5 s; never sooner than a 429's or 503's Retry-After | 500 ms, then 1 s, 1.5 s and every 2.5 s (each poll is a request to `/api/graphql`, which allows a visitor a burst of 600 that refills ten a second); Retry-After as in a deployment |
 
 The value is compiled into the bundle and ignored unless the bundle is the suite's own build
 (see "The lock on the test switches"), when it is not a whole number from 50 to 1000, and when

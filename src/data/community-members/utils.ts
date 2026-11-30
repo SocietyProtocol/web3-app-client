@@ -8,8 +8,11 @@ import {
   UsersDocument,
   UsersQuery,
 } from "../../../.graphclient";
+import { QueryClient } from "@tanstack/react-query";
 import { requireGraphData } from "@/lib/graph-response";
+import { MILLISECONDS_PER_MINUTE, TEN_MINUTES_IN_MS } from "@/consts/time";
 import { defaultOptions } from "./consts";
+import { NAME_MATCH_QUERY_KEY_PREFIX } from "./queryKeys";
 import {
   CommunityMembersQueryOptions,
   CommunityMembersSortOption,
@@ -69,6 +72,38 @@ export const fetchNameMatchedMemberIds = async (
 };
 
 /**
+ * How long a name-match lookup is reused. Every page and every sort of one
+ * search shares it, so it is fetched once per search text.
+ */
+export const NAME_MATCH_STALE_TIME_MS = 5 * MILLISECONDS_PER_MINUTE;
+
+/**
+ * Cache key of the name-match lookup. Holds only what the lookup's
+ * variables depend on: no sort, page size or skip. It sits under
+ * "community-members", so the mutations that invalidate the member lists
+ * (a mint or burn changes who is a member) mark it stale too; see
+ * NAME_MATCH_QUERY_KEY_PREFIX for the order those keys must be listed in.
+ */
+export const nameMatchQueryKey = (communityId: string, searchText: string) =>
+  [...NAME_MATCH_QUERY_KEY_PREFIX, communityId, searchText] as const;
+
+/**
+ * fetchNameMatchedMemberIds through the query cache, so pages and sort
+ * changes of one search reuse a single Users request.
+ */
+export const fetchCachedNameMatchedMemberIds = (
+  queryClient: QueryClient,
+  communityId: string,
+  searchText: string,
+): Promise<string[]> =>
+  queryClient.fetchQuery({
+    queryKey: nameMatchQueryKey(communityId, searchText),
+    queryFn: () => fetchNameMatchedMemberIds(communityId, searchText),
+    staleTime: NAME_MATCH_STALE_TIME_MS,
+    gcTime: TEN_MINUTES_IN_MS,
+  });
+
+/**
  * Builds the CommunityMembership filter. graph-node runs only one level of
  * child filter, so user_ holds filters on User's own fields only (never
  * metadata_): the user's name, their address, and the ids of the members
@@ -122,16 +157,22 @@ const buildSorting = (
 /**
  * Fetches members of a community based on the provided variables.
  *
- * @param variables Query variables
+ * @param options Query variables
+ * @param queryClient Cache for the name-match lookup a search needs first
  * @returns Community members data
  */
 export const fetchCommunityMembers = async (
   options: CommunityMembersQueryOptions,
+  queryClient: QueryClient,
 ): Promise<CommunityMembersQuery> => {
   const mergedOptions = mergeOptions(options);
   const searchText = mergedOptions.searchText ?? "";
   const nameMatchedUserIds = searchText
-    ? await fetchNameMatchedMemberIds(mergedOptions.communityId, searchText)
+    ? await fetchCachedNameMatchedMemberIds(
+        queryClient,
+        mergedOptions.communityId,
+        searchText,
+      )
     : [];
   const where = buildWhereClause(
     mergedOptions.communityId,

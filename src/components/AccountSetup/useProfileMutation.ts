@@ -14,6 +14,7 @@ import { useUserQuery } from "@/data/users/useUserQuery";
 import { useProfileId } from "@/data/users/useProfileId";
 import { capturePostHogEvent } from "@/lib/posthog";
 import { PREVIEW_METADATA_URI } from "@/lib/payment-label";
+import { NAME_MATCH_QUERY_KEY_PREFIX } from "@/data/community-members/queryKeys";
 
 export const useProfileMutation = (overrideAddress?: Address) => {
   const contractAddress = useChainVar(contracts.badges);
@@ -88,6 +89,8 @@ export const useProfileMutation = (overrideAddress?: Address) => {
     queryKeysToInvalidateOnSuccess: [
       ["user", userAddress?.toLowerCase()],
       ["users"],
+      // A new or changed display name changes who a member search matches.
+      [...NAME_MATCH_QUERY_KEY_PREFIX],
       // The on-chain read decides the setup prompt while the subgraph lags.
       onChainProfileId.queryKey,
     ],

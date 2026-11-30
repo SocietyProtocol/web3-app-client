@@ -10,6 +10,7 @@ import {
 } from "../../support/builders/communities-entities";
 import { badge, user } from "../../support/builders/entities";
 import { BadgeCreatePage } from "../../support/pages";
+import { watchPageGraphRequests } from "../../support/page-graph-requests";
 import { CommunityDetailPage } from "../../support/pages/community-detail";
 import { EXPLORER_TX, fakeCommunity } from "./steps";
 
@@ -48,6 +49,7 @@ test.describe("community detail: looking at a community", () => {
       });
       await subgraph.overlay(harbour.ops);
 
+      const graph = watchPageGraphRequests(page, `/communities/${harbour.id}`);
       const response = await detail.open(harbour.id);
       expect(response?.status()).toBe(200);
       await expect(page).toHaveTitle(/Community #9100101/);
@@ -78,11 +80,18 @@ test.describe("community detail: looking at a community", () => {
       await expect(detail.loadMoreActivitiesButton).toHaveCount(0);
 
       // The server fetches the community and hands it to the browser, which
-      // does not ask for it again.
-      const communityRequests = (await subgraph.requests()).filter(
-        (request) => request.operationName === "Community" && request.variables.id === String(harbour.id),
-      );
-      expect(communityRequests, "Community requests for this page view").toHaveLength(1);
+      // does not ask for it again: one Community per server render of the
+      // page, none from the browser.
+      expect(graph.browser("Community"), "Community requests from the browser").toEqual([]);
+      await expect
+        .poll(
+          async () =>
+            (await subgraph.requests()).filter(
+              (request) => request.operationName === "Community" && request.variables.id === String(harbour.id),
+            ).length - graph.renders(),
+          { message: "Community requests beyond one per server render" },
+        )
+        .toBe(0);
     },
   );
 

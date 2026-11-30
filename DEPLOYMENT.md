@@ -63,6 +63,8 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_AUCTION_ID`            | ID of the specific auction to interact with                                                      | `1`                        |
 | `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | PostHog project token used to enable client-side analytics, pageviews, and custom event tracking | `phc_abc123...`            |
 | `NEXT_PUBLIC_POSTHOG_HOST`          | PostHog ingest host override, typically `https://us.i.posthog.com` or `https://eu.i.posthog.com` | `https://us.i.posthog.com` |
+| `GRAPHQL_RATE_LIMIT_BURST`          | Server-only. Requests one visitor IP may send to `/api/graphql` at once (whole number, 1 to 100000; default 600) | `600`                      |
+| `GRAPHQL_RATE_LIMIT_PER_SECOND`     | Server-only. Rate at which that allowance refills, per second (whole number, 1 to 10000; default 10)          | `10`                       |
 
 > **Security note:** Variables prefixed with `NEXT_PUBLIC_` are embedded in the client bundle and visible to end-users. Never put secrets (e.g., `FILEBASE_SECRET`) in a `NEXT_PUBLIC_` variable. PostHog analytics stay disabled unless `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` is set.
 
@@ -100,6 +102,7 @@ The application uses a **single unified subgraph per network** (badges and aucti
 - For a Sepolia deployment, set `NEXT_PUBLIC_GRAPH_URL` to the Sepolia subgraph query URL; for a Mainnet deployment, set it to the Mainnet subgraph query URL. A single URL **cannot** serve both networks at once.
 - `NEXT_PUBLIC_GRAPH_URL` is consumed by GraphQL code-gen (`graphclient build`) at build time and by the runtime client in the corresponding deployment environment.
 - Runtime browser queries go to the same-origin `/api/graphql` route. SSR queries go directly to `GRAPH_QUERY_GATEWAY_URL`; the gateway token is never sent to browsers.
+- `/api/graphql` limits each visitor IP (Cloudflare's `cf-connecting-ip`) to a burst of 600 requests refilling at 10 a second, so one person browsing, or a few sharing an office address, never reaches it. An invalid `GRAPHQL_RATE_LIMIT_*` value is logged and the default used. The limit is per server process. It guards against one address flooding the route; graph-node itself is protected by the query gateway's in-flight cap and queue.
 
 ### 3.5 Snapshot (Governance)
 

@@ -81,3 +81,78 @@ export function clientIp(headers: Headers) {
   const forwarded = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
   return cloudflare || headers.get("x-real-ip")?.trim() || forwarded || "unknown";
 }
+
+/**
+ * The per-visitor budget for /api/graphql. One page view sends at most about
+ * 60 queries, so a burst of 600 covers ten quick page views in a row, or a
+ * few people sharing one office or NAT address, and 10 a second (600 a
+ * minute) refills it within a minute. This guards against floods from one
+ * address; graph-node itself is protected by the query gateway's in-flight
+ * cap and queue.
+ */
+export const DEFAULT_GRAPHQL_RATE_LIMIT_BURST = 600;
+export const DEFAULT_GRAPHQL_RATE_LIMIT_PER_SECOND = 10;
+
+const BURST_BOUNDS = { min: 1, max: 100_000 };
+const PER_SECOND_BOUNDS = { min: 1, max: 10_000 };
+
+export interface GraphqlRateLimitConfig {
+  /** Requests a visitor may send at once. */
+  burst: number;
+  /** Requests a second the bucket refills by. */
+  perSecond: number;
+  /** Time for an empty bucket to refill completely. */
+  refillMs: number;
+  /** Seconds a refused visitor waits for the next token, at least 1. */
+  retryAfterSeconds: number;
+}
+
+function boundedInteger(
+  name: string,
+  raw: string | undefined,
+  fallback: number,
+  bounds: { min: number; max: number },
+  warn: (message: string) => void,
+) {
+  const value = raw?.trim();
+  if (!value) return fallback;
+  if (/^\d+$/.test(value)) {
+    const parsed = Number(value);
+    if (parsed >= bounds.min && parsed <= bounds.max) return parsed;
+  }
+  warn(
+    `[api/graphql] ${name} must be a whole number from ${bounds.min} to ${bounds.max}; using ${fallback}`,
+  );
+  return fallback;
+}
+
+/**
+ * Reads GRAPHQL_RATE_LIMIT_BURST and GRAPHQL_RATE_LIMIT_PER_SECOND. A missing
+ * value uses the default; an invalid one is logged and uses the default, so
+ * a typo in the env file cannot take the route down or switch the limit off.
+ */
+export function graphqlRateLimitConfig(
+  env: Record<string, string | undefined> = process.env,
+  warn: (message: string) => void = console.warn,
+): GraphqlRateLimitConfig {
+  const burst = boundedInteger(
+    "GRAPHQL_RATE_LIMIT_BURST",
+    env.GRAPHQL_RATE_LIMIT_BURST,
+    DEFAULT_GRAPHQL_RATE_LIMIT_BURST,
+    BURST_BOUNDS,
+    warn,
+  );
+  const perSecond = boundedInteger(
+    "GRAPHQL_RATE_LIMIT_PER_SECOND",
+    env.GRAPHQL_RATE_LIMIT_PER_SECOND,
+    DEFAULT_GRAPHQL_RATE_LIMIT_PER_SECOND,
+    PER_SECOND_BOUNDS,
+    warn,
+  );
+  return {
+    burst,
+    perSecond,
+    refillMs: (burst * 1000) / perSecond,
+    retryAfterSeconds: Math.max(1, Math.ceil(1 / perSecond)),
+  };
+}

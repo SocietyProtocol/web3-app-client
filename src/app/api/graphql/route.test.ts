@@ -236,8 +236,10 @@ describe("/api/graphql", () => {
           body: "{}",
         }),
       );
+    // The default budget: a burst of 600 refilling at 10 a second.
+    const BURST = 600;
     const useUp = async (ip: string) => {
-      for (let i = 0; i < 60; i += 1) {
+      for (let i = 0; i < BURST; i += 1) {
         expect((await fromVisitor(ip)).status).toBe(415);
       }
     };
@@ -251,13 +253,22 @@ describe("/api/graphql", () => {
       vi.useRealTimers();
     });
 
+    it("lets one visitor load the accounts directory ten times in a row", async () => {
+      // One load of /accounts used to be 2 Users + 50 User queries.
+      for (let view = 0; view < 10; view += 1) {
+        for (let i = 0; i < 52; i += 1) {
+          expect((await fromVisitor("route-test-ten-views")).status).toBe(415);
+        }
+      }
+    });
+
     it("keys on the visitor IP, not on the Cloudflare edge or a forwarded hop", async () => {
       const upstreamFetch = vi.spyOn(globalThis, "fetch");
 
       await useUp("route-test-visitor-a");
       const refused = await fromVisitor("route-test-visitor-a");
       expect(refused.status).toBe(429);
-      expect(refused.headers.get("retry-after")).toBe("60");
+      expect(refused.headers.get("retry-after")).toBe("1");
       // A spoofed or different x-forwarded-for does not give the visitor a fresh bucket.
       expect((await fromVisitor("route-test-visitor-a", "route-test-other-edge")).status).toBe(429);
       expect(
@@ -268,14 +279,20 @@ describe("/api/graphql", () => {
       expect(upstreamFetch).not.toHaveBeenCalled();
     });
 
-    it("serves a burst of sixty, then one request a second, and the whole burst after a minute", async () => {
+    it("serves a burst of 600, then ten requests a second, and the whole burst after a minute", async () => {
       await useUp("route-test-refill");
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
 
-      vi.advanceTimersByTime(999);
+      vi.advanceTimersByTime(99);
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
       vi.advanceTimersByTime(1);
       expect((await fromVisitor("route-test-refill")).status).toBe(415);
+      expect((await fromVisitor("route-test-refill")).status).toBe(429);
+
+      vi.advanceTimersByTime(1_000);
+      for (let i = 0; i < 10; i += 1) {
+        expect((await fromVisitor("route-test-refill")).status).toBe(415);
+      }
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
 
       vi.advanceTimersByTime(60_000);

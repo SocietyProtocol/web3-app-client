@@ -49,6 +49,8 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_HERO_VIDEO_URL`        | —        | Public URL of the "Web3 Outpost" video shown on the home hero. When unset the previous Welcome card is rendered instead.                                   | Vercel Blob dashboard                                       |
 | `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | —        | PostHog project token used to enable client-side analytics, pageviews, and event tracking                                                                  | Your PostHog project settings                               |
 | `NEXT_PUBLIC_POSTHOG_HOST`          | —        | PostHog ingest host override, typically `https://us.i.posthog.com` or `https://eu.i.posthog.com`; leave unset to use the SDK default                       | Your PostHog deployment or region                           |
+| `GRAPHQL_RATE_LIMIT_BURST`          | —        | Server-only. Requests one visitor IP may send to `/api/graphql` at once (whole number, 1 to 100000). Default `600`                                          | —                                                           |
+| `GRAPHQL_RATE_LIMIT_PER_SECOND`     | —        | Server-only. Rate at which that allowance refills, per second (whole number, 1 to 10000). Default `10` (600 a minute)                                       | —                                                           |
 
 > **Note:** Variables prefixed with `NEXT_PUBLIC_` are embedded in the client bundle. Never place secrets (e.g. `FILEBASE_SECRET` or `GRAPH_QUERY_GATEWAY_TOKEN`) in a `NEXT_PUBLIC_` variable. PostHog analytics remain disabled unless `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` is set.
 

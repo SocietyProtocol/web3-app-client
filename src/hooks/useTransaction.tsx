@@ -191,6 +191,7 @@ export const useTransaction = ({
 
   const { isSynced, isWaiting, isTimeout } = useWaitForSubgraphSync(
     txReceipt.data?.blockNumber,
+    { enabled: waitForSync },
   );
 
   // Estimate gas for the transaction

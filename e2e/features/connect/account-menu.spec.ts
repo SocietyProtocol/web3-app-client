@@ -86,7 +86,7 @@ test.describe("account menu and session", () => {
       await expect(connect.accountButton).toContainText(me.profile!.name);
       await expect(connect.accountButton).not.toContainText(shortAddressPattern(me.address));
       await expect(connect.accountButton).not.toContainText(shortAddressPattern(me.ownerAddress));
-      await expect(connect.accountAvatarImage).toHaveAttribute("src", pictureUrl);
+      await expect(connect.accountAvatarImage).toHaveAttribute("src", `/ipfs/${cid}`);
       await expect(connect.accountAvatarImage).toHaveJSProperty("naturalWidth", 1);
       expect(pictureRequests).toBeGreaterThan(0);
 

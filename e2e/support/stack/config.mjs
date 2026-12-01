@@ -127,6 +127,8 @@ export const APP_RUNTIME_ENV = {
   E2E_RPC_URL: URLS.anvil,
   E2E_PIMLICO_UPSTREAM_URL: URLS.paymaster,
   E2E_FILEBASE_ENDPOINT: URLS.s3,
+  // Where the app's /ipfs/<cid> image route fetches pictures: the fake S3's gateway path.
+  E2E_IPFS_GATEWAY_URL: `${URLS.s3}/ipfs`,
   // Any non-empty value turns the proxy on; with the override it is not sent.
   PIMLICO_API_KEY: "e2e-hermetic-not-a-real-key",
   PIMLICO_SPONSORSHIP_POLICY_ID: "",

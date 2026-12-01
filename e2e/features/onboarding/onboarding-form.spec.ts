@@ -1,5 +1,5 @@
 import { expect, test } from "../../fixtures";
-import { cidOf } from "../../support/backends/s3";
+import { appImageSrc, cidOf } from "../../support/backends/s3";
 import { expectSponsoredThroughAccount } from "../../support/write-route";
 import { openWizard } from "../../support/flows/onboarding";
 
@@ -52,9 +52,9 @@ test.describe("smart-account onboarding: the form", () => {
       expect((await s3.get(cidOf(metadata!.imageUrl)))?.equals(PNG), "the pinned image is the chosen file").toBe(true);
       expect((await s3.requests()).filter((request) => request.method === "PUT")).toHaveLength(2);
 
-      // The profile shows that picture, loaded from the gateway.
+      // The profile shows that picture, loaded through the app's own /ipfs route.
       const picture = pages.profile.details.getByLabel(`Avatar for ${me.address}`).getByRole("img");
-      await expect(picture).toHaveAttribute("src", metadata!.imageUrl);
+      await expect(picture).toHaveAttribute("src", appImageSrc(metadata!.imageUrl));
       await expect(picture).toHaveJSProperty("naturalWidth", 1);
     },
   );

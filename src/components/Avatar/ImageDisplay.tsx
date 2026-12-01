@@ -6,7 +6,9 @@ const IPFS_CID_IN_URL = /\/ipfs\/([^/?#]+)/;
 
 /**
  * Turn a stored image reference into a URL the browser can load. IPFS
- * references are pointed at the Filebase gateway. A data: image is returned
+ * references are pointed at the app's own /ipfs/<cid> route, not a public
+ * gateway: blockers' phishing lists block public gateway hosts, which left
+ * every picture blank for visitors with uBlock or Brave Shields. A data: image is returned
  * as is: the only ones that reach the browser are files the user has just
  * chosen in a form (Graph responses drop stored data-URI photos on the
  * server, see lib/strip-data-uri), and previews must show them.
@@ -18,11 +20,11 @@ export function resolveImageSrc(src?: string | null): string | undefined {
     return src;
   }
   if (src.startsWith("ipfs://")) {
-    return `${URLS.IPFS_GATEWAY}/${src.slice("ipfs://".length)}`;
+    return `${URLS.IPFS_IMAGE_PATH}/${src.slice("ipfs://".length)}`;
   }
   const match = src.match(IPFS_CID_IN_URL);
   if (match) {
-    return `${URLS.IPFS_GATEWAY}/${match[1]}`;
+    return `${URLS.IPFS_IMAGE_PATH}/${match[1]}`;
   }
   return src;
 }

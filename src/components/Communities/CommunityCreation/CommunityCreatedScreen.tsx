@@ -7,6 +7,7 @@ import { useExplorerLinkBuilder } from "@/hooks/useExplorerLinkBuilder";
 import { CommunityRegistryAbi } from "@/abis/CommunityRegistry";
 import { useChainVar } from "@/hooks/useChainVar";
 import { contracts } from "@/consts/contracts";
+import { resolveImageSrc } from "@/components/Avatar/ImageDisplay";
 
 export interface CommunityCreatedScreenProps {
   communityId: bigint;
@@ -49,7 +50,12 @@ export const CommunityCreatedScreen = ({
       </Typography>
 
       <Avatar
-        src={communityImage ?? undefined}
+        src={
+          // A data: preview stays as is; a pinned picture loads through /ipfs.
+          communityImage?.startsWith("data:")
+            ? communityImage
+            : resolveImageSrc(communityImage)
+        }
         alt={communityName}
         sx={{ width: 80, height: 80 }}
       >

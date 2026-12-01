@@ -89,6 +89,30 @@ cp .env.example .env.local
 2. Create an **IPFS** bucket (not a standard S3 bucket). Prefer a dedicated outpost bucket.
 3. Create an access key. Set `FILEBASE_KEY`, `FILEBASE_SECRET`, and `FILEBASE_BUCKET`.
 
+**Images are served from the app's own origin.** The browser never loads
+pictures from `ipfs.filebase.io`: browser blockers (uBlock Origin, Brave
+Shields and their phishing lists) block public IPFS gateways, which left
+every avatar and badge picture blank for their users. The app rewrites IPFS
+image references to `/ipfs/<cid>` (`src/components/Avatar/ImageDisplay.tsx`),
+and that route (`src/app/ipfs/[cid]/route.ts`) fetches the CID from Filebase
+and passes it on **only if it is an image** (PNG, JPEG, GIF, WebP, AVIF or a
+sandboxed SVG). Anything else, such as HTML or JSON, is refused, so the
+domain cannot be used to host phishing pages and land on those lists
+itself. Stored URIs (on chain, in the subgraph) still name the Filebase
+gateway; only display changes.
+
+The answers are immutable (`Cache-Control: public, max-age=31536000,
+immutable`). Behind Cloudflare, add a **Cache Rule** so Cloudflare keeps
+them (it does not cache extensionless paths by default):
+
+- When: URI Path starts with `/ipfs/` (on the app's hostname)
+- Then: Eligible for cache; Edge TTL: use cache-control header if present;
+  Browser TTL: respect origin
+
+Without the rule images still work, each one fetched from Filebase by the
+app server.
+
+
 ### 3.4 The Graph — Subgraph Endpoints
 
 The application uses a **single unified subgraph per network** (badges and auction data are indexed together) and a **single env var name** to point to it in each deployment:

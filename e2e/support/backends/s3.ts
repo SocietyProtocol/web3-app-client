@@ -71,6 +71,15 @@ export class S3Fake {
   }
 }
 
+/**
+ * Where the page loads a stored IPFS picture from: the app's own /ipfs/<cid>
+ * route (src/app/ipfs/[cid]/route.ts), never the public gateway, which
+ * browser blockers block.
+ */
+export function appImageSrc(uri: string): string {
+  return `/ipfs/${cidOf(uri)}`;
+}
+
 /** The CID in an IPFS gateway URI or ipfs:// URI. */
 export function cidOf(uri: string): string {
   const match = uri.match(/(?:\/ipfs\/|^ipfs:\/\/)([^/?#]+)/);

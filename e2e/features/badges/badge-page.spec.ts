@@ -1,6 +1,7 @@
 import type { Address } from "viem";
-import { CHAIN_ID } from "../../env/hermetic";
+import { CHAIN_ID, IPFS_GATEWAY } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
+import { appImageSrc } from "../../support/backends/s3";
 import { BADGE_PICTURE_SVG } from "../../support/builders/badges-seed";
 import { watchPageGraphRequests } from "../../support/page-graph-requests";
 import { BadgeDetailPanel } from "../../support/pages/badges-detail";
@@ -31,6 +32,13 @@ test.describe("badge page", () => {
 
       const detail = new BadgeDetailPanel(page);
       const graph = watchPageGraphRequests(page, `/badges/${badgeId}`);
+      // Blockers' phishing lists block public IPFS gateways, so the browser
+      // must never be sent to one: pictures come from the app's own origin.
+      const gatewayHost = new URL(IPFS_GATEWAY).host;
+      const gatewayRequests: string[] = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).host === gatewayHost) gatewayRequests.push(request.url());
+      });
       await pages.badge.open(badgeId);
       await expect(page).toHaveTitle(new RegExp(`Badge #${badgeId}\\b`));
 
@@ -43,8 +51,9 @@ test.describe("badge page", () => {
 
       // The picture is the one the metadata names, and it loaded.
       const image = detail.image(name);
-      await expect(image).toHaveAttribute("src", picture.uri);
+      await expect(image).toHaveAttribute("src", appImageSrc(picture.uri));
       await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+      expect(gatewayRequests, "no picture was loaded from the public IPFS gateway").toEqual([]);
 
       await expect(detail.metadataLink).toHaveAttribute("href", uri);
       await expect(detail.metadataLink).toHaveAttribute("target", "_blank");

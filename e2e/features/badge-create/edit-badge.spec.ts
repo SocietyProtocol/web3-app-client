@@ -1,5 +1,5 @@
 import { expect, test } from "../../fixtures";
-import { cidOf } from "../../support/backends/s3";
+import { appImageSrc, cidOf } from "../../support/backends/s3";
 import { BadgeEditForm } from "../../support/pages/badge-create-edit";
 import { expectNeverAskedToFundSocietyAccount, expectOwnerPaidThroughAccount } from "../../support/write-route";
 import { PNG, badgeModifiedIn, uploads } from "./steps";
@@ -102,7 +102,7 @@ test.describe("badge editing", () => {
       await expect(page.getByText(newDescription, { exact: true })).toBeVisible();
       await expect(page.getByText(SEEDED_DESCRIPTION, { exact: true })).toHaveCount(0);
       const picture = edit.detailImage(newName);
-      await expect(picture).toHaveAttribute("src", metadata!.imageUrl);
+      await expect(picture).toHaveAttribute("src", appImageSrc(metadata!.imageUrl));
       await expect(picture).toHaveJSProperty("naturalWidth", 1);
       await expect(edit.manageButton).toBeVisible();
       await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: UPDATED });

@@ -21,7 +21,9 @@ export type E2eOverrideName =
   /** Bundler and paymaster endpoint the /api/aa/rpc proxy forwards to. */
   | "E2E_PIMLICO_UPSTREAM_URL"
   /** S3-compatible endpoint used in place of Filebase. */
-  | "E2E_FILEBASE_ENDPOINT";
+  | "E2E_FILEBASE_ENDPOINT"
+  /** IPFS gateway the /ipfs/<cid> image route fetches from, in place of Filebase's. */
+  | "E2E_IPFS_GATEWAY_URL";
 
 export function e2eHermeticEnabled(): boolean {
   return process.env.E2E_HERMETIC === "1" && isE2eBuild() && isE2eRuntime();

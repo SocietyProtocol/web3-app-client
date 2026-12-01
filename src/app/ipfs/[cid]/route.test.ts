@@ -164,13 +164,16 @@ describe("GET /ipfs/[cid]", () => {
       "fetch",
       vi.fn().mockImplementation(async () => new Response(PNG, { status: 200, headers: { "content-type": "image/png" } })),
     );
+    // Frozen clock: otherwise a slow machine refills the bucket while the
+    // requests run, and none is refused.
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
     const flood = { "cf-connecting-ip": "203.0.113.77" };
     let refused = 0;
     for (let i = 0; i < 1001; i += 1) {
       const response = await GET(request(`/ipfs/${CID_V1}`, flood), ctx(CID_V1));
       if (response.status === 429) refused += 1;
     }
-    expect(refused).toBeGreaterThan(0);
+    expect(refused).toBe(1);
     const other = await GET(request(`/ipfs/${CID_V1}`), ctx(CID_V1));
     expect(other.status).toBe(200);
   });

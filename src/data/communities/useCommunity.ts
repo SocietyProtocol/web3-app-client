@@ -9,5 +9,7 @@ export const useCommunity = (id?: string) => {
       return fetchCommunity(id);
     },
     enabled: !!id,
+    // Transactions invalidate this key explicitly; no refetch on tab focus.
+    refetchOnWindowFocus: false,
   });
 };

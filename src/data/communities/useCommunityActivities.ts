@@ -32,5 +32,8 @@ export const useCommunityActivities = (
       return pages.length;
     },
     enabled: !!communityId,
+    // A focus refetch re-downloads every loaded page. The feed still refreshes
+    // when the page mounts again after the default 60s staleTime.
+    refetchOnWindowFocus: false,
   });
 };

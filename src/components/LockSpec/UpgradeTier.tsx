@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Address } from "viem";
-import { Stack, Typography } from "@mui/material";
+import { Skeleton, Stack, Typography } from "@mui/material";
 import { QueryKey } from "@tanstack/react-query";
 import { TransactionButton } from "@/components/Transaction/TransactionButton";
 import { formatDateInSeconds } from "@/utils/date";
@@ -45,6 +45,13 @@ export const UpgradeTier = ({
     [TierId.GOLD]: tierAmounts[TierId.GOLD].data,
   };
   const targets = getUpgradeTargets(version, lock, nowSeconds, amounts);
+  // getUpgradeTargets drops tiers whose amount has not loaded, so an empty
+  // list only means "already at the top" once every amount is known.
+  const tierReads = Object.values(tierAmounts);
+  const amountsLoaded = tierReads.every((read) => read.data !== undefined);
+  const amountsError = tierReads.some(
+    (read) => read.data === undefined && read.isError,
+  );
 
   const [pickedTierId, setPickedTierId] = useState<TierId | undefined>();
   const targetTierId =
@@ -114,7 +121,23 @@ export const UpgradeTier = ({
         />
       </Stack>
 
-      {targetTierId === undefined ? (
+      {!amountsLoaded ? (
+        amountsError ? (
+          <Typography
+            variant="body2"
+            color="error.main"
+            data-testid="lock-spec-upgrade-error"
+          >
+            Could not load the tier amounts. Reload the page to try again.
+          </Typography>
+        ) : (
+          <Skeleton
+            variant="rounded"
+            height={48}
+            data-testid="lock-spec-upgrade-loading"
+          />
+        )
+      ) : targetTierId === undefined ? (
         <Typography variant="body2" color="primary.main">
           Your lock is at the highest tier. You can claim your SPEC on the Claim
           tab once it unlocks.

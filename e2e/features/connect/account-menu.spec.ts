@@ -43,6 +43,12 @@ test.describe("account menu and session", () => {
       await expect(connect.ownerAddress).toHaveText(onlyShortAddress(me.ownerAddress));
       await expect(connect.ownerAddress).toHaveAttribute("title", fullAddress(me.ownerAddress));
       await expect(connect.walletSettings).toHaveText("Wallet settings");
+      // Nothing moves tokens out of the Society address: the menu says to
+      // send them to the wallet instead, and names it.
+      await expect(connect.societyAddressNote).toContainText("Do not send tokens or ETH to it");
+      const noteWallet = connect.societyAddressNote.locator("span[title]");
+      await expect(noteWallet).toHaveText(onlyShortAddress(me.ownerAddress));
+      await expect(noteWallet).toHaveAttribute("title", fullAddress(me.ownerAddress));
 
       // Each copy button puts its own row's full address on the clipboard.
       await connect.copySocietyAddress.click();

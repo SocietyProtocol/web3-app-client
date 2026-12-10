@@ -6,6 +6,9 @@ import { DataItem } from "./DataItem";
 import { CopyButton } from "../CopyButton/CopyButton";
 import { Address } from "viem";
 import { ReferredBy } from "./ReferredBy";
+import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { isEqualCaseInsensitive } from "@/utils/string";
+import { SocietyAddressNote } from "../SocietyAddressNote/SocietyAddressNote";
 
 interface ProfileDataCardProps {
   address: Address;
@@ -18,6 +21,14 @@ export const ProfileDataCard = ({
   profileId,
   readonly = false,
 }: ProfileDataCardProps) => {
+  const outpost = useOutpostAccount();
+  // The connected member's own Society address, owned by another wallet.
+  const ownSocietyAddress =
+    !!outpost.address &&
+    !!outpost.ownerAddress &&
+    isEqualCaseInsensitive(address, outpost.address) &&
+    !isEqualCaseInsensitive(outpost.address, outpost.ownerAddress);
+
   return (
     <Paper
       elevation={1}
@@ -56,6 +67,12 @@ export const ProfileDataCard = ({
               showCopy
               showLink
             />
+            {ownSocietyAddress && (
+              <SocietyAddressNote
+                ownerAddress={outpost.ownerAddress as Address}
+                sx={{ mt: 0.5 }}
+              />
+            )}
           </DataItem>
 
           <DataItem label="Profile ID:">

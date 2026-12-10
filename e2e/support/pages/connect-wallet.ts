@@ -62,6 +62,15 @@ export class ConnectWalletPage {
     return this.accountMenu.getByTestId("wallet-society-address");
   }
 
+  /**
+   * Under the Society address: do not send tokens or ETH to it, send them to
+   * the wallet (named, shortened, in full in its title). Only when the
+   * wallet owns a separate Society address.
+   */
+  get societyAddressNote(): Locator {
+    return this.accountMenu.getByTestId("society-address-note");
+  }
+
   /** The "Wallet (owner)" row's address. The row is absent when the wallet is its own identity. */
   get ownerAddress(): Locator {
     return this.accountMenu.getByTestId("wallet-owner-address");

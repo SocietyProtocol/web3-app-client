@@ -50,6 +50,8 @@ test.describe("public profiles", () => {
 
       // Read-only: nothing to edit, no way to the member's referrals.
       await expect(profile.editButton).toHaveCount(0);
+      // The note about not sending tokens is only for the member's own address.
+      await expect(profile.societyAddressNote).toHaveCount(0);
       await expect(profile.manageReferralsLink).toHaveCount(0);
       await expect(pages.profile.editForm).toHaveCount(0);
 

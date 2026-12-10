@@ -22,9 +22,20 @@ const SIGMA_B = new Uint8Array(32).fill(9);
 type Bridge = { encrypt?: unknown } & Record<string, unknown>;
 const globalBridge = globalThis as { __wasm_bridge__?: Bridge };
 
+// Copied from SHUTTER_EON_PUBKEY in sx.js
+// (packages/sx.js/src/clients/offchain/utils.ts), the key snapshot.org
+// encrypts shutter votes to. The sequencer accepts any 0x string as a shutter
+// choice, so a wrong key would only show when the votes fail to decrypt at
+// close. Change this only together with sx.js.
+const SX_JS_SHUTTER_EON_PUBKEY =
+  "0x0e6493bbb4ee8b19aa9b70367685049ff01dc9382c46aed83f8bc07d2a5ba3e6" +
+  "030bd83b942c1fd3dff5b79bef3b40bf6b666e51e7f0be14ed62daaffad47435" +
+  "265f5c9403b1a801921981f7d8659a9bd91fe92fb1cf9afdb16178a532adfaf5" +
+  "1a237103874bb03afafe9cab2118dae1be5f08a0a28bf488c1581e9db4bc23ca";
+
 describe("constants", () => {
-  it("pins the eon public key and same-origin wasm path", () => {
-    expect(SHUTTER_EON_PUBKEY).toMatch(/^0x[0-9a-f]+$/);
+  it("pins the eon public key to snapshot.org's and the same-origin wasm path", () => {
+    expect(SHUTTER_EON_PUBKEY).toBe(SX_JS_SHUTTER_EON_PUBKEY);
     expect(hexToBytes(SHUTTER_EON_PUBKEY).length).toBe(128);
     expect(SHUTTER_WASM_PATH).toBe("/shutter/shutter-crypto-1.0.1.wasm");
   });

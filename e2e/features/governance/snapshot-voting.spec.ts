@@ -443,10 +443,13 @@ test.describe("governance: Snapshot voting in the app", { tag: "@unverified" }, 
   test(
     "L14: a hub that does not know the space shows the proposals as unavailable, with links to Snapshot",
     { tag: ["@edge"] },
-    async ({ pages, page, network }) => {
-      const fake = await installSnapshotFake(page, { space: null, proposals: [], vp: () => 0 });
+    async ({ persona, pages, page, network }) => {
+      const me = await persona("governor");
+      const fake = await installSnapshotFake(page, { space: null, proposals: [], vp: powerOn(me.address) });
 
       await pages.governance.open();
+      // Connected, so a voting-power lookup would be possible if the page tried one.
+      await pages.shell.connect();
       const voting = pages.governance.proposals;
       for (const space of ["governance", "spec"] as const) {
         await expect(voting.unavailable(space)).toContainText(
@@ -490,15 +493,19 @@ test.describe("governance: Snapshot voting in the app", { tag: "@unverified" }, 
   test(
     "L14: a space on another network is read-only and links to Snapshot",
     { tag: ["@edge"] },
-    async ({ pages, page }) => {
+    async ({ persona, pages, page }) => {
+      const me = await persona("governor");
       const proposal = snapshotProposal({ network: "1" });
       const fake = await installSnapshotFake(page, {
         space: snapshotSpace({ network: "1" }),
         proposals: [proposal],
-        vp: () => 1,
+        vp: powerOn(me.address),
       });
 
       await pages.governance.open();
+      // A connected Governor with power: only the network rules the vote out,
+      // so no voting-power lookup may happen.
+      await pages.shell.connect();
       const voting = pages.governance.proposals;
       const card = voting.proposal(proposal.title);
       await expect(voting.votePanel(card)).toHaveAttribute("data-state", "readOnly");

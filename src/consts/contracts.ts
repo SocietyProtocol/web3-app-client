@@ -31,3 +31,22 @@ export const contracts: ContractAddresses = {
     mainnet: "0xEa008f15E1454C79D6AA7B95Dd3E1d39Ba32EB76",
   },
 };
+
+/**
+ * Which SocietyVipManager implementation sits behind contracts.vipManager.
+ * - "amount": lock(amount, duration); locks() returns (amount, unlockTime).
+ *   Sepolia 0x51B7...90DF (implementation 0x2af4...De70).
+ * - "tier": lock(tierId, duration), upgradeTier(newTierId); locks() returns
+ *   (tierId, amount, unlockTime). Mainnet 0x8840...7117 (implementation
+ *   0xA079...a9e6, web3-app-contracts a04ba71).
+ * Calling one version with the other's ABI fails: the "amount" lock() call
+ * sent to the tier contract reads the amount as a tier id and reverts with
+ * InvalidTier, and reading the tier contract's locks() with the 2-output ABI
+ * takes the tier id for the amount and the amount for the unlock time.
+ */
+export type VipManagerVersion = "amount" | "tier";
+
+export const vipManagerVersion: ChainVariable<VipManagerVersion> = {
+  sepolia: "amount",
+  mainnet: "tier",
+};

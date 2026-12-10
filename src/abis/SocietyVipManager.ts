@@ -1,3 +1,7 @@
+// Amount-based SocietyVipManager: lock(amount, duration), locks(address)
+// returns (amount, unlockTime) and TokensLocked has three arguments. This is
+// the implementation behind the Sepolia proxy the app uses. Mainnet runs the
+// tier-based version, see SocietyVipManagerTier.ts.
 export const SocietyVipManagerABI = [
   { inputs: [], stateMutability: "nonpayable", type: "constructor" },
   {

@@ -17,41 +17,39 @@ export const useCurrentLock = ({ address }: UseCurrentLockParams) => {
   const contractAddress = useChainVar(contracts.vipManager!);
   const version = useChainVar(vipManagerVersion);
 
-  // One read per version, only the one matching the chain is enabled:
-  // locks() returns (amount, unlockTime) on the amount version and
-  // (tierId, amount, unlockTime) on the tier version.
-  const amountResult = useReadContract({
+  // One read, with the ABI of the chain's version: locks() returns
+  // (amount, unlockTime) on the amount version and (tierId, amount,
+  // unlockTime) on the tier version. It must stay one read: wagmi's query
+  // key for a contract read does not include the ABI, so two reads of
+  // locks() (one per version) would share a cache entry, and a refetch
+  // after a claim could decode with the wrong ABI, fail, and keep the old
+  // lock on screen.
+  const result = useReadContract({
     address: contractAddress,
-    abi: SocietyVipManagerABI,
+    abi:
+      version === "tier" ? SocietyVipManagerTierABI : SocietyVipManagerABI,
     functionName: "locks",
     args: address ? [address] : undefined,
     query: {
-      enabled: Boolean(address) && version === "amount",
+      enabled: Boolean(address),
       staleTime: 5_000,
     },
   });
 
-  const tierResult = useReadContract({
-    address: contractAddress,
-    abi: SocietyVipManagerTierABI,
-    functionName: "locks",
-    args: address ? [address] : undefined,
-    query: {
-      enabled: Boolean(address) && version === "tier",
-      staleTime: 5_000,
-    },
-  });
-
-  const result = version === "tier" ? tierResult : amountResult;
-
-  const tierData = tierResult.data;
-  const amountData = amountResult.data;
+  const data = result.data as
+    | readonly [bigint, bigint]
+    | readonly [bigint, bigint, bigint]
+    | undefined;
   const lock = useMemo(() => {
+    if (!data) return undefined;
     if (version === "tier") {
-      return tierData ? decodeLock({ version, data: tierData }) : undefined;
+      return decodeLock({
+        version,
+        data: data as readonly [bigint, bigint, bigint],
+      });
     }
-    return amountData ? decodeLock({ version, data: amountData }) : undefined;
-  }, [version, tierData, amountData]);
+    return decodeLock({ version, data: data as readonly [bigint, bigint] });
+  }, [version, data]);
 
   // Reads the clock on every render, so a lock that has ended shows as
   // claimable on the next render (a timer would miss an end that passes

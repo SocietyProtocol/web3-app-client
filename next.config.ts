@@ -31,8 +31,19 @@ const nextConfig: NextConfig = {
     "node-libcurl",
     "@whatwg-node/fetch",
   ],
-  webpack: (config) => {
+  webpack: (config, { isServer }) => {
     config.resolve = config.resolve ?? {};
+    // @shutter-network/shutter-crypto is a UMD bundle that references Node's
+    // fs, path and crypto in its Node branch. The browser never takes that
+    // branch, so the client bundle resolves them to empty modules.
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        path: false,
+        crypto: false,
+      };
+    }
     const existing = config.resolve.alias;
     const alias: Record<string, string | false> =
       existing && !Array.isArray(existing)

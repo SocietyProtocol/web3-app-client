@@ -428,7 +428,7 @@ side changes (A5).
 | `chain` | `Chain`: reads for assertions, writes for seeding. |
 | `subgraph` | `SubgraphFake`: `overlay`, `injectFaults`, `clearFaults`, `setMeta`, `unfreeze`, `entity`, `entities`, `holdersOf`, `requests`. |
 | `s3` | `S3Fake`: `putJson`, `put` (any body, with its content type: a picture), `getJson`, `get`, `failNext`, `requests`. |
-| `pages` | Page objects (`support/pages/index.ts`): `shell`, `navigation`, `connectWallet`, `onboarding`, `profile` (also its edit form), `profileDetails`, `referrals`, `accounts`, `badge`, `badgesList`, `badgeDetail`, `badgeActions`, `badgeCreate`, `badgeEdit`, `communities`, `communityCreate`, `communityDetail`, `governance`, `governanceContent`, `auction`, `lockSpec`. All but `shell` take only the page, and many specs build theirs with `new AccountsPage(page)`; both are the same thing. |
+| `pages` | Page objects (`support/pages/index.ts`): `shell`, `navigation`, `connectWallet`, `onboarding`, `profile` (also its edit form), `profileDetails`, `referrals`, `accounts`, `badge`, `badgesList`, `badgeDetail`, `badgeActions`, `badgeCreate`, `badgeEdit`, `communities`, `communityCreate`, `communityDetail`, `governance` (with `governance.proposals`, the Snapshot proposals and vote panel), `governanceContent`, `auction`, `lockSpec`. All but `shell` take only the page, and many specs build theirs with `new AccountsPage(page)`; both are the same thing. |
 | `api` | `APIRequestContext` on the app, sending this test's IP. |
 | `graphql(operation, variables?)` | Runs one of the app's persisted queries through `/api/graphql`. |
 | `nextAccount()` | A new test key on every call. |
@@ -672,9 +672,8 @@ of every run: 377 tests. 2 of them are expected to fail on confirmed app bugs (n
 committed build; both are auction tests (M2) that only run in a build with an auction id),
 and 1 is `test.fixme` until the owner decides on a scenario the app never implemented (A5).
 In the committed build 15 auction tests skip themselves (see M below), so a default run
-reports 361 passed, 0 failed as expected and 16 skipped. No test is `@unverified` at the
-moment; a new one would be listed in the fourth column until someone has run it (see
-"Unverified specs"). The last column is what no test covers.
+reports 361 passed, 0 failed as expected and 16 skipped. The `@unverified` tests are listed in
+the fourth column until someone has run them (see "Unverified specs"). The last column is what no test covers.
 
 | Area | Folder | Verified | Written, unverified | Not written, and why |
 |---|---|---|---|---|
@@ -689,7 +688,7 @@ moment; a new one would be listed in the fourth column until someone has run it 
 | I Badge create and edit | `badge-create` | 18 tests: I1 to I10 | – | – |
 | J Communities: list, creation | `communities` | 17 tests: J1 to J8 | – | – |
 | K Community detail, members, settings | `community-detail` | 21 tests: K1 to K13 | – | K7 transfer: the registry's member and assistant badges have no transferers. K11 for the assistant badge: the same dialog as the two that are covered. |
-| L Governance | `governance` | 8 tests: L1 to L7 | – | – |
+| L Governance | `governance` | 8 tests: L1 to L7 | 9 tests: L8 to L14, in-app Snapshot voting against a fake hub and sequencer (`snapshot-voting.spec.ts`) | Voting against the real Snapshot sequencer: a `live` journey, once a Sepolia test space exists. |
 | M Auction | `auction` | 16 tests: M1 to M10. As committed only M1 runs: M2 to M10 skip themselves until `auction.id` is set in `env/hermetic.json`, and M1 skips itself once it is. M2 to M10 were run in a local build with `auction.id` 7: two M2 tests are expected failures. All eleven tests of M3 to M10 failed then on a crash of the running auction's page; the app is fixed and their `test.fail` marks are removed, but their steps after the page opens have not been run yet. | – | Bid statuses other than "Placed": the app never shows them. |
 | N Lock SPEC | `lock-spec` | 10 tests: N1 to N8 (N6 in `hermetic-timetravel`) | – | N4 "the community tier reflects it": a wallet's own lock names no community, and no page shows a tier that results from it. |
 | O Transactions that fail | `tx-failures` | 25 tests: O1 to O8, O10 to O15, D6; O9 sponsored label; O9 wallet-paid label (as H1, H11); O16 to O19, who pays as the page says it (`payment-label.spec.ts`) | – | O4 with two real saves at once: whether the bundler answers AA25 or queues cannot be known without a run. |

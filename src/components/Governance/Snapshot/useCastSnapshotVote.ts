@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSnackbar } from "notistack";
 import { useAccount, usePublicClient, useSignTypedData, useSwitchChain } from "wagmi";
-import type { Address, Hex } from "viem";
+import { isAddressEqual, type Address, type Hex } from "viem";
 import { useOutpostAccount } from "@/hooks/useOutpostAccount";
 import { expectedNetwork } from "@/lib/wagmi";
 import { identityLeft } from "@/lib/outpost-routing";
@@ -58,16 +58,6 @@ export function useCastSnapshotVote(cfg: SnapshotSpaceConfig, proposal: HubPropo
   // The identity the panel shows now. A vote started for another identity
   // (the wallet disconnected or switched mid-flight) is dropped on settle.
   const currentAddress = useRef<Address | undefined>(address);
-  useEffect(() => {
-    const previous = currentAddress.current;
-    currentAddress.current = address;
-    if (identityLeft(previous, address)) {
-      setReceipt(null);
-      setError(null);
-      setStep("idle");
-    }
-  }, [address]);
-
   const mutation = useMutation({
     mutationFn: async (vars: { choice: number; voter: Address; owner: Address; since: number }) => {
       if (!publicClient) throw new Error("No client for the app chain");
@@ -127,7 +117,25 @@ export function useCastSnapshotVote(cfg: SnapshotSpaceConfig, proposal: HubPropo
     },
   });
 
-  const { mutate, isPending } = mutation;
+  // When the identity changes, the old request can stay open in the wallet
+  // indefinitely. Reset detaches the panel from it (its callbacks above still
+  // run and ignore the result), so the new identity can vote right away.
+  const { mutate, reset, variables } = mutation;
+  useEffect(() => {
+    const previous = currentAddress.current;
+    currentAddress.current = address;
+    if (identityLeft(previous, address)) {
+      reset();
+      setReceipt(null);
+      setError(null);
+      setStep("idle");
+    }
+  }, [address, reset]);
+
+  // Pending only for the identity shown now; covers the render before the
+  // reset above runs.
+  const isPending =
+    mutation.isPending && !!address && !!variables && isAddressEqual(variables.voter, address);
   const cast = useCallback(
     (choice: number) => {
       if (!address || !ownerAddress || isPending) return;

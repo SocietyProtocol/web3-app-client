@@ -14,9 +14,9 @@ export type VoteEligibility =
   | { kind: "contractWallet" }
   // The connected Society account S is not lightAccountAddress(owner E).
   | { kind: "accountMismatch" }
-  // vp(S) is 0 but vp(E) > 0: the proposal snapshot was taken before S held
-  // the badge, so only the old wallet can vote (on snapshot.org).
-  | { kind: "powerOnOldWallet"; ownerAddress: Address; vp: number }
+  // vp(S) is 0 but vp(E) > 0 at the proposal snapshot, so only the owner
+  // wallet can vote (on snapshot.org). `existing` is E's own vote.
+  | { kind: "powerOnOldWallet"; ownerAddress: Address; vp: number; existing: HubVote | null }
   | { kind: "noPower" }
   | { kind: "canVote"; vp: number; existing: HubVote | null };
 
@@ -50,7 +50,9 @@ export function inAppVoteBlocker(i: {
 /**
  * Checks run in a fixed order: blocker, connection, identity loading,
  * contract wallet, account mismatch, vp loading, vp(S), vp(E), no power.
- * vpE is only needed when vp(S) is 0.
+ * vpE is only needed when vp(S) is 0. The voter's recorded vote must be
+ * loaded too (null when there is none, undefined while loading): without it
+ * the panel would offer a fresh vote to someone who already voted.
  */
 export function voteEligibility(i: {
   space: HubSpace | null;
@@ -66,6 +68,8 @@ export function voteEligibility(i: {
   vpS?: HubVp;
   vpE?: HubVp;
   existingVote?: HubVote | null;
+  /** The owner wallet E's recorded vote; read only when the power is on E. */
+  existingVoteE?: HubVote | null;
 }): VoteEligibility {
   const blocker = inAppVoteBlocker(i);
   if (blocker === "notActive") return { kind: "notActive", state: i.proposal.state };
@@ -82,13 +86,20 @@ export function voteEligibility(i: {
 
   if (!i.vpS) return { kind: "loading" };
   if (i.vpS.vp > 0) {
-    return { kind: "canVote", vp: i.vpS.vp, existing: i.existingVote ?? null };
+    if (i.existingVote === undefined) return { kind: "loading" };
+    return { kind: "canVote", vp: i.vpS.vp, existing: i.existingVote };
   }
 
   if (!isAddressEqual(ownerAddress, address)) {
     if (!i.vpE) return { kind: "loading" };
     if (i.vpE.vp > 0) {
-      return { kind: "powerOnOldWallet", ownerAddress: getAddress(ownerAddress), vp: i.vpE.vp };
+      if (i.existingVoteE === undefined) return { kind: "loading" };
+      return {
+        kind: "powerOnOldWallet",
+        ownerAddress: getAddress(ownerAddress),
+        vp: i.vpE.vp,
+        existing: i.existingVoteE,
+      };
     }
   }
   return { kind: "noPower" };

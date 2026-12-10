@@ -65,6 +65,8 @@ const base: Input = {
   identity: eoa,
   vpS: vp(1),
   vpE: vp(0),
+  existingVote: null,
+  existingVoteE: null,
 };
 
 describe("isSupportedVoteKind", () => {
@@ -179,6 +181,16 @@ describe("voteEligibility", () => {
       "existingVote null stays null",
       { existingVote: null },
       { kind: "canVote", vp: 1, existing: null },
+    ],
+    [
+      "S's vote not loaded yet",
+      { existingVote: undefined },
+      { kind: "loading" },
+    ],
+    [
+      "no power does not need S's vote",
+      { vpS: vp(0), vpE: vp(0), existingVote: undefined },
+      { kind: "noPower" },
     ],
     [
       "can vote does not need vpE",
@@ -300,7 +312,17 @@ describe("voteEligibility", () => {
     [
       "power on old wallet",
       { vpS: vp(0), vpE: vp(1) },
-      { kind: "powerOnOldWallet", ownerAddress: E, vp: 1 },
+      { kind: "powerOnOldWallet", ownerAddress: E, vp: 1, existing: null },
+    ],
+    [
+      "power on old wallet passes E's vote through",
+      { vpS: vp(0), vpE: vp(1), existingVoteE: { ...vote, voter: E } },
+      { kind: "powerOnOldWallet", ownerAddress: E, vp: 1, existing: { ...vote, voter: E } },
+    ],
+    [
+      "power on old wallet waits for E's vote",
+      { vpS: vp(0), vpE: vp(1), existingVoteE: undefined },
+      { kind: "loading" },
     ],
     [
       "old wallet address is checksummed",
@@ -309,7 +331,7 @@ describe("voteEligibility", () => {
         vpS: vp(0),
         vpE: vp(2),
       },
-      { kind: "powerOnOldWallet", ownerAddress: E, vp: 2 },
+      { kind: "powerOnOldWallet", ownerAddress: E, vp: 2, existing: null },
     ],
     ["no power anywhere", { vpS: vp(0), vpE: vp(0) }, { kind: "noPower" }],
     [

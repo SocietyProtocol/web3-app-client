@@ -58,15 +58,17 @@ export const VotePanel = ({ cfg, proposal }: { cfg: SnapshotSpaceConfig; proposa
     isAddressEqual(address, lightAccountAddress(ownerAddress));
   const vpS = useSnapshotVp(cfg, proposal.id, address, identityOk);
   const ownerDiffers = !!address && !!ownerAddress && !isAddressEqual(address, ownerAddress);
-  // vp(E) only matters when S has none: the snapshot block may predate the
-  // move of the badge to the Society account.
+  // vp(E) only matters when S has none: the power may still be on the owner
+  // wallet at the proposal snapshot.
   const vpE = useSnapshotVp(cfg, proposal.id, ownerAddress, identityOk && ownerDiffers && vpS.data?.vp === 0);
   const vote = useSnapshotVote(cfg, proposal.id, identityOk ? address : undefined, {
     pollSince: cast.receipt?.since,
   });
+  // E's own vote, read only when the power is on E: it votes on snapshot.org.
+  const powerOnE = identityOk && ownerDiffers && (vpE.data?.vp ?? 0) > 0;
+  const voteE = useSnapshotVote(cfg, proposal.id, powerOnE ? ownerAddress : undefined);
 
   const snapshotUrl = snapshotProposalUrl(cfg, proposal.id);
-  const vpFailed = vpS.isError || vpE.isError;
   const eligibility =
     space.data === undefined
       ? ({ kind: "loading" } as const)
@@ -78,20 +80,27 @@ export const VotePanel = ({ cfg, proposal }: { cfg: SnapshotSpaceConfig; proposa
           vpS: vpS.data,
           vpE: vpE.data,
           existingVote: vote.data,
+          existingVoteE: voteE.data,
         });
-  const state = vpFailed && eligibility.kind === "loading" ? "error" : eligibility.kind;
+  const vpFailed = vpS.isError || vpE.isError;
+  const voteFailed = (vote.isError && vote.data === undefined) || (voteE.isError && voteE.data === undefined);
+  const state = (vpFailed || voteFailed) && eligibility.kind === "loading" ? "error" : eligibility.kind;
 
   let body: React.ReactNode;
   if (state === "error") {
     body = (
       <>
-        <Typography variant="body2">Couldn&apos;t load your voting power.</Typography>
+        <Typography variant="body2">
+          {vpFailed ? "Couldn't load your voting power." : "Couldn't load your vote."}
+        </Typography>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
           <Button
             variant="contained"
             onClick={() => {
               if (vpS.isError) void vpS.refetch();
               if (vpE.isError) void vpE.refetch();
+              if (vote.isError) void vote.refetch();
+              if (voteE.isError) void voteE.refetch();
             }}
           >
             Retry
@@ -137,18 +146,27 @@ export const VotePanel = ({ cfg, proposal }: { cfg: SnapshotSpaceConfig; proposa
           </>
         );
         break;
-      case "powerOnOldWallet":
+      case "powerOnOldWallet": {
+        const voted = votedText(proposal, eligibility.existing, null);
         body = (
           <>
+            {voted && (
+              <Typography variant="body2" sx={{ fontWeight: 700 }} data-testid="governance-vote-voted">
+                {voted}
+              </Typography>
+            )}
             <Typography variant="body2">
               Your voting power for this proposal is on your wallet{" "}
-              {shortAddress(eligibility.ownerAddress)}, because the snapshot was taken before
-              your Society account held it. Vote on Snapshot with that wallet.
+              {shortAddress(eligibility.ownerAddress)}, not on your Society account.{" "}
+              {voted
+                ? "Vote on Snapshot with that wallet to change your vote until the proposal closes."
+                : "Vote on Snapshot with that wallet."}
             </Typography>
             <SnapshotLink href={snapshotUrl} />
           </>
         );
         break;
+      }
       case "noPower":
         body = (
           <>

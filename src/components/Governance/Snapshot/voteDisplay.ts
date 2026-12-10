@@ -37,6 +37,26 @@ export function votedText(
   return null;
 }
 
+/**
+ * The note under the in-app vote when the owner wallet E also has power at
+ * the proposal snapshot. That power counts separately and only E can cast it,
+ * on snapshot.org.
+ */
+export function ownerPowerText(
+  proposal: Pick<HubProposal, "choices" | "privacy">,
+  owner: { ownerAddress: string; vp: number; existing: HubVote | null },
+): string {
+  const wallet = `Your wallet ${shortAddress(owner.ownerAddress)}`;
+  const power = owner.vp.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const head = `${wallet} also has ${power} voting power on this proposal. It counts separately from your Society account's vote`;
+  if (!owner.existing) return `${head}: vote with that wallet on Snapshot.`;
+  if (proposal.privacy === "shutter") return `${head}. That wallet has voted on Snapshot (encrypted until close).`;
+  const label = choiceLabel(proposal, owner.existing.choice);
+  return label
+    ? `${head}. That wallet voted ${label} on Snapshot.`
+    : `${head}. That wallet has voted on Snapshot.`;
+}
+
 /** Status line for a vote in flight. */
 export function stepText(step: CastStep | "idle"): string {
   switch (step) {

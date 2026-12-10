@@ -10,7 +10,7 @@ import { inAppVoteBlocker, voteEligibility } from "@/lib/snapshot/eligibility";
 import type { HubProposal, SnapshotSpaceConfig } from "@/lib/snapshot/types";
 import { useSnapshotSpace, useSnapshotVote, useSnapshotVp } from "@/data/snapshot/useSnapshot";
 import { useCastSnapshotVote } from "./useCastSnapshotVote";
-import { pendingButtonText, shortAddress, stepText, votedText } from "./voteDisplay";
+import { ownerPowerText, pendingButtonText, shortAddress, stepText, votedText } from "./voteDisplay";
 
 const READ_ONLY_TEXT = {
   noSpace: "This proposal can't be voted on in the app.",
@@ -58,13 +58,13 @@ export const VotePanel = ({ cfg, proposal }: { cfg: SnapshotSpaceConfig; proposa
     isAddressEqual(address, lightAccountAddress(ownerAddress));
   const vpS = useSnapshotVp(cfg, proposal.id, address, identityOk);
   const ownerDiffers = !!address && !!ownerAddress && !isAddressEqual(address, ownerAddress);
-  // vp(E) only matters when S has none: the power may still be on the owner
-  // wallet at the proposal snapshot.
-  const vpE = useSnapshotVp(cfg, proposal.id, ownerAddress, identityOk && ownerDiffers && vpS.data?.vp === 0);
+  // vp(E) is read even when S has power: the owner wallet's power at the
+  // proposal snapshot counts separately and only E can cast it.
+  const vpE = useSnapshotVp(cfg, proposal.id, ownerAddress, identityOk && ownerDiffers);
   const vote = useSnapshotVote(cfg, proposal.id, identityOk ? address : undefined, {
     pollSince: cast.receipt?.since,
   });
-  // E's own vote, read only when the power is on E: it votes on snapshot.org.
+  // E's own vote, read only when E has power: it votes on snapshot.org.
   const powerOnE = identityOk && ownerDiffers && (vpE.data?.vp ?? 0) > 0;
   const voteE = useSnapshotVote(cfg, proposal.id, powerOnE ? ownerAddress : undefined);
 
@@ -221,6 +221,11 @@ export const VotePanel = ({ cfg, proposal }: { cfg: SnapshotSpaceConfig; proposa
               <Alert severity="error" data-testid="governance-vote-error">
                 {cast.error}
               </Alert>
+            )}
+            {eligibility.owner && (
+              <Typography variant="body2" data-testid="governance-vote-owner-power">
+                {ownerPowerText(proposal, eligibility.owner)}
+              </Typography>
             )}
             <Typography variant="caption" color="text.secondary">
               Your wallet will ask you to sign a LightAccountMessage. It approves this vote for

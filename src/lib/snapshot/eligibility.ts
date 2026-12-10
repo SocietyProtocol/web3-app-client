@@ -18,7 +18,12 @@ export type VoteEligibility =
   // wallet can vote (on snapshot.org). `existing` is E's own vote.
   | { kind: "powerOnOldWallet"; ownerAddress: Address; vp: number; existing: HubVote | null }
   | { kind: "noPower" }
-  | { kind: "canVote"; vp: number; existing: HubVote | null };
+  // `owner` is set when E also has power at the proposal snapshot. That power
+  // counts separately from S's and only E can cast it (on snapshot.org).
+  | { kind: "canVote"; vp: number; existing: HubVote | null; owner: OwnerPower | null };
+
+/** Voting power of the owner wallet E, and E's own recorded vote. */
+export type OwnerPower = { ownerAddress: Address; vp: number; existing: HubVote | null };
 
 const SUPPORTED_TYPES = new Set(["basic", "single-choice"]);
 // "" and "none" are plain votes; "shutter" encrypts the choice until close.
@@ -50,9 +55,10 @@ export function inAppVoteBlocker(i: {
 /**
  * Checks run in a fixed order: blocker, connection, identity loading,
  * contract wallet, account mismatch, vp loading, vp(S), vp(E), no power.
- * vpE is only needed when vp(S) is 0. The voter's recorded vote must be
- * loaded too (null when there is none, undefined while loading): without it
- * the panel would offer a fresh vote to someone who already voted.
+ * Both vp(S) and vp(E) are needed: E's power counts separately even when S
+ * has some. The recorded vote of each wallet with power must be loaded too
+ * (null when there is none, undefined while loading): without it the panel
+ * would offer a fresh vote to someone who already voted.
  */
 export function voteEligibility(i: {
   space: HubSpace | null;
@@ -68,7 +74,7 @@ export function voteEligibility(i: {
   vpS?: HubVp;
   vpE?: HubVp;
   existingVote?: HubVote | null;
-  /** The owner wallet E's recorded vote; read only when the power is on E. */
+  /** The owner wallet E's recorded vote; read only when E has power. */
   existingVoteE?: HubVote | null;
 }): VoteEligibility {
   const blocker = inAppVoteBlocker(i);
@@ -85,22 +91,19 @@ export function voteEligibility(i: {
   }
 
   if (!i.vpS) return { kind: "loading" };
-  if (i.vpS.vp > 0) {
-    if (i.existingVote === undefined) return { kind: "loading" };
-    return { kind: "canVote", vp: i.vpS.vp, existing: i.existingVote };
-  }
-
+  let owner: OwnerPower | null = null;
   if (!isAddressEqual(ownerAddress, address)) {
     if (!i.vpE) return { kind: "loading" };
     if (i.vpE.vp > 0) {
       if (i.existingVoteE === undefined) return { kind: "loading" };
-      return {
-        kind: "powerOnOldWallet",
-        ownerAddress: getAddress(ownerAddress),
-        vp: i.vpE.vp,
-        existing: i.existingVoteE,
-      };
+      owner = { ownerAddress: getAddress(ownerAddress), vp: i.vpE.vp, existing: i.existingVoteE };
     }
   }
+
+  if (i.vpS.vp > 0) {
+    if (i.existingVote === undefined) return { kind: "loading" };
+    return { kind: "canVote", vp: i.vpS.vp, existing: i.existingVote, owner };
+  }
+  if (owner) return { kind: "powerOnOldWallet", ...owner };
   return { kind: "noPower" };
 }

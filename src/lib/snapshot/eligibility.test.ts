@@ -171,16 +171,16 @@ describe("inAppVoteBlocker", () => {
 
 describe("voteEligibility", () => {
   const cases: [string, Partial<Input>, VoteEligibility][] = [
-    ["can vote with power on S", {}, { kind: "canVote", vp: 1, existing: null }],
+    ["can vote with power on S", {}, { kind: "canVote", vp: 1, existing: null, owner: null }],
     [
       "existing vote is passed through",
       { vpS: vp(3), existingVote: vote },
-      { kind: "canVote", vp: 3, existing: vote },
+      { kind: "canVote", vp: 3, existing: vote, owner: null },
     ],
     [
       "existingVote null stays null",
       { existingVote: null },
-      { kind: "canVote", vp: 1, existing: null },
+      { kind: "canVote", vp: 1, existing: null, owner: null },
     ],
     [
       "S's vote not loaded yet",
@@ -193,9 +193,9 @@ describe("voteEligibility", () => {
       { kind: "noPower" },
     ],
     [
-      "can vote does not need vpE",
+      "can vote waits for vpE",
       { vpE: undefined },
-      { kind: "canVote", vp: 1, existing: null },
+      { kind: "loading" },
     ],
     ["no space", { space: null }, { kind: "readOnly", reason: "noSpace" }],
     [
@@ -300,7 +300,7 @@ describe("voteEligibility", () => {
     [
       "address case does not matter",
       { identity: { ...eoa, address: S.toLowerCase() as Address } },
-      { kind: "canVote", vp: 1, existing: null },
+      { kind: "canVote", vp: 1, existing: null, owner: null },
     ],
     ["vp(S) not loaded", { vpS: undefined }, { kind: "loading" }],
     [
@@ -335,9 +335,29 @@ describe("voteEligibility", () => {
     ],
     ["no power anywhere", { vpS: vp(0), vpE: vp(0) }, { kind: "noPower" }],
     [
-      "power on S wins over power on E",
+      "power on S and on E: S votes here, E's power is reported",
       { vpS: vp(1), vpE: vp(4) },
-      { kind: "canVote", vp: 1, existing: null },
+      { kind: "canVote", vp: 1, existing: null, owner: { ownerAddress: E, vp: 4, existing: null } },
+    ],
+    [
+      "power on S and on E passes both votes through",
+      { vpS: vp(10), vpE: vp(1000), existingVote: vote, existingVoteE: { ...vote, voter: E } },
+      {
+        kind: "canVote",
+        vp: 10,
+        existing: vote,
+        owner: { ownerAddress: E, vp: 1000, existing: { ...vote, voter: E } },
+      },
+    ],
+    [
+      "power on S and on E waits for E's vote",
+      { vpS: vp(1), vpE: vp(4), existingVoteE: undefined },
+      { kind: "loading" },
+    ],
+    [
+      "power on S only does not need E's vote",
+      { vpS: vp(1), vpE: vp(0), existingVoteE: undefined },
+      { kind: "canVote", vp: 1, existing: null, owner: null },
     ],
   ];
 

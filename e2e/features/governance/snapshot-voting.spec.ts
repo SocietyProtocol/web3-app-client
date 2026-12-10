@@ -429,7 +429,7 @@ test.describe("governance: Snapshot voting in the app", { tag: "@unverified" }, 
       await expect(voting.choiceButtons(noneCard)).toHaveCount(0);
       await expect(voting.snapshotLink(noneCard)).toHaveAttribute("href", proposalUrl(none.id));
 
-      // vp of the wallet was asked for only where S had none, and nothing was signed or sent.
+      // vp was asked for both S and the wallet, and nothing was signed or sent.
       const vpVoters = fake.hubRequests
         .filter((request) => request.operationName === "SnapshotVp")
         .map((request) => String(request.variables.voter).toLowerCase());

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { choiceLabel, pendingButtonText, resultRows, shortAddress, stepText, votedText } from "./voteDisplay";
+import {
+  choiceLabel,
+  ownerPowerText,
+  pendingButtonText,
+  resultRows,
+  shortAddress,
+  stepText,
+  votedText,
+} from "./voteDisplay";
 
 const proposal = { choices: ["For", "Against", "Abstain"], privacy: "" };
 const vote = (choice: unknown, created: number) => ({ id: "v", voter: "0x1", created, choice, vp: 1 });
@@ -28,6 +36,22 @@ describe("voteDisplay", () => {
     expect(votedText(proposal, vote(2, 150), receipt)).toBe("Vote submitted: For");
     expect(votedText(proposal, null, receipt)).toBe("Vote submitted: For");
     expect(votedText(proposal, vote(1, 200), receipt)).toBe("You voted For");
+  });
+
+  it("reports the owner wallet's separate power and its vote", () => {
+    const owner = { ownerAddress: "0x1234567890abcdef1234567890abcdef12345678", vp: 1000, existing: null };
+    const head =
+      "Your wallet 0x1234…5678 also has 1,000 voting power on this proposal. It counts separately from your Society account's vote";
+    expect(ownerPowerText(proposal, owner)).toBe(`${head}: vote with that wallet on Snapshot.`);
+    expect(ownerPowerText(proposal, { ...owner, existing: vote(2, 100) })).toBe(
+      `${head}. That wallet voted Against on Snapshot.`,
+    );
+    expect(ownerPowerText({ ...proposal, privacy: "shutter" }, { ...owner, existing: vote("0xab", 100) })).toBe(
+      `${head}. That wallet has voted on Snapshot (encrypted until close).`,
+    );
+    expect(ownerPowerText(proposal, { ...owner, existing: vote(9, 100) })).toBe(
+      `${head}. That wallet has voted on Snapshot.`,
+    );
   });
 
   it("names the step in flight", () => {

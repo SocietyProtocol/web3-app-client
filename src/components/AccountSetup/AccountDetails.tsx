@@ -23,10 +23,8 @@ import { useUserQuery } from "@/data/users/useUserQuery";
 import { isEqualCaseInsensitive, truncateAddress } from "@/utils/string";
 import { useLegacyAccounts } from "../shared/useLegacyAccounts";
 import { canEditProfile, showEditForm } from "./profileEditing";
-import {
-  useAccountBadgeBalances,
-  useBadgeTotalSupplies,
-} from "@/data/badges/useBadgeQuantities";
+import { useBadgeTotalSupplies } from "@/data/badges/useBadgeQuantities";
+import { useProfileBadges } from "@/data/users/useProfileBadges";
 
 interface AccountDetailsProps {
   address?: Address;
@@ -74,15 +72,22 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
     tokenAddress,
   });
 
-  const badgesCount = data?.badges?.length;
+  // Badges granted before the migration may still be on the owner wallet
+  // (and VIP tiers always are): the profile shows those too.
+  const {
+    badges: profileBadges,
+    onWalletOnly: badgesOnWallet,
+    balances: badgeBalances,
+    isLoading: areBadgesLoading,
+  } = useProfileBadges(
+    overrideAddress,
+    specHeldElsewhere ? specHolder : undefined,
+  );
+  const badgesCount = profileBadges.length;
 
   const badgeIds = useMemo(
-    () => (data?.badges ?? []).map((badge) => badge.id),
-    [data?.badges],
-  );
-  const { balances: badgeBalances } = useAccountBadgeBalances(
-    overrideAddress,
-    badgeIds,
+    () => profileBadges.map((badge) => badge.id),
+    [profileBadges],
   );
   const { supplies: badgeSupplies } = useBadgeTotalSupplies(badgeIds);
 
@@ -215,8 +220,21 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
                   compact
                 />
               }
-              loading={isLoading}
-              tooltip="Number of badges you have earned."
+              loading={isLoading || areBadgesLoading}
+              tooltip={
+                badgesOnWallet.size > 0
+                  ? "Number of badges you have earned, including those still held by the wallet that owns this Society address."
+                  : "Number of badges you have earned."
+              }
+              caption={
+                badgesOnWallet.size > 0 && specHolder ? (
+                  <span title={specHolder} data-testid="badges-on-wallet">
+                    {badgesOnWallet.size} held by{" "}
+                    {isOwnProfile ? "your wallet" : "wallet"}{" "}
+                    {truncateAddress(specHolder, 4)}
+                  </span>
+                ) : undefined
+              }
             />
           </Grid>
           {/* Profile and Data Cards */}
@@ -265,7 +283,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
             title={
               <>
                 Badges held by {username} (
-                {isLoading ? (
+                {isLoading || areBadgesLoading ? (
                   <Skeleton
                     variant="text"
                     width={20}
@@ -277,9 +295,9 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
                 )
               </>
             }
-            loading={isLoading}
+            loading={isLoading || areBadgesLoading}
             testId="profile-badges"
-            items={data?.badges}
+            items={profileBadges}
             renderItem={(badge) => (
               <BadgeCard
                 id={badge.id}
@@ -305,7 +323,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
             open={isBadgesModalOpen}
             onClose={handleCloseBadgesModal}
             username={username}
-            badges={data?.badges || []}
+            badges={profileBadges}
             balances={badgeBalances}
             supplies={badgeSupplies}
           />

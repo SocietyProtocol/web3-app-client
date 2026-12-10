@@ -48,6 +48,19 @@ export class ProfileDetails {
     return this.details.getByTestId("account-stat-badges");
   }
 
+  /**
+   * The line under the badge count when some badges are still on the wallet
+   * that owns the Society address: "2 held by wallet 0x12...cdef".
+   */
+  get badgesOnWalletCaption(): Locator {
+    return this.badgesStat.getByTestId("badges-on-wallet");
+  }
+
+  /** The badge cards in "Badges held by ...", by badge id. */
+  badgeCard(id: string | number): Locator {
+    return this.details.getByTestId("profile-badges").locator(`[data-badge-id="${id}"]`);
+  }
+
   /** "Manage referrals", only on the member's own profile. */
   get manageReferralsLink(): Locator {
     return this.details.getByRole("link", { name: "Manage referrals" });

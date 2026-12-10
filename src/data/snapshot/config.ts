@@ -9,7 +9,7 @@ const overrides = {
 
 /**
  * The two Snapshot spaces of the governance page. A space is undefined when
- * its link has no "#/s:<id>" fragment or an endpoint override is invalid;
+ * its link has no "#/s:<id>" or "#/s-tn:<id>" fragment or an endpoint override is invalid;
  * the page then hides its proposal list and keeps the plain Snapshot links.
  * This is the only file of the Snapshot feature that reads env.
  */

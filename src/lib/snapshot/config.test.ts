@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   isSafeEndpoint,
   parseSnapshotSpaceId,
+  parseSnapshotSpaceLink,
   snapshotEndpoints,
   snapshotProposalUrl,
   snapshotSpaceConfig,
 } from "./config";
 
 const PROD_LINK = "https://snapshot.box/#/s:society.eth";
-const TESTNET_LINK = "https://testnet.snapshot.box/#/s:society-test.eth";
+const TESTNET_LINK = "https://testnet.snapshot.box/#/s-tn:society-test.eth";
+// A main-hub ("s:") space opened through the testnet host.
+const TESTNET_HOST_S_LINK = "https://testnet.snapshot.box/#/s:society-test.eth";
 const E2E_LINK = "https://snapshot.invalid/#/s:e2e-society.eth";
 
 const MAIN = {
@@ -48,8 +51,29 @@ describe("parseSnapshotSpaceId", () => {
     ["whitespace", "https://snapshot.box/#/s:society .eth"],
     ["trailing newline", "https://snapshot.box/#/s:society.eth\n"],
     ["uppercase", "https://snapshot.box/#/s:Society.eth"],
+    ["empty testnet id", "https://testnet.snapshot.box/#/s-tn:"],
+    ["uppercase testnet id", "https://testnet.snapshot.box/#/s-tn:Society.eth"],
+    ["unknown network", "https://snapshot.box/#/sx:society.eth"],
   ])("rejects %s", (_label, link) => {
     expect(parseSnapshotSpaceId(link)).toBeUndefined();
+  });
+});
+
+describe("parseSnapshotSpaceLink", () => {
+  it("reads the network prefix", () => {
+    expect(parseSnapshotSpaceLink(PROD_LINK)).toEqual({
+      network: "s",
+      spaceId: "society.eth",
+    });
+    expect(parseSnapshotSpaceLink(TESTNET_LINK)).toEqual({
+      network: "s-tn",
+      spaceId: "society-test.eth",
+    });
+    expect(
+      parseSnapshotSpaceLink(
+        "https://testnet.snapshot.box/#/s-tn:society-test.eth/proposal/0x1",
+      ),
+    ).toEqual({ network: "s-tn", spaceId: "society-test.eth" });
   });
 });
 
@@ -89,6 +113,13 @@ describe("snapshotEndpoints", () => {
 
   it("uses the testnet hub and sequencer for testnet. hosts", () => {
     expect(snapshotEndpoints(TESTNET_LINK, {})).toEqual(TESTNET);
+    expect(snapshotEndpoints(TESTNET_HOST_S_LINK, {})).toEqual(TESTNET);
+  });
+
+  it("uses the testnet hub and sequencer for s-tn: spaces on any host", () => {
+    expect(
+      snapshotEndpoints("https://snapshot.invalid/#/s-tn:e2e-society.eth", {}),
+    ).toEqual(TESTNET);
   });
 
   it("returns undefined when the link has no space id", () => {
@@ -228,8 +259,15 @@ describe("snapshotProposalUrl", () => {
     );
   });
 
-  it("uses the testnet origin for testnet spaces", () => {
+  it("keeps the s-tn: prefix and the testnet origin for testnet spaces", () => {
     const cfg = snapshotSpaceConfig("spec", TESTNET_LINK, {});
+    expect(snapshotProposalUrl(cfg!, "0x1")).toBe(
+      "https://testnet.snapshot.box/#/s-tn:society-test.eth/proposal/0x1",
+    );
+  });
+
+  it("keeps the s: prefix of a link on the testnet host", () => {
+    const cfg = snapshotSpaceConfig("spec", TESTNET_HOST_S_LINK, {});
     expect(snapshotProposalUrl(cfg!, "0x1")).toBe(
       "https://testnet.snapshot.box/#/s:society-test.eth/proposal/0x1",
     );

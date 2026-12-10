@@ -5,7 +5,12 @@ export interface SnapshotEndpointOverrides {
   sequencerUrl?: string;
 }
 
-const SPACE_MARKER = "#/s:";
+// Snapshot addresses a space as "<network>:<id>" in the link fragment:
+// "s" is the main hub (hub.snapshot.org), "s-tn" the testnet hub
+// (testnet.hub.snapshot.org), as in https://testnet.snapshot.box/#/s-tn:<id>.
+const SPACE_LINK = /#\/(s|s-tn):([^/]*)/;
+
+export type SnapshotSpaceNetwork = "s" | "s-tn";
 
 const MAIN_HUB_GRAPHQL_URL = "https://hub.snapshot.org/graphql";
 const MAIN_SEQUENCER_URL = "https://seq.snapshot.org/";
@@ -13,22 +18,30 @@ const TESTNET_HUB_GRAPHQL_URL = "https://testnet.hub.snapshot.org/graphql";
 const TESTNET_SEQUENCER_URL = "https://testnet.seq.snapshot.org/";
 
 /**
- * Space id from a Snapshot link such as https://snapshot.box/#/s:society.eth.
- * Takes the text after "#/s:" up to the next "/" or the end. Only normalized
+ * Network prefix and space id from a Snapshot link such as
+ * https://snapshot.box/#/s:society.eth or
+ * https://testnet.snapshot.box/#/s-tn:society-test.eth. The id is the text
+ * after "#/s:" or "#/s-tn:" up to the next "/" or the end. Only normalized
  * (lowercase, no whitespace) ids are accepted, because the hub and the
  * sequencer compare space ids as given.
  */
+export function parseSnapshotSpaceLink(
+  linkUrl: string | undefined,
+): { network: SnapshotSpaceNetwork; spaceId: string } | undefined {
+  if (!linkUrl) return undefined;
+  const match = SPACE_LINK.exec(linkUrl);
+  if (match === null) return undefined;
+  const network = match[1] as SnapshotSpaceNetwork;
+  const id = match[2];
+  if (id === "" || /\s/.test(id) || id !== id.toLowerCase()) return undefined;
+  return { network, spaceId: id };
+}
+
+/** Space id from a Snapshot link; see parseSnapshotSpaceLink. */
 export function parseSnapshotSpaceId(
   linkUrl: string | undefined,
 ): string | undefined {
-  if (!linkUrl) return undefined;
-  const markerAt = linkUrl.indexOf(SPACE_MARKER);
-  if (markerAt === -1) return undefined;
-  const rest = linkUrl.slice(markerAt + SPACE_MARKER.length);
-  const slashAt = rest.indexOf("/");
-  const id = slashAt === -1 ? rest : rest.slice(0, slashAt);
-  if (id === "" || /\s/.test(id) || id !== id.toLowerCase()) return undefined;
-  return id;
+  return parseSnapshotSpaceLink(linkUrl)?.spaceId;
 }
 
 /**
@@ -56,23 +69,25 @@ function presentOverride(value: string | undefined): string | undefined {
 }
 
 /**
- * Hub GraphQL and sequencer URLs for a space link. Defaults follow the link
- * host: a "testnet." host uses the testnet hub and sequencer, any other host
- * the main ones. An override that is set but not safe disables the space
+ * Hub GraphQL and sequencer URLs for a space link. Defaults follow the link:
+ * an "s-tn:" space or a "testnet." host uses the testnet hub and sequencer,
+ * anything else the main ones. An override that is set but not safe disables the space
  * (returns undefined) instead of falling back to the default. Never throws.
  */
 export function snapshotEndpoints(
   linkUrl: string,
   overrides: SnapshotEndpointOverrides,
 ): { hubGraphqlUrl: string; sequencerUrl: string } | undefined {
-  if (parseSnapshotSpaceId(linkUrl) === undefined) return undefined;
+  const space = parseSnapshotSpaceLink(linkUrl);
+  if (space === undefined) return undefined;
   let link: URL;
   try {
     link = new URL(linkUrl);
   } catch {
     return undefined;
   }
-  const testnet = link.hostname.startsWith("testnet.");
+  const testnet =
+    space.network === "s-tn" || link.hostname.startsWith("testnet.");
   let hubGraphqlUrl = testnet ? TESTNET_HUB_GRAPHQL_URL : MAIN_HUB_GRAPHQL_URL;
   let sequencerUrl = testnet ? TESTNET_SEQUENCER_URL : MAIN_SEQUENCER_URL;
 
@@ -113,9 +128,14 @@ export function snapshotSpaceConfig(
   };
 }
 
+/**
+ * Proposal page on the Snapshot host of the space link, with the link's
+ * network prefix ("s:" or "s-tn:").
+ */
 export function snapshotProposalUrl(
   cfg: SnapshotSpaceConfig,
   proposalId: string,
 ): string {
-  return `${cfg.linkOrigin}/#/s:${cfg.spaceId}/proposal/${proposalId}`;
+  const network = parseSnapshotSpaceLink(cfg.linkUrl)?.network ?? "s";
+  return `${cfg.linkOrigin}/#/${network}:${cfg.spaceId}/proposal/${proposalId}`;
 }

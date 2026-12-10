@@ -5,6 +5,10 @@ interface ClientEnv {
   auctionId?: number;
   snapshotUrl: string;
   snapshotSpecUrl: string;
+  // Optional Snapshot hub / sequencer overrides. Unset: derived from the
+  // space link host (src/lib/snapshot/config.ts).
+  snapshotHubUrl?: string;
+  snapshotSequencerUrl?: string;
   graphUrl: string;
   heroVideoUrl?: string;
   posthogProjectToken?: string;
@@ -51,6 +55,8 @@ export const env: Env = {
     : undefined,
   snapshotUrl: process.env.NEXT_PUBLIC_SNAPSHOT_URL,
   snapshotSpecUrl: process.env.NEXT_PUBLIC_SNAPSHOT_SPEC_URL,
+  snapshotHubUrl: process.env.NEXT_PUBLIC_SNAPSHOT_HUB_URL,
+  snapshotSequencerUrl: process.env.NEXT_PUBLIC_SNAPSHOT_SEQUENCER_URL,
   graphUrl: process.env.NEXT_PUBLIC_GRAPH_URL,
   heroVideoUrl: process.env.NEXT_PUBLIC_HERO_VIDEO_URL,
   posthogProjectToken: process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN,

@@ -124,6 +124,8 @@ describe("verifyAuth chain reads", () => {
     vi.stubEnv("NEXT_PUBLIC_WC_PROJECT_ID", "test");
     vi.stubEnv("NEXT_PUBLIC_SNAPSHOT_URL", "https://example.test/a");
     vi.stubEnv("NEXT_PUBLIC_SNAPSHOT_SPEC_URL", "https://example.test/b");
+    vi.stubEnv("NEXT_PUBLIC_SNAPSHOT_HUB_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SNAPSHOT_SEQUENCER_URL", "");
     vi.stubEnv("NEXT_PUBLIC_GRAPH_URL", "https://example.test/graphql");
     // lib/env refuses to load without an environment name.
     if (!mode.environment) vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "development");

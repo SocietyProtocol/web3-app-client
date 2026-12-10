@@ -24,10 +24,12 @@ vi.mock("@/components/MarkdownRenderer/MarkdownRenderer", () => ({
   MarkdownRenderer: () => null,
 }));
 vi.mock("../User/UserList", () => ({ UserList: () => null }));
+vi.mock("./Snapshot/SnapshotProposals", () => ({ SnapshotProposals: () => null }));
 
 import { Governance } from "./Governance";
 import { ErrorDisplay } from "../ErrorBoundary/ErrorDisplay";
 import { UserList } from "../User/UserList";
+import { SnapshotProposals } from "./Snapshot/SnapshotProposals";
 
 const elements = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
   if (Array.isArray(node)) return node.flatMap(elements);
@@ -44,6 +46,7 @@ const render = (query: Record<string, unknown>) => {
   return {
     errorDisplay: tree.find((element) => element.type === ErrorDisplay),
     userList: tree.find((element) => element.type === UserList),
+    proposals: tree.filter((element) => element.type === SnapshotProposals),
   };
 };
 
@@ -77,5 +80,14 @@ describe("Governance", () => {
 
     expect(errorDisplay).toBeUndefined();
     expect(userList?.props.users).toEqual(holders);
+  });
+
+  it("lists the proposals of both Snapshot spaces", () => {
+    const { proposals } = render({ data: { badge: { holders: [] } } });
+
+    expect(proposals.map((p) => [p.props.spaceKey, p.props.testId])).toEqual([
+      ["governance", "governance-proposals"],
+      ["spec", "governance-spec-proposals"],
+    ]);
   });
 });

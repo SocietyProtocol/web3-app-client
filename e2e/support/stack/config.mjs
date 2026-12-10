@@ -107,6 +107,10 @@ export const APP_BUILD_ENV = {
   NEXT_PUBLIC_GRAPH_URL: "https://graph.invalid/graphql",
   NEXT_PUBLIC_SNAPSHOT_URL: "https://snapshot.invalid/#/s:e2e-society.eth",
   NEXT_PUBLIC_SNAPSHOT_SPEC_URL: "https://snapshot.invalid/#/s:e2e-spec.eth",
+  // The Snapshot hub and sequencer: routed by the suite's fake
+  // (e2e/support/backends/snapshot.ts), blocked when a test does not mock them.
+  NEXT_PUBLIC_SNAPSHOT_HUB_URL: "https://hub.snapshot.invalid",
+  NEXT_PUBLIC_SNAPSHOT_SEQUENCER_URL: "https://seq.snapshot.invalid/",
   NEXT_PUBLIC_AUCTION_ID: auctionIdForBuild(),
   NEXT_PUBLIC_HERO_VIDEO_URL: "",
   NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "",

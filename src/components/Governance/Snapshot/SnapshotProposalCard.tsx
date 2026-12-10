@@ -2,7 +2,10 @@
 
 import { Box, Button, Chip, LinearProgress, Paper, Stack, Typography } from "@mui/material";
 import { formatDateTime } from "@/utils/date";
+import { expectedNetwork } from "@/lib/wagmi";
 import { snapshotProposalUrl } from "@/lib/snapshot/config";
+import { inAppVoteBlocker } from "@/lib/snapshot/eligibility";
+import { useSnapshotSpace } from "@/data/snapshot/useSnapshot";
 import type { HubProposal, SnapshotSpaceConfig } from "@/lib/snapshot/types";
 import { resultRows, stateLabel } from "./voteDisplay";
 import { VotePanel } from "./VotePanel";
@@ -26,6 +29,17 @@ export const SnapshotProposalCard = ({
   const rows = resultRows(proposal);
   const encrypted = proposal.privacy === "shutter" && proposal.scores_state !== "final";
   const endLabel = proposal.state === "closed" ? "Ended" : "Ends";
+  const pending = proposal.state === "pending";
+  // Whether the app will offer the vote once the proposal opens.
+  const space = useSnapshotSpace(cfg);
+  const votableLater =
+    pending &&
+    space.data !== undefined &&
+    inAppVoteBlocker({
+      space: space.data,
+      proposal: { ...proposal, state: "active" },
+      appChainId: expectedNetwork.id,
+    }) === null;
 
   return (
     <Paper
@@ -50,10 +64,16 @@ export const SnapshotProposalCard = ({
             data-testid="governance-proposal-state"
           />
         </Stack>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="text.secondary" data-testid="governance-proposal-dates">
+          {pending && <>Voting starts {formatDateTime(proposal.start)} · </>}
           {endLabel} {formatDateTime(proposal.end)} · {proposal.votes}{" "}
           {proposal.votes === 1 ? "vote" : "votes"}
         </Typography>
+        {votableLater && (
+          <Typography variant="body2" color="text.secondary" data-testid="governance-proposal-pending">
+            You can vote here once voting starts.
+          </Typography>
+        )}
 
         {rows && (
           <Stack spacing={1} data-testid="governance-proposal-results">

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { environmentManager, focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 
 const hub = vi.hoisted(() => ({
   fetchSnapshotSpace: vi.fn(),
@@ -10,6 +10,11 @@ const hub = vi.hoisted(() => ({
 vi.mock("@/lib/snapshot/hub", () => hub);
 
 import {
+  PROPOSAL_STATE_GRACE_MS,
+  PROPOSAL_STATE_RETRY_MS,
+  PROPOSAL_STATE_RETRY_WINDOW_MS,
+  proposalsOutdated,
+  proposalsRefetchMs,
   snapshotProposalsQueryOptions,
   snapshotSpaceQueryOptions,
   snapshotVoteQueryOptions,
@@ -41,9 +46,10 @@ describe("Snapshot query keys", () => {
 
 describe("Snapshot query options", () => {
   it("set the stale times, a single retry and no refetch on focus", () => {
+    expect(snapshotProposalsQueryOptions(cfg).staleTime).toBe(60_000);
+    expect(snapshotProposalsQueryOptions(cfg).retry).toBe(1);
     const all = [
       [snapshotSpaceQueryOptions(cfg), 5 * 60_000],
-      [snapshotProposalsQueryOptions(cfg), 60_000],
       [snapshotVpQueryOptions(cfg, PROPOSAL, VOTER, true), Infinity],
       [snapshotVoteQueryOptions(cfg, PROPOSAL, VOTER), 30_000],
     ] as const;
@@ -61,6 +67,58 @@ describe("Snapshot query options", () => {
     expect(snapshotVpQueryOptions(cfg, PROPOSAL, VOTER, false).enabled).toBe(false);
     expect(snapshotVoteQueryOptions(cfg, PROPOSAL, undefined).enabled).toBe(false);
     expect(snapshotSpaceQueryOptions(cfg).enabled).toBe(true);
+  });
+});
+
+describe("proposalsRefetchMs", () => {
+  const NOW = 1_000_000_000_000;
+  const sec = (ms: number) => ms / 1000;
+  const p = (state: string, start: number, end: number) => ({ state, start: sec(start), end: sec(end) });
+
+  it("is false with no list, no proposals or only closed ones", () => {
+    expect(proposalsRefetchMs(undefined, NOW)).toBe(false);
+    expect(proposalsRefetchMs([], NOW)).toBe(false);
+    expect(proposalsRefetchMs([p("closed", NOW - 20_000, NOW - 10_000)], NOW)).toBe(false);
+  });
+
+  it("waits for the start of a pending proposal and the end of an active one", () => {
+    expect(proposalsRefetchMs([p("pending", NOW + 60_000, NOW + 120_000)], NOW)).toBe(
+      60_000 + PROPOSAL_STATE_GRACE_MS,
+    );
+    expect(proposalsRefetchMs([p("active", NOW - 60_000, NOW + 30_000)], NOW)).toBe(
+      30_000 + PROPOSAL_STATE_GRACE_MS,
+    );
+  });
+
+  it("takes the earliest change across proposals", () => {
+    const list = [
+      p("active", NOW - 60_000, NOW + 90_000),
+      p("pending", NOW + 10_000, NOW + 200_000),
+      p("closed", NOW - 90_000, NOW - 1_000),
+    ];
+    expect(proposalsRefetchMs(list, NOW)).toBe(10_000 + PROPOSAL_STATE_GRACE_MS);
+  });
+
+  it("caps a far change at one hour", () => {
+    expect(proposalsRefetchMs([p("pending", NOW + 7 * 86_400_000, NOW + 8 * 86_400_000)], NOW)).toBe(
+      60 * 60_000,
+    );
+  });
+
+  it("retries a passed change for a while, then gives up", () => {
+    expect(proposalsRefetchMs([p("pending", NOW - 5_000, NOW + 60_000)], NOW)).toBe(PROPOSAL_STATE_RETRY_MS);
+    expect(proposalsRefetchMs([p("active", NOW - 60_000, NOW - 5_000)], NOW)).toBe(PROPOSAL_STATE_RETRY_MS);
+    expect(
+      proposalsRefetchMs([p("active", NOW - 600_000, NOW - PROPOSAL_STATE_RETRY_WINDOW_MS - 1)], NOW),
+    ).toBe(false);
+  });
+
+  it("proposalsOutdated is true once a start or end time has passed", () => {
+    expect(proposalsOutdated(undefined, NOW)).toBe(false);
+    expect(proposalsOutdated([p("pending", NOW + 1, NOW + 2)], NOW)).toBe(false);
+    expect(proposalsOutdated([p("pending", NOW, NOW + 2)], NOW)).toBe(true);
+    expect(proposalsOutdated([p("active", NOW - 10, NOW - 1)], NOW)).toBe(true);
+    expect(proposalsOutdated([p("closed", NOW - 10, NOW - 1)], NOW)).toBe(false);
   });
 });
 
@@ -93,5 +151,56 @@ describe("Snapshot queries do not refetch when the tab regains focus", () => {
     await new Promise((r) => setTimeout(r, 0));
 
     expect(hub.fetchSnapshotProposals).toHaveBeenCalledTimes(1);
+  });
+
+  it("proposals, unless a start or end time has passed since they were read", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    hub.fetchSnapshotProposals.mockResolvedValue([{ state: "pending", start: now - 1, end: now + 3600 }]);
+    const observer = new QueryObserver(client, snapshotProposalsQueryOptions(cfg));
+    unsubscribe = observer.subscribe(() => {});
+    await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+
+    await vi.waitFor(() => expect(hub.fetchSnapshotProposals).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("The proposals list is read again when a proposal opens or closes", () => {
+  let client: QueryClient;
+  let unsubscribe: (() => void) | undefined;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    // Interval timers are only set in a browser; vitest runs in node.
+    environmentManager.setIsServer(() => false);
+    client = new QueryClient();
+    client.mount();
+  });
+  afterEach(() => {
+    unsubscribe?.();
+    client.unmount();
+    client.clear();
+    environmentManager.setIsServer(() => typeof window === "undefined");
+    vi.useRealTimers();
+  });
+
+  it("refetches after the start of a pending proposal", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    hub.fetchSnapshotProposals
+      .mockResolvedValueOnce([{ state: "pending", start: now + 60, end: now + 3600 }])
+      .mockResolvedValue([{ state: "active", start: now + 60, end: now + 3600 }]);
+    const observer = new QueryObserver(client, snapshotProposalsQueryOptions(cfg));
+    unsubscribe = observer.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hub.fetchSnapshotProposals).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(hub.fetchSnapshotProposals).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(PROPOSAL_STATE_GRACE_MS + 1_000);
+    expect(hub.fetchSnapshotProposals).toHaveBeenCalledTimes(2);
+    expect(observer.getCurrentResult().data?.[0].state).toBe("active");
   });
 });

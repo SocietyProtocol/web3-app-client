@@ -60,6 +60,13 @@ test.describe("profile", () => {
       await expect(pages.profile.details).toContainText("Associated address:");
       await expect(profile.associatedAddress(me.address)).toBeVisible();
       await expect(profile.associatedAddress(me.ownerAddress)).toHaveCount(0);
+      // Nothing moves tokens out of the Society address: the card says to
+      // send them to the wallet, by its shortened address.
+      await expect(profile.societyAddressNote).toContainText("Do not send tokens or ETH to it");
+      await expect(profile.societyAddressNote.locator("span[title]")).toHaveAttribute(
+        "title",
+        new RegExp(`^${me.ownerAddress}$`, "i"),
+      );
       await expect(pages.profile.details).toContainText("Profile ID:");
       await expect(pages.profile.details).toContainText(`#${me.profile!.badgeId}`);
       expect(await chain.profileBadgeId(me.address)).toBe(me.profile!.badgeId);

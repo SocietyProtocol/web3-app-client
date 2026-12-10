@@ -68,6 +68,11 @@ export class ProfileDetails {
     return this.details.getByText(address);
   }
 
+  /** Under the member's own Society address: send tokens to the wallet, not here. */
+  get societyAddressNote(): Locator {
+    return this.details.getByTestId("society-address-note");
+  }
+
   /** "Go back" above the prompt that replaces the edit form on the wrong network. */
   get guardBackButton(): Locator {
     return this.page.getByRole("button", { name: "Go back" });

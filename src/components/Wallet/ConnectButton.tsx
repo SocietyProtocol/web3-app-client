@@ -28,15 +28,19 @@ import { useOutpostAccount } from "@/hooks/useOutpostAccount";
 import { truncateAddress } from "@/utils/string";
 import { CopyButton } from "../CopyButton/CopyButton";
 import { Address } from "viem";
+import type { ReactNode } from "react";
+import { SocietyAddressNote } from "../SocietyAddressNote/SocietyAddressNote";
 
 const AccountMenuRow = ({
   label,
   address,
   testId,
+  note,
 }: {
   label: string;
   address: Address;
   testId: string;
+  note?: ReactNode;
 }) => (
   <Box sx={{ px: 2, py: 1 }}>
     <Typography variant="caption" color="text.secondary" component="div">
@@ -57,6 +61,7 @@ const AccountMenuRow = ({
         tooltipText={`Copy ${label.toLowerCase()}`}
       />
     </Stack>
+    {note}
   </Box>
 );
 
@@ -228,6 +233,14 @@ export const ConnectButton = ({
                 label="Society address"
                 testId="wallet-society-address"
                 address={societyAddress}
+                note={
+                  showOwner ? (
+                    <SocietyAddressNote
+                      ownerAddress={outpost.ownerAddress as Address}
+                      sx={{ maxWidth: 260, mt: 0.5 }}
+                    />
+                  ) : undefined
+                }
               />
               {showOwner && (
                 <AccountMenuRow

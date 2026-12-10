@@ -268,6 +268,43 @@ test.describe("public profiles", () => {
   );
 
   test(
+    "F13: a migrated member's profile shows the badges still held by the old wallet, and says which wallet",
+    { tag: ["@core"] },
+    async ({ pages, page, subgraph }) => {
+      const profile = new ProfileDetails(page);
+      const { migrated } = await legacyPairsByState(subgraph);
+      const badges = await subgraph.entities("Badge");
+      const isProfileBadge = new Set(badges.filter((b) => b.isProfile).map((b) => b.id));
+      // A member whose old wallet holds a badge that their Society address does not.
+      let found: { pair: (typeof migrated)[number]; badgeId: string; onWallet: number } | undefined;
+      for (const pair of migrated) {
+        const [oldUser, newUser] = await Promise.all([
+          subgraph.entity("User", pair.wallet),
+          subgraph.entity("User", pair.society),
+        ]);
+        const own = new Set(newUser?.badges ?? []);
+        const onWallet = (oldUser?.badges ?? []).filter((id) => !isProfileBadge.has(id) && !own.has(id));
+        if (onWallet.length) {
+          found = { pair, badgeId: onWallet[0], onWallet: onWallet.length };
+          break;
+        }
+      }
+      expect(found, "a migrated member with a badge left on the old wallet").toBeTruthy();
+      const { pair, badgeId, onWallet } = found!;
+
+      // The badge page lists the old wallet; its link leads to the Society
+      // address, which must show the badge too.
+      await pages.profile.openUser(pair.wallet);
+      await expect(page).toHaveURL(new RegExp(`/user/${pair.society}$`, "i"));
+      await expect(profile.badgeCard(badgeId)).toBeVisible();
+      await expect(profile.badgesOnWalletCaption).toHaveText(
+        new RegExp(`^${onWallet} held by wallet ${literal(shortAddress(checksummed(pair.wallet), 4))}$`),
+      );
+      await expect(profile.badgesOnWalletCaption).toHaveAttribute("title", new RegExp(`^${pair.wallet}$`, "i"));
+    },
+  );
+
+  test(
     "F12: a member who is not in the legacy map shows the balance of the Society address itself, without a caption",
     { tag: ["@edge"] },
     async ({ actor, pages, page, chain }) => {

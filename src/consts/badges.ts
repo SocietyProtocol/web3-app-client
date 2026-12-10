@@ -18,3 +18,15 @@ export const GOVERNOR_BADGE_ID: ChainVariable<string> = {
   // "Governor"
   mainnet: "13",
 };
+
+/**
+ * Badges held through a hook rather than as minted tokens: the VIP tiers,
+ * whose hook (SocietyVipManager) counts them for whoever locked SPEC. They
+ * are never minted, so the subgraph lists no holders for them; a profile
+ * reads their balance from the badges contract instead. Sepolia has none.
+ */
+export const HOOKED_PROFILE_BADGE_IDS: ChainVariable<readonly string[]> = {
+  sepolia: [],
+  // "Bronze VIP", "Silver VIP", "Gold VIP"
+  mainnet: ["14", "15", "16"],
+};

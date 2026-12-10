@@ -8,6 +8,7 @@ import { inAppVoteBlocker } from "@/lib/snapshot/eligibility";
 import { useSnapshotSpace } from "@/data/snapshot/useSnapshot";
 import type { HubProposal, SnapshotSpaceConfig } from "@/lib/snapshot/types";
 import { resultRows, stateLabel } from "./voteDisplay";
+import { PendingVoteNote } from "./PendingVoteNote";
 import { VotePanel } from "./VotePanel";
 
 const STATE_COLOR: Record<string, "success" | "default" | "info"> = {
@@ -30,7 +31,8 @@ export const SnapshotProposalCard = ({
   const encrypted = proposal.privacy === "shutter" && proposal.scores_state !== "final";
   const endLabel = proposal.state === "closed" ? "Ended" : "Ends";
   const pending = proposal.state === "pending";
-  // Whether the app will offer the vote once the proposal opens.
+  // Whether the space, network and vote type allow an in-app vote once the
+  // proposal opens. PendingVoteNote then checks the viewer.
   const space = useSnapshotSpace(cfg);
   const votableLater =
     pending &&
@@ -69,10 +71,8 @@ export const SnapshotProposalCard = ({
           {endLabel} {formatDateTime(proposal.end)} · {proposal.votes}{" "}
           {proposal.votes === 1 ? "vote" : "votes"}
         </Typography>
-        {votableLater && (
-          <Typography variant="body2" color="text.secondary" data-testid="governance-proposal-pending">
-            You can vote here once voting starts.
-          </Typography>
+        {votableLater && space.data && (
+          <PendingVoteNote cfg={cfg} space={space.data} proposal={proposal} />
         )}
 
         {rows && (

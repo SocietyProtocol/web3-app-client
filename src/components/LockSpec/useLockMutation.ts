@@ -1,58 +1,58 @@
 "use client";
 
-import { useCallback } from "react";
+import { useMemo } from "react";
+import { Address } from "viem";
 import { useAccount } from "wagmi";
-import { useSnackbar } from "notistack";
-import { useChainVar } from "@/hooks/useChainVar";
-import { contracts } from "@/consts/contracts";
-import { tokens } from "@/consts/tokens";
-import { useTransactionWithApproval } from "@/hooks/useTransactionWithApproval";
-import { useBalanceOf } from "@/hooks/erc20/useBalanceOf";
-import { SocietyVipManagerABI } from "@/abis/SocietyVipManager";
+import { VipManagerVersion } from "@/consts/contracts";
 import { capturePostHogEvent } from "@/lib/posthog";
+import { QueryKey } from "@tanstack/react-query";
+import { TierId } from "./types";
+import { buildLockCall } from "./vipManager";
+import { useVipCallWithApproval } from "./useVipCallWithApproval";
 
 interface UseLockMutationParams {
+  version: VipManagerVersion;
+  tierId: TierId;
+  /** The tier's amount read from the contract; approved before lock(). */
   amount?: bigint;
   durationInSeconds?: bigint;
+  tokenAddress?: Address;
+  queryKeysToInvalidateOnSuccess?: QueryKey[];
   onSuccess?: () => void;
   onError?: (error: unknown) => void;
   enabled?: boolean;
 }
 
 export const useLockMutation = ({
+  version,
+  tierId,
   amount,
   durationInSeconds,
+  tokenAddress,
+  queryKeysToInvalidateOnSuccess,
   onSuccess,
   onError,
   enabled = true,
 }: UseLockMutationParams) => {
   const { address } = useAccount();
-  const { enqueueSnackbar } = useSnackbar();
 
-  const contractAddress = useChainVar(contracts.vipManager!);
-  const tokenAddress = useChainVar(tokens.spec);
-
-  const specBalance = useBalanceOf({ address, tokenAddress });
-
-  const isEnabled =
-    enabled && amount !== undefined && durationInSeconds !== undefined;
-
-  const transaction = useTransactionWithApproval({
-    tokenAddress,
-    spenderAddress: contractAddress,
-    amount,
-    address: contractAddress,
-    abi: SocietyVipManagerABI,
-    functionName: "lock",
-    args:
+  const call = useMemo(
+    () =>
       amount !== undefined && durationInSeconds !== undefined
-        ? [amount, durationInSeconds]
+        ? buildLockCall(version, tierId, amount, durationInSeconds)
         : undefined,
-    queryKeysToInvalidateOnSuccess: [specBalance.queryKey],
+    [version, tierId, amount, durationInSeconds],
+  );
+
+  const transaction = useVipCallWithApproval({
+    call,
+    tokenAddress,
+    queryKeysToInvalidateOnSuccess,
     onSuccess: (transactionReceipt) => {
       capturePostHogEvent("spec_locked", {
         wallet_address: address?.toLowerCase(),
         amount,
+        tier: tierId,
         duration_seconds: durationInSeconds,
         token_address: tokenAddress,
         tx_hash: transactionReceipt.transactionHash,
@@ -61,57 +61,8 @@ export const useLockMutation = ({
       onSuccess?.();
     },
     onError,
-    enabled: isEnabled,
-    autoExecute: true,
+    enabled,
   });
 
-  const lock = useCallback(async () => {
-    if (
-      transaction.isExecuting ||
-      transaction.isLoading ||
-      transaction.isSyncing
-    ) {
-      return;
-    }
-
-    if (amount === undefined || durationInSeconds === undefined) {
-      enqueueSnackbar("Missing required lock parameters", { variant: "error" });
-      return;
-    }
-
-    await transaction.execute();
-  }, [amount, durationInSeconds, transaction, enqueueSnackbar]);
-
-  const isMutating =
-    transaction.isApproving || transaction.isExecuting || transaction.isLoading;
-
-  return {
-    mutate: lock,
-    reset: transaction.reset,
-    isTransactionPending: transaction.isLoading,
-    isApproving: transaction.isApproving,
-    isWritingContract: transaction.isExecuting,
-    isTransactionConfirmed: transaction.isSuccess,
-    isError: transaction.isError,
-    isSyncing: transaction.isSyncing,
-    isMutating,
-    approveRequired: transaction.approveRequired,
-    lockReceipt: transaction.txReceipt,
-    approveReceipt: transaction.approveReceipt,
-    simulation: transaction.approveRequired
-      ? transaction.approvalTransaction.simulation
-      : transaction.mainTransaction.simulation,
-    routeKind: transaction.approveRequired
-      ? transaction.approvalTransaction.routeKind
-      : transaction.mainTransaction.routeKind,
-    gas: transaction.approveRequired
-      ? transaction.approvalTransaction.gas
-      : transaction.mainTransaction.gas,
-    gasLoading: transaction.approveRequired
-      ? transaction.approvalTransaction.gasLoading
-      : transaction.mainTransaction.gasLoading,
-    gasError: transaction.approveRequired
-      ? transaction.approvalTransaction.gasError
-      : transaction.mainTransaction.gasError,
-  };
+  return { ...transaction, lockReceipt: transaction.txReceipt };
 };

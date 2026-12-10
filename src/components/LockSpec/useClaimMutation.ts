@@ -4,11 +4,12 @@ import { useCallback } from "react";
 import { useAccount } from "wagmi";
 import { useChainVar } from "@/hooks/useChainVar";
 import { contracts } from "@/consts/contracts";
-import { tokens } from "@/consts/tokens";
 import { useTransaction } from "@/hooks/useTransaction";
 import { useBalanceOf } from "@/hooks/erc20/useBalanceOf";
 import { SocietyVipManagerABI } from "@/abis/SocietyVipManager";
+import { SocietyVipManagerTierABI } from "@/abis/SocietyVipManagerTier";
 import { useCurrentLock } from "./useCurrentLock";
+import { useLockParameters } from "./useLockParameters";
 import { capturePostHogEvent } from "@/lib/posthog";
 
 interface UseClaimMutationParams {
@@ -24,7 +25,7 @@ export const useClaimMutation = ({
 }: UseClaimMutationParams = {}) => {
   const { address } = useAccount();
   const contractAddress = useChainVar(contracts.vipManager!);
-  const tokenAddress = useChainVar(tokens.spec);
+  const { stakingToken: tokenAddress } = useLockParameters();
 
   const specBalance = useBalanceOf({ address, tokenAddress });
   const currentLock = useCurrentLock({ address });
@@ -33,7 +34,12 @@ export const useClaimMutation = ({
 
   const transaction = useTransaction({
     address: contractAddress,
-    abi: SocietyVipManagerABI,
+    // unlock() is the same on both versions; the ABI matching the chain's
+    // version decodes its revert errors.
+    abi:
+      currentLock.version === "tier"
+        ? SocietyVipManagerTierABI
+        : SocietyVipManagerABI,
     functionName: "unlock",
     args: [],
     enabled: isEnabled,
@@ -47,6 +53,7 @@ export const useClaimMutation = ({
         wallet_address: address?.toLowerCase(),
         tx_hash: receipt.transactionHash,
         locked_amount: currentLock.amount?.toString(),
+        tier: currentLock.tierId,
         unlock_time: currentLock.unlockTime?.toString(),
       });
       onSuccess?.();

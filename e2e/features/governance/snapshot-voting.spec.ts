@@ -150,7 +150,7 @@ function expectNoRealSnapshotTraffic(blocked: string[]) {
   expect(blocked.filter((url) => /snapshot\.(org|box)/.test(url))).toEqual([]);
 }
 
-test.describe("governance: Snapshot voting in the app", { tag: "@unverified" }, () => {
+test.describe("governance: Snapshot voting in the app", () => {
   test(
     "L8: a Governor whose Society account is not deployed votes For with one signature of the wallet, and the chain accepts it for the account",
     { tag: ["@core"] },

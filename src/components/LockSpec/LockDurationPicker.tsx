@@ -8,14 +8,17 @@ import { LockDuration } from "./types";
 interface LockDurationPickerProps {
   selected: LockDuration;
   onSelect: (duration: LockDuration) => void;
+  /** The durations the contract accepts; defaults to all of LOCK_DURATIONS. */
+  durations?: LockDuration[];
 }
 
 export const LockDurationPicker = ({
   selected,
   onSelect,
+  durations = LOCK_DURATIONS,
 }: LockDurationPickerProps) => (
   <Stack direction="row" spacing={1}>
-    {LOCK_DURATIONS.map((duration) => {
+    {durations.map((duration) => {
       const isSelected = selected === duration;
       return (
         <ButtonBase

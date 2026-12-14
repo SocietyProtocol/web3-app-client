@@ -1,4 +1,10 @@
 import { UserOperationShape } from "@/lib/smart-account";
+import {
+  MAX_FEE_PER_GAS,
+  MAX_PRIORITY_FEE_PER_GAS,
+} from "@/lib/sponsorship-policy";
+
+export { MAX_FEE_PER_GAS, MAX_PRIORITY_FEE_PER_GAS };
 
 /**
  * Ceilings for sponsored UserOps. Pimlico pads its estimates: on Sepolia,
@@ -10,18 +16,6 @@ export const MAX_VERIFICATION_GAS_LIMIT = BigInt(1_500_000);
 export const MAX_PRE_VERIFICATION_GAS = BigInt(200_000);
 export const MAX_PAYMASTER_VERIFICATION_GAS_LIMIT = BigInt(150_000);
 export const MAX_PAYMASTER_POST_OP_GAS_LIMIT = BigInt(100_000);
-
-const GWEI = BigInt(1_000_000_000);
-
-/** Mainnet fee ceilings. Sepolia fees swing far wider and cost nothing. */
-export const MAX_FEE_PER_GAS: Record<number, bigint> = {
-  1: BigInt(100) * GWEI,
-  11155111: BigInt(2_000) * GWEI,
-};
-export const MAX_PRIORITY_FEE_PER_GAS: Record<number, bigint> = {
-  1: BigInt(10) * GWEI,
-  11155111: BigInt(200) * GWEI,
-};
 
 const HEX_QUANTITY = /^0x[0-9a-fA-F]{1,64}$/;
 

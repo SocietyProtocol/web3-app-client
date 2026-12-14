@@ -14,7 +14,26 @@ import {
   toHex,
 } from "viem";
 import { contracts } from "@/consts/contracts";
-import { URLS } from "@/consts/urls";
+import {
+  MAX_PROFILE_URI_LENGTH,
+  SPONSORED_BADGES_ABI,
+  SPONSORED_MINT_BADGE_IDS,
+  badgesAddress,
+  isSponsoredBadgesCall,
+  isSponsoredCall,
+  profileMetadataUriAllowed,
+  sponsoredBadgesFunctionName,
+  supportedSponsorshipChainId,
+} from "@/lib/sponsorship-policy";
+
+export {
+  MAX_PROFILE_URI_LENGTH,
+  SPONSORED_MINT_BADGE_IDS,
+  badgesAddress,
+  isSponsoredBadgesCall,
+  profileMetadataUriAllowed,
+  supportedSponsorshipChainId as supportedAaChainId,
+};
 
 /**
  * Path C. MetaMask stays the owner. The Outpost identity is a new
@@ -36,86 +55,7 @@ export const ERC1967_IMPLEMENTATION_SLOT: Hex =
 const ETHEREUM = 1;
 const SEPOLIA = 11155111;
 
-/**
- * Onboarding mints Society will pay for, besides the profile badge that
- * createProfile mints itself. Empty until a badge id is added here.
- * mint and mintToMultiple are refused while this list is empty.
- */
-export const SPONSORED_MINT_BADGE_IDS: readonly bigint[] = [];
-
 const MAX_BATCH_CALLS = 4;
-const MAX_MINT_RECIPIENTS = 20;
-export const MAX_PROFILE_URI_LENGTH = 256;
-
-/**
- * /api/profile pins metadata and returns `${URLS.IPFS_GATEWAY}/${cid}`.
- * Sponsored profile writes may only carry that shape or ipfs://cid.
- * CIDv0 (Qm + base58btc) or CIDv1 in base32 (b + [a-z2-7]).
- */
-const CID_PATTERN = "(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,200})";
-const PROFILE_URI_PATTERN = new RegExp(
-  `^(?:ipfs://|${URLS.IPFS_GATEWAY.replace(/\./g, "\\.")}/)${CID_PATTERN}$`,
-);
-
-export function profileMetadataUriAllowed(uri: string) {
-  return uri.length <= MAX_PROFILE_URI_LENGTH && PROFILE_URI_PATTERN.test(uri);
-}
-
-const badgesAbi = [
-  {
-    type: "function",
-    name: "createProfile",
-    stateMutability: "nonpayable",
-    inputs: [{ name: "metadataURI", type: "string" }],
-    outputs: [{ name: "pid", type: "uint256" }],
-  },
-  {
-    type: "function",
-    name: "updateProfileURI",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "id", type: "uint256" },
-      { name: "newUri", type: "string" },
-    ],
-    outputs: [],
-  },
-  {
-    type: "function",
-    name: "acceptInvite",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "inviter", type: "address" },
-      { name: "nonce", type: "uint256" },
-      { name: "expiry", type: "uint256" },
-      { name: "signature", type: "bytes" },
-    ],
-    outputs: [],
-  },
-  {
-    type: "function",
-    name: "mint",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "to", type: "address" },
-      { name: "id", type: "uint256" },
-      { name: "amount", type: "uint256" },
-      { name: "data", type: "bytes" },
-    ],
-    outputs: [],
-  },
-  {
-    type: "function",
-    name: "mintToMultiple",
-    stateMutability: "nonpayable",
-    inputs: [
-      { name: "to", type: "address[]" },
-      { name: "id", type: "uint256" },
-      { name: "amount", type: "uint256" },
-      { name: "data", type: "bytes" },
-    ],
-    outputs: [],
-  },
-] as const;
 
 const executeAbi = [
   {
@@ -164,18 +104,6 @@ const createAccountAbi = [
     outputs: [{ name: "account", type: "address" }],
   },
 ] as const;
-
-export function supportedAaChainId(
-  chainId: number,
-): chainId is typeof ETHEREUM | typeof SEPOLIA {
-  return chainId === ETHEREUM || chainId === SEPOLIA;
-}
-
-export function badgesAddress(chainId: number): Address | undefined {
-  if (chainId === ETHEREUM) return contracts.badges.mainnet;
-  if (chainId === SEPOLIA) return contracts.badges.sepolia;
-  return undefined;
-}
 
 export function relayTarget(chainId: number, to: Address): boolean {
   const badges = badgesAddress(chainId);
@@ -246,49 +174,6 @@ function sameAddress(left: Address, right: Address) {
   return isAddressEqual(getAddress(left), getAddress(right));
 }
 
-function mintIdAllowed(id: bigint, mintBadgeIds: readonly bigint[]) {
-  return mintBadgeIds.some((allowed) => allowed === id);
-}
-
-function innerCallIsSponsored(
-  call: InnerCall,
-  chainId: number,
-  mintBadgeIds: readonly bigint[],
-) {
-  const badges = badgesAddress(chainId);
-  if (!badges || !sameAddress(call.to, badges) || call.value !== BigInt(0)) {
-    return false;
-  }
-  if (!call.data || call.data === "0x") return false;
-
-  try {
-    const decoded = decodeFunctionData({ abi: badgesAbi, data: call.data });
-    if (decoded.functionName === "createProfile") {
-      return profileMetadataUriAllowed(decoded.args[0]);
-    }
-    if (decoded.functionName === "updateProfileURI") {
-      return profileMetadataUriAllowed(decoded.args[1]);
-    }
-    if (decoded.functionName === "acceptInvite") return true;
-    if (decoded.functionName === "mint") {
-      const [, id, amount] = decoded.args;
-      return amount === BigInt(1) && mintIdAllowed(id, mintBadgeIds);
-    }
-    if (decoded.functionName === "mintToMultiple") {
-      const [recipients, id, amount] = decoded.args;
-      return (
-        amount === BigInt(1) &&
-        recipients.length > 0 &&
-        recipients.length <= MAX_MINT_RECIPIENTS &&
-        mintIdAllowed(id, mintBadgeIds)
-      );
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
 const executeSingleAbi = [executeAbi[0]] as const;
 const executeBatchWithValueAbi = [executeAbi[1]] as const;
 const executeBatchAbi = [executeAbi[2]] as const;
@@ -340,21 +225,6 @@ export function accountCallsFromCallData(callData: Hex): InnerCall[] | undefined
   }
 }
 
-export function isSponsoredBadgesCall(
-  args: { chainId: number; to: Address; data: Hex },
-  options?: { mintBadgeIds?: readonly bigint[] },
-) {
-  if (!supportedAaChainId(args.chainId)) return false;
-  const badges = badgesAddress(args.chainId);
-  if (!badges || !sameAddress(args.to, badges)) return false;
-  const mintBadgeIds = options?.mintBadgeIds ?? SPONSORED_MINT_BADGE_IDS;
-  return innerCallIsSponsored(
-    { to: args.to, value: BigInt(0), data: args.data },
-    args.chainId,
-    mintBadgeIds,
-  );
-}
-
 export type UserOperationShape = {
   sender?: string;
   callData?: string;
@@ -373,14 +243,13 @@ export type UserOperationShape = {
 /** Names of the badges functions a Light Account execute call reaches. */
 export function badgesFunctionNames(callData: Hex, chainId: number): string[] {
   const calls = accountCallsFromCallData(callData) ?? [];
-  const badges = badgesAddress(chainId);
   return calls.flatMap((call) => {
-    if (!badges || !sameAddress(call.to, badges)) return [];
-    try {
-      return [decodeFunctionData({ abi: badgesAbi, data: call.data }).functionName];
-    } catch {
-      return [];
-    }
+    const name = sponsoredBadgesFunctionName({
+      chainId,
+      to: call.to,
+      data: call.data,
+    });
+    return name ? [name] : [];
   });
 }
 
@@ -399,7 +268,7 @@ export function userOperationIsSponsored(
   chainId: number,
   options?: { mintBadgeIds?: readonly bigint[] },
 ): { ok: true } | { ok: false; reason: string } {
-  if (!supportedAaChainId(chainId)) {
+  if (!supportedSponsorshipChainId(chainId)) {
     return { ok: false, reason: "Sponsorship is only enabled on Ethereum and Sepolia" };
   }
   if (!userOp.callData || !userOp.callData.startsWith("0x")) {
@@ -413,7 +282,10 @@ export function userOperationIsSponsored(
 
   const mintBadgeIds = options?.mintBadgeIds ?? SPONSORED_MINT_BADGE_IDS;
   const allowed = calls.every((call) =>
-    innerCallIsSponsored(call, chainId, mintBadgeIds),
+    isSponsoredCall(
+      { chainId, to: call.to, value: call.value, data: call.data },
+      { mintBadgeIds },
+    ),
   );
   if (!allowed) {
     return { ok: false, reason: "User operation is outside the sponsorship allowlist" };
@@ -430,7 +302,7 @@ export function userOperationMayRelay(
   userOp: UserOperationShape,
   chainId: number,
 ): { ok: true } | { ok: false; reason: string } {
-  if (!supportedAaChainId(chainId)) {
+  if (!supportedSponsorshipChainId(chainId)) {
     return { ok: false, reason: "Smart accounts are only enabled on Ethereum and Sepolia" };
   }
   if (!userOp.callData || !userOp.callData.startsWith("0x")) {
@@ -485,7 +357,7 @@ function canonicalFactory(
 
 export function encodeCreateProfile(metadataUri: string): Hex {
   return encodeFunctionData({
-    abi: badgesAbi,
+    abi: SPONSORED_BADGES_ABI,
     functionName: "createProfile",
     args: [metadataUri],
   });

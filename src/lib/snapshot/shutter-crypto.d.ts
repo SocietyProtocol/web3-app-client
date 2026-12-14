@@ -1,0 +1,1 @@
+declare module "@shutter-network/shutter-crypto" { export function init(wasmUrl?: string): Promise<void>; export function encrypt(message: Uint8Array, eonPublicKey: Uint8Array, epochId: Uint8Array, sigma: Uint8Array): Promise<Uint8Array>; }

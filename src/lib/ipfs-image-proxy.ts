@@ -18,7 +18,7 @@
  * directly). Everything else is refused.
  */
 import { URLS } from "@/consts/urls";
-import { TokenBucketLimiter } from "@/lib/aa/rate-limit";
+import { TokenBucketLimiter } from "@/lib/rate-limit";
 import { e2eOverride } from "@/lib/e2e-overrides";
 
 /** Images the proxy passes on. Anything else is refused with 415. */

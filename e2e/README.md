@@ -136,8 +136,8 @@ keys instead. A test must only rely on state it created for its own accounts, or
 read itself during the test.
 
 **Rate limits.** The app's limits live in the server's memory and are keyed by the visitor's IP
-as Cloudflare reports it (`cf-connecting-ip`, then `x-real-ip`, then the last `x-forwarded-for`
-hop: `clientIp` in `src/lib/aa/rate-limit.ts`), for `/api/graphql` and `/api/aa/rpc` alike. Every
+as Cloudflare reports it (`cf-connecting-ip`, then the last `x-forwarded-for`
+hop, then `x-real-ip` fallback: `clientIp` in `src/lib/rate-limit.ts`), for `/api/graphql` and `/api/aa/rpc` alike. Every
 test gets its own IP in both headers (the `testIp` fixture). `/api/graphql` allows a visitor a
 burst of 600 requests that refills ten a second (the production default; the stack's app sets no
 `GRAPHQL_RATE_LIMIT_*` values). The tests of that limit run on a second app server with a tight

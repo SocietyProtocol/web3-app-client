@@ -1,5 +1,5 @@
 import { parse, print, type DocumentNode } from "graphql";
-import { clientIp } from "@/lib/aa/rate-limit";
+import { clientIp } from "@/lib/rate-limit";
 import { takeGraphqlRequest } from "@/lib/graphql-rate-limit-budget";
 import { getGraphGatewayEnv } from "@/lib/server-env";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";

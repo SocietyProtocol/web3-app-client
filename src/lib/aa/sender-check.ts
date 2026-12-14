@@ -7,36 +7,14 @@ import {
   lightAccountAddress,
   supportedAaChainId,
 } from "@/lib/smart-account";
-import { e2eOverride } from "@/lib/e2e-overrides";
+import { serverRpcUrl } from "@/lib/server-rpc";
+
+export { serverRpcUrl };
 
 const RPC_TIMEOUT_MS = 8_000;
 const MAX_CACHED_SENDERS = 10_000;
 /** owner() on Light Account v2. */
 const OWNER_SELECTOR = "0x8da5cb5b";
-
-const PUBLIC_RPC: Record<number, string> = {
-  1: "https://ethereum-rpc.publicnode.com",
-  11155111: "https://ethereum-sepolia-rpc.publicnode.com",
-};
-
-const ALCHEMY_NETWORK: Record<number, string> = {
-  1: "eth-mainnet",
-  11155111: "eth-sepolia",
-};
-
-/**
- * Same Alchemy endpoints wagmi and lib/auth use. Falls back to a public
- * node when the key is not set (local dev, tests).
- */
-export function serverRpcUrl(chainId: number) {
-  // Hermetic browser tests only: a local fork. Ignored in production.
-  const override = e2eOverride("E2E_RPC_URL");
-  if (override) return override;
-  const key = process.env.NEXT_PUBLIC_ALCHEMY_API_KEY;
-  const network = ALCHEMY_NETWORK[chainId];
-  if (key && network) return `https://${network}.g.alchemy.com/v2/${key}`;
-  return PUBLIC_RPC[chainId];
-}
 
 async function rpc(chainId: number, method: string, params: unknown[]): Promise<unknown> {
   const url = serverRpcUrl(chainId);

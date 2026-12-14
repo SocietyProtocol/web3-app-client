@@ -5,7 +5,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
  * src/lib/graphql-rate-limit-budget.ts): a token bucket per visitor IP that
  * holds `burst` requests and refills `perSecond` of them a second. The
  * visitor is the Cloudflare visitor IP (`cf-connecting-ip`, see clientIp in
- * src/lib/aa/rate-limit.ts), not the x-forwarded-for hop. Every test has its
+ * src/lib/rate-limit.ts), not the x-forwarded-for hop. Every test has its
  * own IP in both headers (`testIp`).
  */
 export type GraphqlBudget = { burst: number; perSecond: number };

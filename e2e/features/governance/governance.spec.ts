@@ -1,9 +1,9 @@
 import { encodeFunctionData, type Address } from "viem";
 import { SocietyProtocolBadgesABI } from "../../../src/abis/SocietyProtocolBadges";
-import { GOVERNOR_BADGE } from "../../env/hermetic";
+import { BADGES_ADDRESS, GOVERNOR_BADGE } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
 import { unlink } from "../../support/builders/entities";
-import { expectOwnerPaidThroughAccount } from "../../support/write-route";
+import { expectOwnerSentDirectly } from "../../support/write-route";
 
 /**
  * /governance: the list of Governors with their voting power.
@@ -152,13 +152,12 @@ test.describe("governance", () => {
       await pages.badge.openMintTab();
       await pages.badge.setMintRecipient(newcomer.address);
       await expect(pages.badge.mintSubmit).toBeEnabled();
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
       await pages.badge.mintSubmit.click();
       await expect(pages.shell.transactionToast("success")).toBeVisible({ timeout: 60_000 });
 
-      // The owner wallet paid one transaction through the Light Account.
-      await expectOwnerPaidThroughAccount({ wallet, chain }, { persona: me, ownerBalanceBefore });
+      await expectOwnerSentDirectly({ wallet, chain }, { persona: me, to: BADGES_ADDRESS, balanceBefore });
       expect(await chain.badgeTotalSupply(GOVERNOR_BADGE)).toBe(before + BigInt(1));
       expect(await chain.badgeBalance(newcomer.address, GOVERNOR_BADGE)).toBe(BigInt(1));
 

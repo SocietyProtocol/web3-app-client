@@ -1,28 +1,20 @@
 import { isAddressEqual, zeroAddress } from "viem";
+import { BADGES_ADDRESS } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
 import { BadgeActionsPanel } from "../../support/pages/badge-actions";
-import {
-  expectNeverAskedToFundSocietyAccount,
-  expectOwnerPaidThroughAccount,
-  lastTransactionAsked,
-} from "../../support/write-route";
-import { badgeMovementsIn, burnCall, throughAccount, transferCall } from "./steps";
+import { expectOwnerSentDirectly } from "../../support/write-route";
+import { badgeMovementsIn, burnCall, transferCall } from "./steps";
 
 /**
  * The Burn and Transfer tabs of /badges/<id>.
- *
- * Like a mint, neither is sponsored: the member's Light Account (the
- * Society address) is what the badges contract sees acting, and the owner
- * wallet pays with one ordinary transaction to the Light Account's execute.
- * Each takes one unit of the badge from a holder here: Amount is only
- * offered to a holder of several copies (burn-transfer-amount.spec.ts).
+ * Each sends a direct transaction from the connected wallet to the badges contract.
  */
 
 test.describe("badge actions: burn and transfer", () => {
   test(
     "H8: burning takes one unit from a holder chosen among the holders, after a confirmation; the last unit removes the holder",
     { tag: ["@core", "@owner-tx"] },
-    async ({ persona, actor, pages, page, wallet, aa, chain, subgraph, nextAccount, seenText }) => {
+    async ({ persona, actor, pages, page, wallet, chain, subgraph, nextAccount }) => {
       // The holder has two units; the bystander is a member who holds none.
       const [me, bystander] = await Promise.all([
         persona("badgeMinter"),
@@ -49,8 +41,7 @@ test.describe("badge actions: burn and transfer", () => {
       await expect(actions.burnSubmit).toBeDisabled();
 
       // The picker offers holders only: the bystander is found by the
-      // search and still not offered. The app sends the search text in
-      // lower case (a name_contains_nocase filter).
+      // search and still not offered.
       await actions.burnHolderInput.fill(bystander.profile!.name);
       await expect
         .poll(async () =>
@@ -73,22 +64,19 @@ test.describe("badge actions: burn and transfer", () => {
       await expect(pages.badge.simulationError).toHaveCount(0);
       await expect(pages.badge.gasEstimate).toBeVisible();
 
-      let ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      let balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
-      aa.clear();
       await actions.burnSubmit.click();
       await expect(pages.shell.transactionToast("success")).toHaveText("Badge burned successfully", { timeout: 60_000 });
       await expect(pages.shell.toast("error")).toHaveCount(0);
 
-      // One transaction of the owner wallet through its Light Account: burn(holder, badge, 1).
-      let receipt = await expectOwnerPaidThroughAccount({ wallet, chain }, { persona: me, ownerBalanceBefore });
-      expect(lastTransactionAsked(wallet).data.toLowerCase()).toBe(
-        throughAccount(burnCall(badge.id, holder.address)).toLowerCase(),
+      let receipt = await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, data: burnCall(badge.id, holder.address) },
       );
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
       let burned = badgeMovementsIn(receipt);
       expect(burned).toHaveLength(1);
-      expect(isAddressEqual(burned[0].operator, me.address), "burned by the Light Account").toBe(true);
+      expect(isAddressEqual(burned[0].operator, me.address)).toBe(true);
       expect(isAddressEqual(burned[0].from, holder.address)).toBe(true);
       expect(burned[0].to).toBe(zeroAddress);
       expect(burned[0].badgeId).toBe(badge.id);
@@ -100,10 +88,6 @@ test.describe("badge actions: burn and transfer", () => {
       await expect(actions.burnConfirmCheckbox).not.toBeChecked();
       await expect(actions.burnSubmit).toBeDisabled();
 
-      // Still a holder, with one unit of one, as the page shows once it is
-      // loaded again (without the reload the amount is stale: the burn does
-      // not invalidate the chain reads of useBadgeQuantities, the bug H2 had
-      // before the mint was fixed).
       await page.reload();
       await expect(pages.shell.accountButton).toBeVisible();
       await expect(pages.badge.holders.section).toContainText("Holders (1)");
@@ -114,11 +98,14 @@ test.describe("badge actions: burn and transfer", () => {
       await actions.pickBurnHolder(holder.profile!.name);
       await actions.burnConfirmCheckbox.check();
       await expect(actions.burnSubmit).toBeEnabled();
-      ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
       await actions.burnSubmit.click();
       await expect(pages.shell.transactionToast("success")).toHaveText("Badge burned successfully", { timeout: 60_000 });
-      receipt = await expectOwnerPaidThroughAccount({ wallet, chain }, { persona: me, ownerBalanceBefore });
+      receipt = await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore },
+      );
       burned = badgeMovementsIn(receipt);
       expect(burned).toHaveLength(1);
       expect(isAddressEqual(burned[0].from, holder.address)).toBe(true);
@@ -131,15 +118,13 @@ test.describe("badge actions: burn and transfer", () => {
       await expect(holderCard).toHaveCount(0);
       // Nobody left to burn from.
       await expect(actions.burnHolderInput).toBeDisabled();
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Badge burned successfully" });
     },
   );
 
   test(
     "H9: transferring moves one unit from a holder to someone who holds none; From and To cannot be the same",
     { tag: ["@core", "@owner-tx"] },
-    async ({ persona, actor, pages, page, wallet, aa, chain, s3, subgraph, nextAccount, seenText }) => {
+    async ({ persona, actor, pages, page, wallet, chain, s3, subgraph, nextAccount }) => {
       // Both names share a word nobody else has, so one search finds both.
       const word = nextAccount().address.slice(2, 10).toLowerCase();
       const [me, sender, receiver] = await Promise.all([
@@ -147,7 +132,6 @@ test.describe("badge actions: burn and transfer", () => {
         actor("member", { name: `Sender ${word}` }),
         actor("member", { name: `Receiver ${word}` }),
       ]);
-      // A badge this member may mint and transfer (the badgeMinter persona's badge has no transfer rule).
       const name = `E2E Transferable ${word}`;
       const { uri } = await s3.putJson({ name, description: "A badge that can be transferred, made for one browser test." });
       const badgeId = await chain.createBadge({
@@ -189,36 +173,32 @@ test.describe("badge actions: burn and transfer", () => {
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
 
       // The receiver, picked from the list.
-      const decided = actions.codeRead(receiver.address);
       await actions.pickTransferTo(word, `Receiver ${word}`);
       await expect(actions.area.getByText("From and To addresses must be different")).toHaveCount(0);
       await expect(actions.transferSubmit).toBeEnabled();
       await expect(pages.badge.simulationError).toHaveCount(0);
       await expect(pages.badge.gasEstimate).toBeVisible();
-      // A Society address needs no "may be a wallet" hint. Only once the app
-      // has read its code: until then there is no hint for any address.
-      await decided;
-      await expect(actions.walletHints).toHaveCount(0);
 
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
-      aa.clear();
       await actions.transferSubmit.click();
       await expect(pages.shell.transactionToast("success")).toHaveText("Badge transferred successfully", {
         timeout: 60_000,
       });
       await expect(pages.shell.toast("error")).toHaveCount(0);
 
-      // One transaction of the owner wallet through its Light Account:
-      // safeTransferFrom(sender, receiver, badge, 1).
-      const receipt = await expectOwnerPaidThroughAccount({ wallet, chain }, { persona: me, ownerBalanceBefore });
-      expect(lastTransactionAsked(wallet).data.toLowerCase()).toBe(
-        throughAccount(transferCall(badgeId, sender.address, receiver.address)).toLowerCase(),
+      const receipt = await expectOwnerSentDirectly(
+        { wallet, chain },
+        {
+          persona: me,
+          to: BADGES_ADDRESS,
+          balanceBefore,
+          data: transferCall(badgeId, sender.address, receiver.address),
+        },
       );
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
       const moved = badgeMovementsIn(receipt);
       expect(moved).toHaveLength(1);
-      expect(isAddressEqual(moved[0].operator, me.address), "moved by the Light Account").toBe(true);
+      expect(isAddressEqual(moved[0].operator, me.address)).toBe(true);
       expect(isAddressEqual(moved[0].from, sender.address)).toBe(true);
       expect(isAddressEqual(moved[0].to, receiver.address)).toBe(true);
       expect(moved[0].badgeId).toBe(badgeId);
@@ -235,8 +215,6 @@ test.describe("badge actions: burn and transfer", () => {
       await expect(pages.badge.holders.row(sender.address)).toHaveCount(0);
       // The form is empty again.
       await expect(actions.transferSubmit).toBeDisabled();
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Badge transferred successfully" });
     },
   );
 });

@@ -1141,6 +1141,42 @@
   dependencies:
     dequal "^2.0.3"
 
+"@foundry-rs/anvil-darwin-amd64@1.7.1":
+  version "1.7.1"
+  resolved "https://registry.yarnpkg.com/@foundry-rs/anvil-darwin-amd64/-/anvil-darwin-amd64-1.7.1.tgz#f9d6f3780bdd9e9e7041e6ca8aedc7ba16eccdb1"
+  integrity sha512-OgwzwY+FsGrsPyDv4mmbhOwARO8s37YHrm2qaNzgSH4VlKnXgJCrnoT7bpgOhLyBPtxXjBT8L2E3b79deesXRg==
+
+"@foundry-rs/anvil-darwin-arm64@1.7.1":
+  version "1.7.1"
+  resolved "https://registry.yarnpkg.com/@foundry-rs/anvil-darwin-arm64/-/anvil-darwin-arm64-1.7.1.tgz#06bb3761e20d94c82f5e746e4a1ee1bf8fe7ff4e"
+  integrity sha512-JNeu3+A3f/npXLn8SR8EahVcqE7BpO9VQZMcPvSIy27/RNc1GsoEBvSLR99aSvt8sGKWAgNg/EzrtjAPq6mxcA==
+
+"@foundry-rs/anvil-linux-amd64@1.7.1":
+  version "1.7.1"
+  resolved "https://registry.yarnpkg.com/@foundry-rs/anvil-linux-amd64/-/anvil-linux-amd64-1.7.1.tgz#04f584149ae6c5a93dd6943a06f0a91d90aed0d8"
+  integrity sha512-+XmShybEaxfCrr0OUUZwYEy2OnYZt5pHH9TzBtLv3+VrK0O/ANuNSVEahqNhKHlgX7GRJ59383ofNhxkRWIYTg==
+
+"@foundry-rs/anvil-linux-arm64@1.7.1":
+  version "1.7.1"
+  resolved "https://registry.yarnpkg.com/@foundry-rs/anvil-linux-arm64/-/anvil-linux-arm64-1.7.1.tgz#253af6c3fd85246be6b520001c0a4910309715fb"
+  integrity sha512-ykHJmFOGdBR8+9smOKBm9ZZDCCCkLQctiHOAddLvmYx9mPeBDMfq6jP51hKYsO5MG8ClPLSlWe+JpiXPjoXgBQ==
+
+"@foundry-rs/anvil-win32-amd64@1.7.1":
+  version "1.7.1"
+  resolved "https://registry.yarnpkg.com/@foundry-rs/anvil-win32-amd64/-/anvil-win32-amd64-1.7.1.tgz#9f2c0b8a84f32296ea73aead69838e2b5c6c46b0"
+  integrity sha512-IeuBcmQ+AQKUxXA77czSVIfpST+KLBdXaL71JlK/h6e0DoP2CYnmVZn8WE/fuQfjAU2zaWw7PDXmq1kedbIUGA==
+
+"@foundry-rs/anvil@1.7.1":
+  version "1.7.1"
+  resolved "https://registry.yarnpkg.com/@foundry-rs/anvil/-/anvil-1.7.1.tgz#9591718444d95be5b371f350458dbfaf4e29119e"
+  integrity sha512-rcy+hu8e90DNizfh5WpbJjMiadgDBtV3JHe2M6OsdmIzoDH77Gk0sVgNxr7LnBiKpkzt6pV2XEOI7XMXmJo1Kg==
+  optionalDependencies:
+    "@foundry-rs/anvil-darwin-amd64" "1.7.1"
+    "@foundry-rs/anvil-darwin-arm64" "1.7.1"
+    "@foundry-rs/anvil-linux-amd64" "1.7.1"
+    "@foundry-rs/anvil-linux-arm64" "1.7.1"
+    "@foundry-rs/anvil-win32-amd64" "1.7.1"
+
 "@gemini-wallet/core@0.3.2":
   version "0.3.2"
   resolved "https://registry.yarnpkg.com/@gemini-wallet/core/-/core-0.3.2.tgz#fd6fd2df91d50be6c1a832c46379453e933a352e"
@@ -9474,11 +9510,6 @@ pathval@^1.1.1:
   version "1.1.1"
   resolved "https://registry.yarnpkg.com/pathval/-/pathval-1.1.1.tgz#8534e77a77ce7ac5a2512ea21e0fdb8fcf6c3d8d"
   integrity sha512-Dp6zGqpTdETdR63lehJYPeIOqpiNBNtc7BpWSLrOje7UaIsE5aY92r/AunQA7rsXvet3lrJ3JnZX29UPTKXyKQ==
-
-permissionless@^0.4.1:
-  version "0.4.1"
-  resolved "https://registry.yarnpkg.com/permissionless/-/permissionless-0.4.1.tgz#4e5ca4e4f7bc3b26cfe1d0e0dbcb9bc8bac5636d"
-  integrity sha512-RhSLhA3Aw3gc1il6unWYfo1K+GBQNGBMSEVwv2gJQN6Ryxv6VoYtutRyIIQ279bPHu6WlRutbw/IxRC8giNamQ==
 
 picocolors@^1.0.0, picocolors@^1.1.1:
   version "1.1.1"

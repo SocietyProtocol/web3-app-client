@@ -8,7 +8,7 @@ import SaveIcon from "@mui/icons-material/Save";
 import CancelIcon from "@mui/icons-material/Cancel";
 import { useAccountSetup } from "./AccountSetupContext";
 import { parseErrorMessage } from "@/utils/errors";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { truncateAddress } from "@/utils/string";
 import { walletWaitText } from "@/lib/payment-label";
 
@@ -21,7 +21,7 @@ export const AccountDetailsEdit = ({
   onCancel,
   onSave,
 }: AccountDetailsEditProps) => {
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
   const { enqueueSnackbar } = useSnackbar();
   const hasCompletedRef = useRef(false);
   const {

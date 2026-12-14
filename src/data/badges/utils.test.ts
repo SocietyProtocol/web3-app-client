@@ -15,7 +15,6 @@ import {
   fetchBadge,
   getBadgePermissions,
   mergeOptions,
-  normalizeAddresses,
 } from "./utils";
 import { FullBadgeData } from "./types";
 
@@ -60,40 +59,26 @@ describe("fetchBadge", () => {
   });
 });
 
-describe("legacy manager wallets", () => {
-  const S = "0xa47f4d7d2fabdbfdce865501adc55a2b370c88cb";
-  const E = "0x9ba704115f0ed3a431a025ffa0525fdd1d507c3c";
+describe("badge manager filter and permissions", () => {
+  const address = "0x9ba704115f0ed3a431a025ffa0525fdd1d507c3c";
 
-  it("filters managed badges by every identity address", () => {
-    const options = mergeOptions({ managerAddress: [S.toUpperCase(), E] });
-    expect(options.managerAddress).toEqual([S, E]);
+  it("filters managed badges by manager id", () => {
+    const options = mergeOptions({ managerAddress: address.toUpperCase() });
+    expect(options.managerAddress).toBe(address);
     expect(buildWhereClause(options).and).toContainEqual({
-      managers_: { id_in: [S, E] },
+      managers_: { id: address },
     });
   });
 
-  it("keeps a single manager filter as a plain id", () => {
-    expect(normalizeAddresses([S, S.toUpperCase()])).toBe(S);
-    expect(buildWhereClause({ managerAddress: S }).and).toContainEqual({
-      managers_: { id: S },
-    });
-    expect(normalizeAddresses([])).toBeUndefined();
-  });
-
-  it("grants a permission held by the owner wallet", () => {
+  it("checks permissions for the connected address", () => {
     const badge = {
-      minters: [{ holders: [{ id: E.toUpperCase() }] }],
-      burners: [{ holders: [{ id: S }] }],
+      minters: [{ holders: [{ id: address.toUpperCase() }] }],
+      burners: [{ holders: [{ id: address }] }],
       transferers: [{ holders: [] }],
     } as unknown as FullBadgeData;
 
-    expect(getBadgePermissions(badge, [S, E] as Address[])).toEqual({
+    expect(getBadgePermissions(badge, address as Address)).toEqual({
       canMint: true,
-      canBurn: true,
-      canTransfer: false,
-    });
-    expect(getBadgePermissions(badge, S as Address)).toEqual({
-      canMint: false,
       canBurn: true,
       canTransfer: false,
     });

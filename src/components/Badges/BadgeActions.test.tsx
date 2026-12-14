@@ -19,8 +19,8 @@ const wallet = vi.hoisted(() => ({
 }));
 
 vi.mock("@/atoms/wagmiReady", () => ({ useWagmiReady: () => true }));
-vi.mock("@/hooks/useOutpostAccount", () => ({
-  useOutpostAccount: () => ({
+vi.mock("wagmi", () => ({
+  useAccount: () => ({
     address: wallet.isConnected
       ? "0x0000000000000000000000000000000000000001"
       : undefined,

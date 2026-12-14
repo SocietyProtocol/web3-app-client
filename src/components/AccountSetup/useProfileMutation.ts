@@ -3,7 +3,7 @@ import { ProfileResponse } from "@/app/api/profile/route";
 import { useAuth } from "@/hooks/useAuth";
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef } from "react";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { AccountData } from "@/validation/account";
 import { throwResponseError } from "@/utils/errors";
 import { Address } from "viem";
@@ -18,7 +18,7 @@ import { NAME_MATCH_QUERY_KEY_PREFIX } from "@/data/community-members/queryKeys"
 
 export const useProfileMutation = (overrideAddress?: Address) => {
   const contractAddress = useChainVar(contracts.badges);
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
   const userAddress = overrideAddress || address;
   const { generateAuthPayload } = useAuth();
   const pendingProfileEventRef = useRef<{

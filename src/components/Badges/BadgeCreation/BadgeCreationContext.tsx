@@ -20,7 +20,7 @@ import { TransactionReceipt } from "viem";
 import { decodeBadgeId } from "@/data/badges/utils";
 import { useRouter } from "next/navigation";
 import { ValidationError } from "@/errors/ValidationError";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { useHasOfficialBadgeCreatorRole } from "./useHasOfficialBadgeCreatorRole";
 import type { WritePayment } from "@/lib/payment-label";
 import type { BadgeDraft } from "@/lib/write-previews";
@@ -64,11 +64,8 @@ export const BadgeCreationProvider = ({
   communityId,
 }: BadgeCreationProviderProps) => {
   const router = useRouter();
-  const { address, ownerAddress } = useOutpostAccount();
-  const hasOfficialBadgeCreatorRole = useHasOfficialBadgeCreatorRole(
-    address,
-    ownerAddress,
-  );
+  const { address } = useAccount();
+  const hasOfficialBadgeCreatorRole = useHasOfficialBadgeCreatorRole(address);
 
   const form = useForm<BadgeInputData, unknown, BadgeTransformedData>({
     resolver: zodResolver(badgeValidationSchema),

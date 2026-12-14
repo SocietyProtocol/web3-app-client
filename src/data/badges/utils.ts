@@ -19,23 +19,6 @@ import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import { requireGraphData } from "@/lib/graph-response";
 
 /**
- * Lower-cases one address or a list of them. A list of one collapses to
- * a string so query keys stay stable for members without a legacy wallet.
- */
-export const normalizeAddresses = (
-  value?: string | readonly string[] | null,
-): string | string[] | undefined => {
-  if (value === null || value === undefined) return undefined;
-  if (typeof value === "string") return value.trim().toLowerCase() || undefined;
-
-  const list = Array.from(
-    new Set(value.map((v) => v.trim().toLowerCase()).filter(Boolean)),
-  );
-  if (list.length === 0) return undefined;
-  return list.length === 1 ? list[0] : list;
-};
-
-/**
  * The text to show in the "Created by: Address" field. The page address
  * keeps only a whole address, so the typed text is kept beside it: it is
  * shown while it stands for the stored address (a partial text stands for
@@ -70,7 +53,7 @@ export const mergeOptions = (
   return {
     ...defaultOptions,
     ...options,
-    managerAddress: normalizeAddresses(managerAddress),
+    managerAddress: managerAddress?.trim().toLowerCase(),
     creatorAddress: creatorAddress?.trim().toLowerCase(),
     holderAddress: holderAddress?.trim().toLowerCase(),
     searchText: (searchText ?? defaultOptions.searchText)
@@ -88,7 +71,7 @@ export const mergeOptions = (
 export const buildWhereClause = (options: {
   searchText?: string | null;
   creatorAddress?: string | null;
-  managerAddress?: string | readonly string[] | null;
+  managerAddress?: string | null;
   holderAddress?: string | null;
   includeProfile?: boolean;
   isCommunity?: boolean;
@@ -112,17 +95,10 @@ export const buildWhereClause = (options: {
     });
   }
 
-  const managerAddresses = normalizeAddresses(managerAddress);
-  if (typeof managerAddresses === "string") {
+  if (managerAddress) {
     whereClauses.push({
       managers_: {
-        id: managerAddresses,
-      },
-    });
-  } else if (managerAddresses) {
-    whereClauses.push({
-      managers_: {
-        id_in: managerAddresses,
+        id: managerAddress.trim().toLowerCase(),
       },
     });
   }
@@ -229,20 +205,14 @@ export const fetchBadges = async (options?: BadgeQueryOptions) => {
  * Gets the badge permissions for a user.
  *
  * @param badge Badge data
- * @param userAddress User address, or every address the user acts as
- * (Society address and owner wallet). A right held by any of them counts.
+ * @param userAddress User address
  * @returns Badge permissions { canMint: boolean, canBurn: boolean, canTransfer: boolean }
- *
  */
 export const getBadgePermissions = (
   badge: FullBadgeData,
-  userAddress: Address | readonly Address[],
+  userAddress: Address,
 ) => {
-  const userAddresses = (
-    typeof userAddress === "string" ? [userAddress] : userAddress
-  ).map((address) => address.toLowerCase());
-  const hasAny = (set: Set<string>) =>
-    userAddresses.some((address) => set.has(address));
+  const normalizedAddress = userAddress.toLowerCase();
 
   const mintersSet = new Set(
     badge.minters.flatMap((minter) =>
@@ -263,9 +233,9 @@ export const getBadgePermissions = (
   );
 
   return {
-    canMint: hasAny(mintersSet),
-    canBurn: hasAny(burnersSet),
-    canTransfer: hasAny(transferersSet),
+    canMint: mintersSet.has(normalizedAddress),
+    canBurn: burnersSet.has(normalizedAddress),
+    canTransfer: transferersSet.has(normalizedAddress),
   };
 };
 

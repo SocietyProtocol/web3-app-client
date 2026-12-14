@@ -188,7 +188,7 @@ test.describe("test wallet fixture", () => {
     const me = await persona("newFunded");
     const recipient = nextAccount().address;
     await request(page, "eth_requestAccounts");
-    const transaction = { from: me.ownerAddress, to: recipient, value: `0x${parseEther("1").toString(16)}` };
+    const transaction = { from: me.address, to: recipient, value: `0x${parseEther("1").toString(16)}` };
 
     wallet.rejectNextTransaction();
     expect((await request(page, "eth_sendTransaction", [transaction])).error?.code).toBe(4001);
@@ -263,14 +263,14 @@ test.describe("test wallet fixture", () => {
       const recipient = nextAccount().address;
       await request(page, "eth_requestAccounts");
 
-      const capabilities = await request(page, "wallet_getCapabilities", [me.ownerAddress]);
+      const capabilities = await request(page, "wallet_getCapabilities", [me.address]);
       expect(capabilities.result).toEqual({ [SEPOLIA_HEX]: { atomic: { status: "supported" } } });
 
       const sent = await request(page, "wallet_sendCalls", [
         {
           version: "2.0.0",
           chainId: SEPOLIA_HEX,
-          from: me.ownerAddress,
+          from: me.address,
           atomicRequired: false,
           calls: [{ to: recipient, value: `0x${parseEther("0.5").toString(16)}`, data: "0x" }],
         },

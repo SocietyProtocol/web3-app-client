@@ -4,7 +4,7 @@ import { useTransaction } from "@/hooks/useTransaction";
 import { useChainVar } from "@/hooks/useChainVar";
 import { contracts } from "@/consts/contracts";
 import { capturePostHogEvent } from "@/lib/posthog";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { decodeBurnTransfer } from "@/data/badges/decodeUtils";
 import { burnBadgeCallArgs, badgeBalanceQueryKeys } from "../badgeAmount";
 
@@ -28,7 +28,7 @@ export const useBurnBadgeMutation = ({
   args,
   successMessage = "Badge burned successfully",
 }: UseBurnBadgeMutationProps) => {
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
   const badges = useChainVar(contracts.badges);
   return useTransaction({
     address: badges,

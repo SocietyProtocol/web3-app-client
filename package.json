@@ -19,7 +19,7 @@
     "test:e2e:smoke": "playwright test --config e2e/playwright.config.ts --project api --project hermetic --project hermetic-serial --project hermetic-timetravel --grep @smoke",
     "test:e2e:api": "playwright test --config e2e/playwright.config.ts --project api",
     "test:e2e:unverified": "E2E_INCLUDE_UNVERIFIED=1 playwright test --config e2e/playwright.config.ts --project api --project hermetic --project hermetic-serial --project hermetic-timetravel --grep @unverified",
-    "test:e2e:install": "npm ci --prefix e2e/aa-stack --ignore-scripts && playwright install chromium",
+    "test:e2e:install": "playwright install chromium",
     "test:e2e:stack": "node e2e/support/stack/cli.mjs up",
     "test:e2e:stack:down": "node e2e/support/stack/cli.mjs down",
     "test:e2e:stack:status": "node e2e/support/stack/cli.mjs status",
@@ -43,7 +43,6 @@
     "next": "16.0.11",
     "notistack": "^3.0.2",
     "nuqs": "^2.8.6",
-    "permissionless": "^0.4.1",
     "posthog-js": "^1.364.7",
     "react": "19.2.1",
     "react-dom": "19.2.0",
@@ -58,6 +57,7 @@
     "zod": "^4.3.3"
   },
   "devDependencies": {
+    "@foundry-rs/anvil": "1.7.1",
     "@graphprotocol/client-cli": "^3.0.7",
     "@playwright/test": "1.64.0",
     "@types/node": "^20",

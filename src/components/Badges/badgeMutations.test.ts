@@ -10,8 +10,8 @@ vi.mock("@/hooks/useTransaction", () => ({
   useTransaction: (options: unknown) => useTransaction(options),
 }));
 vi.mock("@/hooks/useChainVar", () => ({ useChainVar: () => BADGES }));
-vi.mock("@/hooks/useOutpostAccount", () => ({
-  useOutpostAccount: () => ({ address: undefined }),
+vi.mock("wagmi", () => ({
+  useAccount: () => ({ address: undefined }),
 }));
 vi.mock("@/lib/posthog", () => ({ capturePostHogEvent: vi.fn() }));
 vi.mock("@/data/badges/decodeUtils", () => ({

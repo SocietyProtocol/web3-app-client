@@ -1,6 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import { BadgeCard } from "../BadgeCard";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 
 interface BadgePreviewProps {
   name?: string;
@@ -15,7 +15,7 @@ export const BadgePreview = ({
   isOfficial,
   isCommunity,
 }: BadgePreviewProps) => {
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
 
   return (
     <Box>

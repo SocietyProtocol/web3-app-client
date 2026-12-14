@@ -3,7 +3,6 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { PERSISTED_GRAPH_DOCUMENTS } from "../src/lib/persisted-graphql.generated";
 import { STACK_LOG_DIR, URLS, stackUrls } from "./env/hermetic";
-import { AaTraffic } from "./support/aa/traffic";
 import { startAppVariant, type AppVariant } from "./support/app-variant";
 import { installHermeticRoutes, type HermeticNetwork } from "./support/backends/routes";
 import { S3Fake } from "./support/backends/s3";
@@ -24,8 +23,6 @@ import { TestWallet, type WalletIdentity } from "./support/wallet/test-wallet";
  *   actor(kind)    the same, without touching the wallet (someone else in
  *                  the scenario)
  *   wallet         the injected test wallet and its request log
- *   aa             what the page sent to /api/aa/rpc: paymaster calls and
- *                  user operations; aa.answer() refuses them in the proxy's place
  *   seenText       every text the pages showed, also what is gone again
  *   chain          reads and seeding writes on the local fork
  *   subgraph, s3   the fakes: overlays, faults, what was uploaded
@@ -63,8 +60,6 @@ type Fixtures = {
   chain: Chain;
   wallet: TestWallet;
   network: HermeticNetwork;
-  /** The page's calls to the account-abstraction proxy, and the user operations it submitted. */
-  aa: AaTraffic;
   /** Every text the pages of this test have shown, including toasts and notices that are gone again. */
   seenText: SeenText;
   /** Uncaught page exceptions and console errors of this test. */
@@ -80,8 +75,8 @@ type Fixtures = {
 };
 
 /**
- * The last lines of a log, read from its end: the bundler's log grows by
- * megabytes in a run, and a failed test wants the last screenful of it.
+ * The last lines of a log, read from its end: a failed test wants the last
+ * screenful of it.
  */
 async function lastLines(file: string, lines: number, maxBytes = 128 * 1024): Promise<string> {
   const handle = await fs.open(file, "r").catch(() => undefined);
@@ -198,24 +193,6 @@ export const test = base.extend<Fixtures & Options>({
     });
   },
 
-  aa: async ({ context, testIp, network }, provide, testInfo) => {
-    // Set up after `network`, so that its route is asked before the network rules.
-    void network;
-    const aa = new AaTraffic();
-    await aa.attach(context, { testIp });
-    await provide(aa);
-    if (aa.calls.length) {
-      await testInfo.attach("aa-rpc-calls.json", {
-        body: JSON.stringify(
-          aa.calls.map(({ method, at, status, error }) => ({ method, at, status, error })),
-          null,
-          2,
-        ),
-        contentType: "application/json",
-      });
-    }
-  },
-
   seenText: async ({ context }, provide) => {
     const seenText = new SeenText();
     await seenText.install(context);
@@ -228,10 +205,9 @@ export const test = base.extend<Fixtures & Options>({
 
   // Every page of a hermetic test has the network rules and the wallet in
   // place before it loads anything.
-  page: async ({ page, network, wallet, aa, seenText, browserErrors }, provide, testInfo) => {
+  page: async ({ page, network, wallet, seenText, browserErrors }, provide, testInfo) => {
     void network;
     void wallet;
-    void aa;
     void seenText;
     // Errors and warnings in the order they happened, for the report. Only
     // the errors go to the `browserErrors` fixture.
@@ -251,7 +227,7 @@ export const test = base.extend<Fixtures & Options>({
       await testInfo.attach("browser-console.txt", { body: consoleLog.join("\n"), contentType: "text/plain" });
     }
     if (testInfo.status !== testInfo.expectedStatus) {
-      for (const name of ["app", "alto", "paymaster"]) {
+      for (const name of ["app", "anvil"]) {
         const text = await lastLines(path.join(STACK_LOG_DIR, `${name}.log`), 80);
         if (text) await testInfo.attach(`stack-${name}.log`, { body: text, contentType: "text/plain" });
       }
@@ -265,7 +241,7 @@ export const test = base.extend<Fixtures & Options>({
   persona: async ({ actor, wallet }, provide) => {
     await provide(async (kind, options) => {
       const persona = await actor(kind, options);
-      await wallet.setAccount(persona.owner);
+      await wallet.setAccount(persona.account);
       return persona;
     });
   },

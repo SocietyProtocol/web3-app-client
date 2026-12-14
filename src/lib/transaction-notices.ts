@@ -1,11 +1,11 @@
 import type { ProviderContext, SnackbarKey, SnackbarMessage } from "notistack";
 
 /**
- * The notices of one write that replace each other ("Step 1 of 2: ...",
- * "Step 2 of 2: ...", the free-gas notice). Each notice gets a key of its
- * own: notistack removes a closed toast by its key once it has slid out, so
- * a notice enqueued under the key that was just closed would be removed
- * together with the old one.
+ * Consecutive notices of one write that replace each other (for example,
+ * a wallet confirmation prompt followed by an execution status notice). Each
+ * notice gets a key of its own: notistack removes a closed toast by its key
+ * once it has slid out, so a notice enqueued under the key that was just
+ * closed would be removed together with the old one.
  */
 export function createTransactionNotices(
   keyPrefix: string,

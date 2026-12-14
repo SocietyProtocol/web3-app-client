@@ -5,15 +5,12 @@ vi.mock("server-only", () => ({}));
 
 import { e2eHermeticEnabled, e2eOverride } from "@/lib/e2e-overrides";
 import { serverRpcUrl } from "@/lib/server-rpc";
-import { aaUpstreamUrl } from "@/lib/pimlico-proxy";
 import { filebaseClientConfig } from "@/lib/filebase";
 
 const SEPOLIA = 11155111;
 const LOCAL_RPC = "http://127.0.0.1:8545";
-const LOCAL_BUNDLER = "http://127.0.0.1:4337";
 const LOCAL_S3 = "http://127.0.0.1:9000";
 const PUBLIC_SEPOLIA_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
-const PIMLICO_SEPOLIA = "https://api.pimlico.io/v2/11155111/rpc?apikey=pim_test_key";
 
 /** `marker` is NEXT_PUBLIC_E2E_BUILD, the mark of the suite's own build. */
 type Mode = { flag?: string; environment?: string; marker?: string };
@@ -21,7 +18,6 @@ type Mode = { flag?: string; environment?: string; marker?: string };
 /** Sets every override, then the three things that decide whether they count. */
 function stubOverrides({ flag, environment, marker }: Mode) {
   vi.stubEnv("E2E_RPC_URL", LOCAL_RPC);
-  vi.stubEnv("E2E_PIMLICO_UPSTREAM_URL", LOCAL_BUNDLER);
   vi.stubEnv("E2E_FILEBASE_ENDPOINT", LOCAL_S3);
   vi.stubEnv("E2E_HERMETIC", flag ?? "");
   vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", environment ?? "");
@@ -63,7 +59,6 @@ describe("e2eOverride", () => {
     stubOverrides(mode);
     expect(e2eHermeticEnabled()).toBe(false);
     expect(e2eOverride("E2E_RPC_URL")).toBeUndefined();
-    expect(e2eOverride("E2E_PIMLICO_UPSTREAM_URL")).toBeUndefined();
     expect(e2eOverride("E2E_FILEBASE_ENDPOINT")).toBeUndefined();
   });
 
@@ -71,7 +66,6 @@ describe("e2eOverride", () => {
     stubOverrides(mode);
     expect(e2eHermeticEnabled()).toBe(true);
     expect(e2eOverride("E2E_RPC_URL")).toBe(LOCAL_RPC);
-    expect(e2eOverride("E2E_PIMLICO_UPSTREAM_URL")).toBe(LOCAL_BUNDLER);
     expect(e2eOverride("E2E_FILEBASE_ENDPOINT")).toBe(LOCAL_S3);
   });
 
@@ -87,7 +81,6 @@ describe("modules that take an override", () => {
   it.each(IGNORED)("keep the real endpoints when %s", (_, mode) => {
     stubOverrides(mode);
     expect(serverRpcUrl(SEPOLIA)).toBe(PUBLIC_SEPOLIA_RPC);
-    expect(aaUpstreamUrl(SEPOLIA, "pim_test_key")).toBe(PIMLICO_SEPOLIA);
     const s3 = filebaseClientConfig();
     expect(s3.endpoint).toBe("https://s3.filebase.com");
     expect("forcePathStyle" in s3).toBe(false);
@@ -96,8 +89,6 @@ describe("modules that take an override", () => {
   it.each(HONOURED)("use the local endpoints with the flag on in %s", (_, mode) => {
     stubOverrides(mode);
     expect(serverRpcUrl(SEPOLIA)).toBe(LOCAL_RPC);
-    // The API key is not appended to the local upstream.
-    expect(aaUpstreamUrl(SEPOLIA, "pim_test_key")).toBe(LOCAL_BUNDLER);
     expect(filebaseClientConfig()).toMatchObject({
       endpoint: LOCAL_S3,
       forcePathStyle: true,

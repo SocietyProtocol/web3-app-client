@@ -1,8 +1,7 @@
-import { Abi, encodeFunctionData } from "viem";
-import {
-  routeWithoutChain,
-  type OutpostRouteKind,
-} from "@/lib/outpost-routing";
+import { Abi, Address, encodeFunctionData } from "viem";
+import { isSponsoredCall } from "@/lib/sponsorship-policy";
+
+export type WriteRouteKind = "sponsored" | "owner";
 
 export const FREE_LABEL = "Free - you only sign";
 export const PAID_LABEL = "Paid by your wallet";
@@ -18,7 +17,7 @@ export const PREVIEW_METADATA_URI =
 
 /** Who pays for a write and its fee, as useTransaction reports them. */
 export type WritePayment = {
-  routeKind?: OutpostRouteKind;
+  routeKind?: WriteRouteKind;
   gas?: bigint;
   gasLoading?: boolean;
   gasError?: boolean;
@@ -32,7 +31,7 @@ export const SIGN_PROMPT = "Please sign the request in your wallet. It's free.";
  * - loading: the route or the fee is still being worked out.
  * - free: Society sponsors the write; the user only signs.
  * - paid: the connected wallet pays; feeUsd is the estimate when known.
- * null shows nothing: the route is unknown, or the write is blocked.
+ * null shows nothing: the route is unknown.
  */
 export type PaymentLabel =
   | { kind: "loading" }
@@ -45,7 +44,6 @@ export function paymentLabel(input: WritePayment): PaymentLabel | null {
     case "sponsored":
       return { kind: "free" };
     case "owner":
-    case "owner-through-account":
       return {
         kind: "paid",
         feeUsd: input.gasError ? undefined : input.gas,
@@ -57,45 +55,51 @@ export function paymentLabel(input: WritePayment): PaymentLabel | null {
 
 /**
  * Who pays once Society has refused to sponsor a write and the wallet was
- * asked to pay instead: the wallet, through its Society account, although
- * the call alone says "sponsored". Other routes are unchanged.
+ * asked to pay instead: the wallet, although the call alone says "sponsored".
+ * Other routes are unchanged.
  */
 export function routeKindAfterRefusal(
-  routeKind: OutpostRouteKind | undefined,
+  routeKind: WriteRouteKind | undefined,
   sponsorshipRefused: boolean,
-): OutpostRouteKind | undefined {
-  return sponsorshipRefused && routeKind === "sponsored"
-    ? "owner-through-account"
-    : routeKind;
+): WriteRouteKind | undefined {
+  return sponsorshipRefused && routeKind === "sponsored" ? "owner" : routeKind;
 }
 
 /** The wallet prompt while a write waits for the user. */
-export function walletPrompt(routeKind?: OutpostRouteKind): string {
+export function walletPrompt(routeKind?: WriteRouteKind): string {
   return routeKind === "sponsored" ? SIGN_PROMPT : CONFIRM_PROMPT;
 }
 
 /**
- * The wallet prompt for a call about to be sent, chosen without the chain:
- * a signature for writes known to be sponsored, a transaction otherwise.
+ * The wallet prompt for a call about to be sent, chosen from the sponsorship
+ * allowlist without touching the chain: a signature for writes known to be
+ * sponsored, a transaction otherwise.
  */
 export function pendingWalletPrompt({
+  chainId,
+  to,
   abi,
   functionName,
   args,
-  ...input
-}: Omit<Parameters<typeof routeWithoutChain>[0], "data"> & {
+  value,
+}: {
+  chainId: number;
+  to: Address;
   abi: readonly unknown[];
   functionName: string;
   args?: readonly unknown[];
+  value?: bigint;
 }): string {
-  let routeKind: OutpostRouteKind | undefined;
+  let routeKind: WriteRouteKind | undefined;
   try {
     const data = encodeFunctionData({
       abi: abi as Abi,
       functionName,
       args: args ?? [],
     });
-    routeKind = routeWithoutChain({ ...input, data })?.kind;
+    routeKind = isSponsoredCall({ chainId, to, data, value })
+      ? "sponsored"
+      : "owner";
   } catch {
     routeKind = undefined;
   }
@@ -106,7 +110,7 @@ export const SIGN_WAIT_TEXT = "Waiting for your signature...";
 
 /** Button text while the wallet prompt is open. */
 export function walletWaitText(
-  routeKind: OutpostRouteKind | undefined,
+  routeKind: WriteRouteKind | undefined,
   paidText: string,
 ): string {
   return routeKind === "sponsored" ? SIGN_WAIT_TEXT : paidText;

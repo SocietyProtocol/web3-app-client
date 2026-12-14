@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { TransactionReceipt } from "viem";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { CommunityRegistryAbi } from "@/abis/CommunityRegistry";
 import { contracts } from "@/consts/contracts";
 import { useChainVar } from "@/hooks/useChainVar";
@@ -30,7 +30,7 @@ export function useUpdateBadge({
   onError,
 }: UseUpdateBadgeProps) {
   const registryAddress = useChainVar(contracts.communityRegistry);
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
 
   const uploadMetadata = useMutateMetadata({ onError });
 

@@ -69,8 +69,7 @@ describe("the gateway snapshot", () => {
 describe("the gateway checks, as the gateway's own tests have them", () => {
   it("passes the filters the gateway's tests accept", () => {
     const page = { first: 5, skip: 0, orderDirection: "desc" };
-    const legacy = Array.from({ length: 35 }, (_, index) => address(index + 1));
-    const owners = [address(100), address(101)];
+    const ids = Array.from({ length: 35 }, (_, index) => address(index + 1));
     expect(answer("Status", {})).toBeUndefined();
     expect(answer("Status", undefined)).toBeUndefined();
     expect(
@@ -80,9 +79,16 @@ describe("the gateway checks, as the gateway's own tests have them", () => {
         where: { and: [{ profile_not: null }, { protocolRoles_contains: ["GOVERNOR"] }] },
       }),
     ).toBeUndefined();
-    expect(answer("Users", { ...page, first: 1000, orderBy: "profile__createdAt", where: { id_in: legacy, profile_not: null } })).toBeUndefined();
-    expect(answer("Badges", { ...page, orderBy: "createdAt", where: { and: [{ managers_: { id_in: owners } }] } })).toBeUndefined();
-    expect(answer("Communities", { ...page, orderBy: "createdAt", where: { and: [{ manager_: { id_in: owners } }] } })).toBeUndefined();
+    expect(answer("Users", { ...page, first: 1000, orderBy: "profile__createdAt", where: { id_in: ids, profile_not: null } })).toBeUndefined();
+  });
+
+  it("refuses the removed smart-account filters", () => {
+    const page = { first: 5, skip: 0, orderDirection: "desc" };
+    const ids = Array.from({ length: 35 }, (_, index) => address(index + 1));
+    const owners = [address(100), address(101)];
+    expect(answer("Users", { ...page, orderBy: "profile__createdAt", where: { and: [{ profile_not: null }, { id_not_in: ids }] } })).toEqual(LIMITS);
+    expect(answer("Badges", { ...page, orderBy: "createdAt", where: { and: [{ managers_: { id_in: owners } }] } })).toEqual(LIMITS);
+    expect(answer("Communities", { ...page, orderBy: "createdAt", where: { and: [{ manager_: { id_in: owners } }] } })).toEqual(LIMITS);
   });
 
   it("refuses what the gateway's tests refuse", () => {
@@ -120,13 +126,12 @@ describe("the gateway checks, as the gateway's own tests have them", () => {
 
 describe("the app's own filters", () => {
   it("the accounts directory search passes", async () => {
-    // Two queries: the old wallets to hide (an id_in lookup), then the search.
     const sent = await variablesOf(() => fetchUsers({ searchText: "ada lovelace" }));
     expect(JSON.stringify(sent.at(-1).where)).toContain("metadata_");
     for (const variables of sent) expect(answer("Users", variables)).toBeUndefined();
   });
 
-  it("the old-wallet lookup's id_in chunk is as long as the gateway allows, and no longer", () => {
+  it("the Users id_in chunk is as long as the gateway allows, and no longer", () => {
     const lookup = (length) => ({
       first: MAX_ID_IN,
       skip: 0,
@@ -138,20 +143,19 @@ describe("the app's own filters", () => {
     expect(answer("Users", lookup(MAX_ID_IN + 1))).toEqual(LIMITS);
   });
 
-  it("the recipient hints' one Users lookup for their Light Accounts passes", async () => {
+  it("batched Users id_in lookup passes", async () => {
     const sent = await variablesOf(() => fetchExistingUserIds([1, 2, 3, 4, 5].map(address)));
     expect(sent).toHaveLength(1);
     expect(answer("Users", sent[0])).toBeUndefined();
   });
 
   it("the badges list with a search, every filter and every sort passes", async () => {
-    const owners = [address(1), address(2)];
     for (const orderBy of Object.values(BadgeSortOption)) {
       const sent = await variablesOf(() =>
         fetchBadges({
           searchText: "ada",
           creatorAddress: address(3),
-          managerAddress: owners,
+          managerAddress: address(1),
           holderAddress: address(4),
           categories: Object.values(BadgeCategory),
           orderBy,
@@ -170,7 +174,7 @@ describe("the app's own filters", () => {
       const sent = await variablesOf(() =>
         fetchCommunities({
           searchText: "guild",
-          managerAddress: [address(1), address(2)],
+          managerAddress: address(1),
           memberAddress: address(3),
           tiers,
           orderBy,

@@ -1,6 +1,3 @@
-import { createSmartAccountClient } from "permissionless";
-import { toLightSmartAccount } from "permissionless/accounts";
-import { createPimlicoClient } from "permissionless/clients/pimlico";
 import {
   createPublicClient,
   createTestClient,
@@ -26,14 +23,8 @@ import {
   type LocalAccount,
   type TransactionReceipt,
 } from "viem";
-import { entryPoint07Address } from "viem/account-abstraction";
 import { sepolia } from "viem/chains";
 import { SocietyProtocolBadgesABI } from "../../../src/abis/SocietyProtocolBadges";
-import {
-  LIGHT_ACCOUNT_FACTORY,
-  encodeCreateAccount,
-  lightAccountAddress,
-} from "../../../src/lib/smart-account";
 import { BADGES_ADDRESS, BADGES_START_BLOCK, KEY_INDEX, URLS } from "../../env/hermetic";
 import type { SubgraphFake } from "../backends/subgraph";
 import { testAccount } from "../wallet/keys";
@@ -106,7 +97,7 @@ export class Chain {
     } as never) as Promise<ContractFunctionReturnType<BadgesAbi, "view" | "pure", Name, Args>>;
   }
 
-  /** The id of the account's profile badge; 0n when it has no profile. */
+  /** The id of the account's profile badge; 0 when it has no profile. */
   profileBadgeId(account: Address): Promise<bigint> {
     return this.read("profileBadgeId", [account]);
   }
@@ -140,11 +131,6 @@ export class Chain {
     return !!code && code !== "0x";
   }
 
-  /** The Society address (Light Account v2, salt 0) of an owner wallet. */
-  societyAddress(owner: Address): Address {
-    return lightAccountAddress(owner);
-  }
-
   blockNumber(): Promise<bigint> {
     return this.public.getBlockNumber();
   }
@@ -164,10 +150,7 @@ export class Chain {
    * The transaction's receipt, whether it succeeded or reverted.
    *
    * Asks for the receipt itself until it is there, instead of viem's
-   * waitForTransactionReceipt: two of those for the same hash on one client
-   * (two seeding calls whose user operations went into the same bundle)
-   * share one block watcher, and on a chain that mines no further block the
-   * second can wait until it times out although the transaction is mined.
+   * waitForTransactionReceipt, which shares one block watcher per client.
    */
   async receiptOf(hash: Hex): Promise<TransactionReceipt> {
     const deadline = Date.now() + RECEIPT_TIMEOUT_MS;
@@ -196,11 +179,6 @@ export class Chain {
    * token's smallest unit), by writing the token's storage on the fork:
    * what Foundry's `deal` does. The total supply is left as it is; nothing
    * the app shows reads it.
-   *
-   * The storage slot is found by trying the usual layouts and reading
-   * `balanceOf` back; a wrong guess is put back as it was. Throws when none
-   * of them is the balance: that token then needs its own seeding (a mint
-   * as its owner).
    */
   async setErc20Balance(token: Address, holder: Address, amount: bigint): Promise<void> {
     if ((await this.erc20Balance(token, holder)) === amount) return;
@@ -231,10 +209,35 @@ export class Chain {
   }
 
   /**
+   * Sends a real signed transaction from `account` on the local fork.
+   * When `restoreBalance` is true (default), temporarily funds `account` if
+   * needed and restores its original ETH balance afterwards.
+   */
+  async sendFromAccount(
+    account: LocalAccount,
+    call: Call,
+    options: { restoreBalance?: boolean } = {},
+  ): Promise<TransactionReceipt> {
+    const restoreBalance = options.restoreBalance ?? true;
+    const before = await this.balance(account.address);
+    const needed = (call.value ?? BigInt(0)) + parseEther("1");
+    if (before < needed) {
+      await this.anvil.setBalance({ address: account.address, value: needed + parseEther("9") });
+    }
+    try {
+      const client = createWalletClient({ account, chain: sepolia, transport: http(URLS.anvil) });
+      const hash = await client.sendTransaction({ to: call.to, data: call.data, value: call.value });
+      return await this.receipt(hash);
+    } finally {
+      if (restoreBalance) {
+        await this.anvil.setBalance({ address: account.address, value: before });
+      }
+    }
+  }
+
+  /**
    * Sends one transaction as `from` without its key (Anvil impersonation):
-   * a role holder on the fork, or a Light Account acting for itself. The
-   * account's balance is put back afterwards, so a Light Account that held
-   * no ETH still holds none.
+   * a role holder on the fork. The account's balance is put back afterwards.
    */
   async sendAs(from: Address, call: Call): Promise<TransactionReceipt> {
     const before = await this.balance(from);
@@ -275,47 +278,6 @@ export class Chain {
   async sendFromFunder(call: Call): Promise<TransactionReceipt> {
     const client = createWalletClient({ account: this.funder, chain: sepolia, transport: http(URLS.anvil) });
     const hash = await client.sendTransaction({ to: call.to, data: call.data, value: call.value });
-    return this.receipt(hash);
-  }
-
-  /** Deploys the owner's Light Account through the factory, if it is not deployed yet. */
-  async deployLightAccount(owner: Address): Promise<Address> {
-    const account = this.societyAddress(owner);
-    if (!(await this.isContract(account))) {
-      await this.sendFromFunder({ to: LIGHT_ACCOUNT_FACTORY, data: encodeCreateAccount(owner) });
-    }
-    return account;
-  }
-
-  /**
-   * Sends calls from the owner's Light Account as a sponsored user
-   * operation, straight to the local paymaster and bundler (not through the
-   * app's /api/aa/rpc proxy, so it spends none of a test's rate limit).
-   * Like the app's first sponsored write, it deploys the account if needed.
-   */
-  async sendSponsored(owner: LocalAccount, calls: Call[]): Promise<TransactionReceipt> {
-    const entryPoint = { address: entryPoint07Address, version: "0.7" } as const;
-    const account = await toLightSmartAccount({
-      client: this.public,
-      owner,
-      version: "2.0.0",
-      entryPoint,
-    });
-    const paymaster = createPimlicoClient({ chain: sepolia, transport: http(URLS.paymaster), entryPoint });
-    const client = createSmartAccountClient({
-      account,
-      chain: sepolia,
-      client: this.public,
-      bundlerTransport: http(URLS.paymaster),
-      paymaster,
-      pollingInterval: POLL_MS,
-      userOperation: {
-        estimateFeesPerGas: async () => (await paymaster.getUserOperationGasPrice()).fast,
-      },
-    });
-    const hash = await client.sendTransaction({
-      calls: calls.map((call) => ({ to: call.to, data: call.data, value: call.value ?? BigInt(0) })),
-    });
     return this.receipt(hash);
   }
 

@@ -15,12 +15,11 @@ import {
 } from "../../support/builders/lock-spec";
 import { tokenAllowance } from "../../support/builders/auction-tokens";
 import { LockSpecPage } from "../../support/pages/lock-spec";
-import { expectNeverAskedToFundSocietyAccount, expectOwnerApprovedThenSent } from "../../support/write-route";
+import { expectOwnerApprovedThenSent } from "../../support/write-route";
 import {
   balanceShown,
   compactSpecAmount,
   shortDate,
-  shortened,
   specAmount,
   summaryRow,
   unlockMonth,
@@ -29,9 +28,7 @@ import {
 /**
  * /profile/lock-spec: locking SPEC for a VIP tier.
  *
- * SPEC and the lock belong to the owner WALLET, not to the Society account,
- * and the VIP manager is not an Outpost contract: approve and lock are
- * ordinary transactions of the wallet itself (the "owner" route). The tier
+ * approve and lock are direct transactions from the connected wallet. The tier
  * amounts and the shortest lock are read from the VIP manager on the fork,
  * so the tests compare the page with the chain, not with numbers written
  * here. The lock history comes from the subgraph, and the fake does not
@@ -110,17 +107,16 @@ test.describe("lock SPEC", () => {
       const tiers = await lockParameters(chain);
       // Enough for any tier, with something left over.
       const balance = tiers.gold * BigInt(2);
-      await giveSpec(chain, me.ownerAddress, balance);
+      await giveSpec(chain, me.address, balance);
 
       await lockSpec.open();
       await pages.shell.connect();
       wallet.clearRequests();
       await expect(lockSpec.tab("Lock")).toHaveAttribute("aria-selected", "true");
 
-      // The balance is the wallet's, and the page says whose it is.
+      // The balance is the wallet's.
       await expect(lockSpec.balance).toHaveText(balanceShown(balance));
-      await expect(lockSpec.walletLine).toHaveText(`held by your wallet ${shortened(me.ownerAddress)}`);
-      expect(isAddressEqual(me.ownerAddress, me.address), "the wallet is not the Society account").toBe(false);
+      await expect(lockSpec.walletLine).toHaveCount(0);
 
       // Each tier costs what the VIP manager says.
       await expect(lockSpec.tierCard("Bronze")).toContainText(specAmount(tiers.bronze));
@@ -179,7 +175,7 @@ test.describe("lock SPEC", () => {
       expect(tiers.bronze < tiers.silver && tiers.silver < tiers.gold, "the tiers cost more from bronze to gold").toBe(
         true,
       );
-      expect(await specBalance(chain, me.ownerAddress)).toBe(BigInt(0));
+      expect(await specBalance(chain, me.address)).toBe(BigInt(0));
 
       // A wallet without SPEC cannot lock any tier. Its ETH does not help.
       await lockSpec.open();
@@ -194,7 +190,7 @@ test.describe("lock SPEC", () => {
       }
 
       // With exactly the bronze amount, bronze opens and the others stay shut.
-      await giveSpec(chain, me.ownerAddress, tiers.bronze);
+      await giveSpec(chain, me.address, tiers.bronze);
       await page.reload();
       await expect(pages.shell.accountButton).toBeVisible();
       await expect(lockSpec.balance).toHaveText(balanceShown(tiers.bronze));
@@ -209,24 +205,24 @@ test.describe("lock SPEC", () => {
       await expect(lockSpec.submit).toBeDisabled();
 
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect((await currentLock(chain, me.ownerAddress)).amount).toBe(BigInt(0));
+      expect((await currentLock(chain, me.address)).amount).toBe(BigInt(0));
     },
   );
 
   test(
     'N4: "Approve and Lock" approves the tier\'s amount, locks it by itself, and the lock shows on the Claim and History tabs',
     { tag: ["@core", "@owner-tx"] },
-    async ({ page, persona, pages, wallet, aa, chain, subgraph, seenText }) => {
+    async ({ page, persona, pages, wallet, chain, subgraph, seenText }) => {
       const lockSpec = new LockSpecPage(page);
       const me = await persona("fundedMember");
       const tiers = await lockParameters(chain);
       const amount = tiers.silver;
       const duration = BigInt(3) * SECONDS_PER_YEAR;
       // The wallet holds exactly the silver amount.
-      await giveSpec(chain, me.ownerAddress, amount);
-      expect(await tokenAllowance(chain, SPEC_TOKEN_ADDRESS, me.ownerAddress, VIP_MANAGER_ADDRESS)).toBe(BigInt(0));
+      await giveSpec(chain, me.address, amount);
+      expect(await tokenAllowance(chain, SPEC_TOKEN_ADDRESS, me.address, VIP_MANAGER_ADDRESS)).toBe(BigInt(0));
       const lockedBefore = await specBalance(chain, VIP_MANAGER_ADDRESS);
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
 
       await lockSpec.open();
       await pages.shell.connect();
@@ -240,7 +236,6 @@ test.describe("lock SPEC", () => {
       const approvalPrompt = wallet.holdNext("transaction");
       const lockPrompt = wallet.holdNext("transaction");
       wallet.clearRequests();
-      aa.clear();
       await lockSpec.submit.click();
 
       // Step one: the approval. Nothing is locked while the wallet decides.
@@ -253,9 +248,9 @@ test.describe("lock SPEC", () => {
       // approval is confirmed. The VIP manager may now take the amount, and
       // has not yet.
       await lockPrompt.requested;
-      expect(await tokenAllowance(chain, SPEC_TOKEN_ADDRESS, me.ownerAddress, VIP_MANAGER_ADDRESS)).toBe(amount);
-      expect((await currentLock(chain, me.ownerAddress)).amount).toBe(BigInt(0));
-      expect(await specBalance(chain, me.ownerAddress)).toBe(amount);
+      expect(await tokenAllowance(chain, SPEC_TOKEN_ADDRESS, me.address, VIP_MANAGER_ADDRESS)).toBe(amount);
+      expect((await currentLock(chain, me.address)).amount).toBe(BigInt(0));
+      expect(await specBalance(chain, me.address)).toBe(amount);
       lockPrompt.approve();
 
       await expect(pages.shell.transactionToast("success").filter({ hasText: "Transaction successful!" })).toBeVisible({
@@ -275,22 +270,20 @@ test.describe("lock SPEC", () => {
           amount,
           to: VIP_MANAGER_ADDRESS,
           data: lockCall(amount, duration),
-          ownerBalanceBefore,
+          balanceBefore,
         },
       );
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
 
       // On chain: the wallet's lock, for three years from the lock's block,
       // and the SPEC is with the VIP manager.
       const locked = locksIn(action);
       expect(locked).toHaveLength(1);
-      expect(isAddressEqual(locked[0].user, me.ownerAddress), "locked for the wallet").toBe(true);
+      expect(isAddressEqual(locked[0].user, me.address), "locked for the wallet").toBe(true);
       expect(locked[0].amount).toBe(amount);
       const { timestamp: lockedAt } = await chain.public.getBlock({ blockNumber: action.blockNumber });
       expect(locked[0].unlockTime).toBe(lockedAt + duration);
-      expect(await currentLock(chain, me.ownerAddress)).toEqual({ amount, unlockTime: locked[0].unlockTime });
-      expect((await currentLock(chain, me.address)).amount, "nothing is locked for the Society account").toBe(BigInt(0));
-      expect(await specBalance(chain, me.ownerAddress)).toBe(BigInt(0));
+      expect(await currentLock(chain, me.address)).toEqual({ amount, unlockTime: locked[0].unlockTime });
+      expect(await specBalance(chain, me.address)).toBe(BigInt(0));
       expect(await specBalance(chain, VIP_MANAGER_ADDRESS)).toBe(lockedBefore + amount);
 
       // The page: the wallet's SPEC is gone, so there is nothing left to lock.
@@ -306,13 +299,11 @@ test.describe("lock SPEC", () => {
       await expect(lockSpec.claimSubmit).toHaveText("Wait until lock period is over");
       await expect(lockSpec.claimSubmit).toBeDisabled();
 
-      // The History tab lists it once the subgraph has it. The fake does not
-      // follow the VIP manager, so the row is indexed here, from the lock's
-      // own transaction.
+      // The History tab lists it once the subgraph has it.
       await subgraph.overlay(
         lockTransaction({
           id: action.transactionHash,
-          user: me.ownerAddress,
+          user: me.address,
           type: "lock",
           amount: locked[0].amount,
           lockDate: lockedAt,
@@ -327,8 +318,6 @@ test.describe("lock SPEC", () => {
       await expect(row).toContainText(shortDate(locked[0].unlockTime));
       await expect(row.getByText("Lock", { exact: true })).toBeVisible();
       await expect(lockSpec.historyExplorerLink(row)).toHaveAttribute("href", `${EXPLORER_TX}${action.transactionHash}`);
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Transaction successful!" });
     },
   );
 
@@ -340,7 +329,7 @@ test.describe("lock SPEC", () => {
       const me = await persona("fundedMember");
       const tiers = await lockParameters(chain);
       // The wallet's lock from earlier: the bronze amount for the shortest time the contract takes.
-      const lock = await lockAs(chain, me.ownerAddress, { amount: tiers.bronze, durationSeconds: tiers.minDuration });
+      const lock = await lockAs(chain, me.address, { amount: tiers.bronze, durationSeconds: tiers.minDuration });
       expect(lock.unlockTime).toBeGreaterThan(lock.lockedAt);
 
       await lockSpec.open("claim");
@@ -360,7 +349,7 @@ test.describe("lock SPEC", () => {
       await expect(lockSpec.simulationError).toHaveCount(0);
 
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect(await currentLock(chain, me.ownerAddress)).toEqual({ amount: lock.amount, unlockTime: lock.unlockTime });
+      expect(await currentLock(chain, me.address)).toEqual({ amount: lock.amount, unlockTime: lock.unlockTime });
     },
   );
 
@@ -388,13 +377,13 @@ test.describe("lock SPEC", () => {
       const tiers = await lockParameters(chain);
       // A lock that is on chain, indexed from its own transaction, an older
       // claim that only the subgraph knows, and a lock of somebody else.
-      const lock = await lockAs(chain, me.ownerAddress, { amount: tiers.bronze, durationSeconds: tiers.minDuration });
+      const lock = await lockAs(chain, me.address, { amount: tiers.bronze, durationSeconds: tiers.minDuration });
       const claimHash = `0x${"c1".repeat(32)}` as const;
       const claimedAt = lock.lockedAt - BigInt(30 * 86_400);
       await subgraph.overlay(
         lockTransaction({
           id: lock.hash,
-          user: me.ownerAddress,
+          user: me.address,
           type: "lock",
           amount: lock.amount,
           lockDate: lock.lockedAt,
@@ -402,7 +391,7 @@ test.describe("lock SPEC", () => {
         }),
         lockTransaction({
           id: claimHash,
-          user: me.ownerAddress,
+          user: me.address,
           type: "claim",
           amount: tiers.silver,
           lockDate: null,

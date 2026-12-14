@@ -1,16 +1,13 @@
+import { BADGES_ADDRESS } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
 import { appImageSrc, cidOf } from "../../support/backends/s3";
 import { BadgeEditForm } from "../../support/pages/badge-create-edit";
-import { expectNeverAskedToFundSocietyAccount, expectOwnerPaidThroughAccount } from "../../support/write-route";
+import { expectOwnerSentDirectly } from "../../support/write-route";
 import { PNG, badgeModifiedIn, uploads } from "./steps";
 
 /**
  * Managing a badge: "Manage" on /badges/<id> opens the edit form
  * (?edit=true) for an account that may edit the badge, and for nobody else.
- *
- * modifyBadge is not sponsored: the Light Account (a manager of the badge)
- * makes the call and the owner wallet pays, after one signature for the
- * upload of the new metadata.
  */
 
 const UPDATED = "Badge updated successfully!";
@@ -21,7 +18,7 @@ test.describe("badge editing", () => {
   test(
     "I8: a manager changes a badge's name, image and metadata from Manage, and the badge's page shows them",
     { tag: ["@core", "@owner-tx"] },
-    async ({ persona, pages, page, wallet, aa, chain, s3, subgraph, seenText }) => {
+    async ({ persona, pages, page, wallet, chain, s3, subgraph }) => {
       const me = await persona("badgeMinter");
       const badge = me.badge!;
       const newName = `${badge.name} (edited)`;
@@ -55,21 +52,17 @@ test.describe("badge editing", () => {
       await expect(edit.imagePreview).toHaveAttribute("data-has-image", "true");
       await expect(edit.saveButton).toBeEnabled();
 
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
       const uploadsBefore = uploads(await s3.requests()).length;
       wallet.clearRequests();
-      aa.clear();
       await edit.saveButton.click();
       await expect(pages.shell.toast("success").filter({ hasText: UPDATED })).toBeVisible({ timeout: 60_000 });
       await expect(pages.shell.toast("error")).toHaveCount(0);
 
-      // One signature (the upload authentication) and one transaction, from
-      // the wallet through the Light Account, paid by the wallet.
-      const receipt = await expectOwnerPaidThroughAccount(
+      const receipt = await expectOwnerSentDirectly(
         { wallet, chain },
-        { persona: me, ownerBalanceBefore, signatures: 1 },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
-      expect(aa.userOperations(), "no user operation").toHaveLength(0);
 
       // The badge on chain: new name and new metadata, everything else as it was.
       const modified = badgeModifiedIn(receipt);
@@ -105,7 +98,6 @@ test.describe("badge editing", () => {
       await expect(picture).toHaveAttribute("src", appImageSrc(metadata!.imageUrl));
       await expect(picture).toHaveJSProperty("naturalWidth", 1);
       await expect(edit.manageButton).toBeVisible();
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: UPDATED });
     },
   );
 
@@ -152,7 +144,6 @@ test.describe("badge editing", () => {
       const badge = manager.badge!;
       const me = await persona("member");
       expect(await chain.read("canEdit", [badge.id, me.address])).toBe(false);
-      expect(await chain.read("canEdit", [badge.id, me.ownerAddress])).toBe(false);
 
       // Logged out.
       const edit = new BadgeEditForm(page);
@@ -162,12 +153,9 @@ test.describe("badge editing", () => {
       await expect(edit.saveButton).toHaveCount(0);
       await expect(edit.manageButton).toHaveCount(0);
 
-      // Connected as a member who is not one of its managers. The account
-      // menu names the Society address once the app knows who is connected,
-      // which is what the manager check waits for.
+      // Connected as a member who is not one of its managers.
       await pages.shell.connect();
-      const menu = await pages.shell.readAccountMenu();
-      expect(menu.society?.toLowerCase()).toBe(me.address.toLowerCase());
+      await expect(pages.shell.accountButton).toContainText(me.profile!.name);
       await expect(edit.detailTitle(badge.name)).toBeVisible();
       await expect(pages.badge.holders.section).toBeVisible();
       await expect(edit.heading).toHaveCount(0);

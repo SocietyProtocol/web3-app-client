@@ -57,7 +57,7 @@ function recordedState(index) {
 
 /**
  * SIGKILL to what a supervisor that was just killed, or just died, had
- * started: anvil, alto, the paymaster and `next start` do not watch their
+ * started: anvil and `next start` do not watch their
  * parent, and a supervisor that is killed outright cannot stop them. Only
  * for a supervisor that was a child of this process a moment ago, so the
  * recorded pids are still its children's. Removes the state file.

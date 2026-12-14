@@ -5,25 +5,25 @@ interface CanEditProfileInput {
   readonly?: boolean;
   /** The profile on the page; omitted on /profile, the member's own. */
   profileAddress?: string;
-  /** The connected member's Society address. */
-  societyAddress?: string;
+  /** The connected wallet address. */
+  connectedAddress?: string;
 }
 
 /**
  * Whether the page may show the edit form. The form always saves the
- * connected member's own profile (their Society address), so it is only
- * offered on that profile, never on a read-only page or someone else's,
- * whatever `?edit=true` says.
+ * connected wallet's own profile, so it is only offered on that profile,
+ * never on a read-only page or someone else's, whatever `?edit=true` says.
  */
 export const canEditProfile = ({
   readonly,
   profileAddress,
-  societyAddress,
+  connectedAddress,
 }: CanEditProfileInput): boolean => {
   if (readonly) return false;
   if (!profileAddress) return true;
   return (
-    !!societyAddress && isEqualCaseInsensitive(profileAddress, societyAddress)
+    !!connectedAddress &&
+    isEqualCaseInsensitive(profileAddress, connectedAddress)
   );
 };
 

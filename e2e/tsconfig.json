@@ -11,5 +11,5 @@
     }
   },
   "include": ["./**/*.ts"],
-  "exclude": ["./aa-stack", "./.stack", "./test-results", "./playwright-report"]
+  "exclude": ["./.stack", "./test-results", "./playwright-report"]
 }

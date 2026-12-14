@@ -4,7 +4,7 @@ import { Wizard, WizardStep } from "../Wizard";
 import { AccountInfoStep } from "./AccountInfoStep";
 import { ReviewStep } from "./ReviewStep";
 import { AccountSetupProvider, useAccountSetup } from "./AccountSetupContext";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { Box } from "@mui/material";
 import { useCheckWrongNetwork } from "@/hooks/useCheckWrongNetwork";
 import { ValidationError } from "@/errors/ValidationError";
@@ -30,7 +30,7 @@ const AccountSetupWizardContent = ({
   const { isSigning, isConfirming, isLoading, isSyncing, isSuccess } =
     transaction;
 
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
 
   const { isWrongNetwork, expectedNetwork } = useCheckWrongNetwork();
 
@@ -162,7 +162,7 @@ export const AccountSetupWizard = ({
 }: {
   onComplete?: () => void;
 }) => {
-  const { isConnected } = useOutpostAccount();
+  const { isConnected } = useAccount();
 
   if (!isConnected) {
     return null;

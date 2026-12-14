@@ -24,10 +24,6 @@ export class ShellPage {
     return this.header.getByTestId("wallet-account-button");
   }
 
-  get accountMenu(): Locator {
-    return this.page.getByTestId("wallet-account-menu");
-  }
-
   /** The injected test wallet in RainbowKit's picker. */
   get walletOption(): Locator {
     return this.page.getByTestId(this.walletPickerTestId);
@@ -60,21 +56,6 @@ export class ShellPage {
     await expect(this.accountButton).toBeVisible();
   }
 
-  /**
-   * Opens the account menu and returns the full addresses it lists: the
-   * Society address, and the owner wallet when it differs.
-   */
-  async readAccountMenu(): Promise<{ society: string | null; owner: string | null }> {
-    await this.accountButton.click();
-    await expect(this.accountMenu).toBeVisible();
-    const society = await this.accountMenu.getByTestId("wallet-society-address").getAttribute("title");
-    const ownerRow = this.accountMenu.getByTestId("wallet-owner-address");
-    const owner = (await ownerRow.count()) > 0 ? await ownerRow.getAttribute("title") : null;
-    await this.page.keyboard.press("Escape");
-    await expect(this.accountMenu).toBeHidden();
-    return { society, owner };
-  }
-
   /** Toast messages of a variant. Narrow with `.filter({ hasText })` or toastByKey(). */
   toast(variant: ToastVariant): Locator {
     return this.page.getByTestId(`snackbar-${variant}`);
@@ -96,15 +77,6 @@ export class ShellPage {
    */
   get paymentLabel(): Locator {
     return this.page.getByTestId("transaction-gas-estimate");
-  }
-
-  /**
-   * The notice of a write that takes two wallet transactions ("Step 1 of
-   * 2: ...", "Step 2 of 2: ..."): the owner wallet first deploys its Light
-   * Account, then sends the action through it.
-   */
-  get transactionStepNotice(): Locator {
-    return this.page.getByTestId("transaction-step-notice");
   }
 
   /**

@@ -1,5 +1,5 @@
 import { Stack, Button, Grid, Skeleton } from "@mui/material";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { useMemo, useState } from "react";
 import { AccountDetailsEdit } from "./AccountDetailsEdit";
 import { AccountSkeleton } from "./AccountSkeleton";
@@ -20,8 +20,7 @@ import { FormattedNumber } from "../FormattedNumber/FormattedNumber";
 import { CardRow } from "../Cards/CardRow";
 import { Page } from "../Page/Page";
 import { useUserQuery } from "@/data/users/useUserQuery";
-import { isEqualCaseInsensitive, truncateAddress } from "@/utils/string";
-import { useLegacyAccounts } from "../shared/useLegacyAccounts";
+import { truncateAddress } from "@/utils/string";
 import { canEditProfile, showEditForm } from "./profileEditing";
 import {
   useAccountBadgeBalances,
@@ -34,24 +33,8 @@ interface AccountDetailsProps {
 }
 
 export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
-  const { address: accountAddress, ownerAddress } = useOutpostAccount();
+  const { address: accountAddress } = useAccount();
   const overrideAddress = address || accountAddress;
-  const legacy = useLegacyAccounts();
-
-  const isOwnProfile =
-    !address ||
-    (!!accountAddress && isEqualCaseInsensitive(address, accountAddress));
-
-  // SPEC, VIP locks and auction bids stay on the wallet (E). For the
-  // connected member read the owner wallet; for others only when the legacy
-  // map knows it.
-  const specHolder = isOwnProfile
-    ? (ownerAddress ?? overrideAddress)
-    : (legacy.ownerOf(overrideAddress) ?? overrideAddress);
-  const specHeldElsewhere =
-    !!specHolder &&
-    !!overrideAddress &&
-    !isEqualCaseInsensitive(specHolder, overrideAddress);
 
   const { data, isLoading } = useUserQuery(overrideAddress);
 
@@ -70,7 +53,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
     decimals: specDecimals,
     isLoading: isSpecBalanceLoading,
   } = useFullBalanceOf({
-    address: specHolder,
+    address: overrideAddress,
     tokenAddress,
   });
 
@@ -97,7 +80,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
   const editAccess = {
     readonly,
     profileAddress: address,
-    societyAddress: accountAddress,
+    connectedAddress: accountAddress,
   };
   const canEdit = canEditProfile(editAccess);
   // `?edit=true` on a profile the viewer cannot edit shows the profile.
@@ -176,19 +159,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
                 />
               }
               loading={isSpecBalanceLoading}
-              tooltip={
-                specHeldElsewhere
-                  ? "Total SPEC token balance of the wallet that owns this Society address."
-                  : "Total SPEC token balance."
-              }
-              caption={
-                specHeldElsewhere && specHolder ? (
-                  <span title={specHolder}>
-                    {isOwnProfile ? "held by your wallet" : "held by wallet"}{" "}
-                    {truncateAddress(specHolder, 4)}
-                  </span>
-                ) : undefined
-              }
+              tooltip="Total SPEC token balance."
             />
 
             <AccountStat

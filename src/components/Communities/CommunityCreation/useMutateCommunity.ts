@@ -13,7 +13,7 @@ import {
 } from "@/lib/write-previews";
 import { useDebounceValue } from "@/hooks/useDebounceValue";
 import { useMutateMetadata } from "@/hooks/useMutateMetadata";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { decodeCommunityDetailsUpdated } from "@/data/communities/decodeUtils";
 import { createCommunityInvalidationKeys } from "@/data/creationInvalidationKeys";
 
@@ -30,7 +30,7 @@ export const useMutateCommunity = ({
   draft,
 }: UseMutateCommunityProps) => {
   const contractAddress = useChainVar(contracts.communityRegistry);
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
 
   const uploadIpfsResult = useMutateMetadata({
     onError,

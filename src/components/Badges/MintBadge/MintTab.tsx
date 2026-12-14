@@ -17,7 +17,7 @@ import {
 } from "../../User/UserAutocomplete/UserAutocomplete";
 import DropArea from "../../DropArea/DropArea";
 import { WithTooltip } from "../../WithTooltip/WithTooltip";
-import { isAddress, Hex, Address } from "viem";
+import { isAddress, Hex } from "viem";
 import { uniq } from "@/utils/collection";
 import { mintBadgeValidationSchema } from "./validation";
 import { TransactionButton } from "@/components/Transaction/TransactionButton";
@@ -26,12 +26,6 @@ import { prop, toLowerCase } from "@/utils/curry";
 import { useSnackbar } from "notistack";
 import { useMintBadgeMutation } from "./useMintBadgeMutation";
 import { SimulationError } from "@/components/Transaction/SimulationError";
-import { useLegacyAccounts } from "@/components/shared/useLegacyAccounts";
-import { replaceRecipient } from "@/components/shared/legacyAccounts";
-import {
-  MappedRecipient,
-  RecipientAddressHints,
-} from "@/components/shared/RecipientAddressHints";
 
 enum MintMode {
   SINGLE = "single",
@@ -45,9 +39,6 @@ interface MintTabProps {
 export const MintTab = ({ id }: MintTabProps) => {
   const [mintMode, setMintMode] = useState<MintMode>(MintMode.SINGLE);
   const { enqueueSnackbar } = useSnackbar();
-  const legacy = useLegacyAccounts();
-  // Legacy wallets replaced by their Society address, for the inline notice.
-  const [mapped, setMapped] = useState<MappedRecipient[]>([]);
 
   const { data } = useBadge(id);
 
@@ -83,7 +74,6 @@ export const MintTab = ({ id }: MintTabProps) => {
 
   const resetForm = useCallback(() => {
     form.reset();
-    setMapped([]);
   }, [form]);
 
   const handleToggleMintMode = useCallback(
@@ -100,27 +90,18 @@ export const MintTab = ({ id }: MintTabProps) => {
       _: SyntheticEvent<Element, Event>,
       newValue: string | null | UserOption,
     ) => {
-      const rawUserId = typeof newValue === "string" ? newValue : newValue?.id;
-      const resolved = rawUserId
-        ? legacy.resolveRecipient(rawUserId)
-        : undefined;
-      const newUserId = resolved?.address;
+      const newUserId = typeof newValue === "string" ? newValue : newValue?.id;
 
       if (newUserId && !isAddress(newUserId, { strict: false })) {
         enqueueSnackbar(`Invalid address (${newUserId})`, { variant: "error" });
         return;
       }
 
-      setMapped(
-        resolved?.mappedFrom
-          ? [{ from: resolved.mappedFrom, to: resolved.address as Address }]
-          : [],
-      );
       form.setValue("recipients", newUserId ? [newUserId] : [], {
         shouldValidate: true,
       });
     },
-    [form, enqueueSnackbar, legacy],
+    [form, enqueueSnackbar],
   );
 
   const handleOnChangeBatch = useCallback(
@@ -129,10 +110,9 @@ export const MintTab = ({ id }: MintTabProps) => {
       newValues: (string | UserOption)[],
       reason: AutocompleteChangeReason,
     ) => {
-      const resolved = legacy.resolveRecipients(
+      const cleanNewValues = uniq(
         newValues.map((v) => (typeof v === "string" ? v : v.id)),
       );
-      const cleanNewValues = resolved.addresses;
 
       if (
         reason === "createOption" ||
@@ -152,13 +132,9 @@ export const MintTab = ({ id }: MintTabProps) => {
         }
       }
 
-      setMapped((prev) => [
-        ...prev.filter((m) => !resolved.mapped.some((n) => n.to === m.to)),
-        ...resolved.mapped,
-      ]);
       form.setValue("recipients", cleanNewValues, { shouldValidate: true });
     },
-    [enqueueSnackbar, form, legacy],
+    [enqueueSnackbar, form],
   );
 
   const handleOnFile = useCallback(
@@ -171,14 +147,13 @@ export const MintTab = ({ id }: MintTabProps) => {
             shouldValidate: true,
           });
 
-          const resolved = legacy.resolveRecipients(
+          const validAddresses = uniq(
             text
               .split(",")
               .map((line) => line.trim())
               .filter((line) => isAddress(line, { strict: false })),
           );
-          setMapped(resolved.mapped);
-          form.setValue("recipients", resolved.addresses, {
+          form.setValue("recipients", validAddresses, {
             shouldValidate: true,
           });
         }
@@ -192,16 +167,7 @@ export const MintTab = ({ id }: MintTabProps) => {
         shouldValidate: true,
       });
     },
-    [enqueueSnackbar, form, legacy],
-  );
-
-  const handleReplaceRecipient = useCallback(
-    (from: string, to: Address) => {
-      form.setValue("recipients", replaceRecipient(recipients, from, to), {
-        shouldValidate: true,
-      });
-    },
-    [form, recipients],
+    [enqueueSnackbar, form],
   );
 
   const invalidAddresses = useMemo(() => {
@@ -331,12 +297,6 @@ export const MintTab = ({ id }: MintTabProps) => {
                 : `${existingHolders.length} recipients already hold this badge. They will each receive another one.`}
             </Typography>
           )}
-          <RecipientAddressHints
-            addresses={recipients}
-            mapped={mapped}
-            onReplace={handleReplaceRecipient}
-            disabled={transaction.isLoading}
-          />
           {mintMode === "batch" &&
             file &&
             (recipients.length > 0 || invalidAddresses.length > 0) && (

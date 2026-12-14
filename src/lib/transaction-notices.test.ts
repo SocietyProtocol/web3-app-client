@@ -31,19 +31,19 @@ describe("createTransactionNotices", () => {
     const snackbar = fakeSnackbar();
     const notices = createTransactionNotices("tx", snackbar.context);
 
-    notices.show("Step 1 of 2");
-    notices.show("Step 2 of 2");
+    notices.show("Notice 1");
+    notices.show("Notice 2");
     snackbar.finishExits();
 
-    expect(snackbar.onScreen()).toEqual(["Step 2 of 2"]);
+    expect(snackbar.onScreen()).toEqual(["Notice 2"]);
   });
 
   it("closes the notice on screen, and only that one", () => {
     const snackbar = fakeSnackbar();
     const notices = createTransactionNotices("tx", snackbar.context);
 
-    notices.show("Step 1 of 2");
-    notices.show("Step 2 of 2");
+    notices.show("Notice 1");
+    notices.show("Notice 2");
     notices.close();
     snackbar.finishExits();
 
@@ -60,8 +60,8 @@ describe("createTransactionNotices", () => {
       closeSnackbar: () => {},
     } as unknown as ProviderContext);
 
-    notices.show("Step 1 of 2");
-    notices.show("Step 2 of 2");
+    notices.show("Notice 1");
+    notices.show("Notice 2");
 
     expect(keys).toEqual(["tx-1-notice", "tx-2-notice"]);
   });

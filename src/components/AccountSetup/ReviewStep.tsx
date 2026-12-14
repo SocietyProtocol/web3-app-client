@@ -1,12 +1,12 @@
 import { Stack, Typography } from "@mui/material";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { UserCard } from "../User/UserCard";
 import { useAccountSetup } from "./AccountSetupContext";
 import { useWatch } from "react-hook-form";
 
 export const ReviewStep = () => {
   const { form, username } = useAccountSetup();
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
 
   const formValues = useWatch({ control: form.control });
 

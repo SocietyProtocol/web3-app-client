@@ -1,17 +1,16 @@
-import { isAddressEqual, type Address } from "viem";
 import { URLS as APP_URLS } from "../../../src/consts/urls";
 import { expect, test } from "../../fixtures";
 import { user } from "../../support/builders/entities";
 import {
   ConnectWalletPage,
-  fullAddress,
-  onlyShortAddress,
+  onlyRainbowAddress,
+  rainbowAddress,
   shortAddressPattern,
 } from "../../support/pages/connect-wallet";
 
 /**
- * The header of a connected wallet: who it says is connected, the account
- * menu, what a reload keeps and how to disconnect.
+ * The header of a connected wallet: who it says is connected, RainbowKit's
+ * account dialog, what a reload keeps and how to disconnect.
  */
 
 /** A valid 1x1 PNG. */
@@ -22,42 +21,28 @@ const PNG = Buffer.from(
 
 test.describe("account menu and session", () => {
   test(
-    "B-2: the account menu lists the Society address and the owner wallet, and each copy button copies its address",
+    "B-2: the account dialog shows the connected wallet address and copies it to the clipboard",
     { tag: ["@core"] },
     async ({ page, context, persona, pages, wallet }) => {
       const connect = new ConnectWalletPage(page);
       const me = await persona("member");
-      expect(isAddressEqual(me.address, me.ownerAddress)).toBe(false);
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
       await page.goto("/");
       await pages.shell.connect();
       await connect.accountButton.click();
-      await expect(connect.accountMenu).toBeVisible();
+      await expect(connect.dialog).toBeVisible();
+      await expect(connect.dialog).toContainText(rainbowAddress(me.address), { ignoreCase: true });
 
-      // Two labelled rows: shortened on screen, in full in the tooltip text.
-      await expect(connect.accountMenu).toContainText("Society address");
-      await expect(connect.accountMenu).toContainText("Wallet (owner)");
-      await expect(connect.societyAddress).toHaveText(onlyShortAddress(me.address));
-      await expect(connect.societyAddress).toHaveAttribute("title", fullAddress(me.address));
-      await expect(connect.ownerAddress).toHaveText(onlyShortAddress(me.ownerAddress));
-      await expect(connect.ownerAddress).toHaveAttribute("title", fullAddress(me.ownerAddress));
-      await expect(connect.walletSettings).toHaveText("Wallet settings");
-
-      // Each copy button puts its own row's full address on the clipboard.
-      await connect.copySocietyAddress.click();
+      await connect.copyAddressButton.click();
       await expect.poll(async () => (await connect.readClipboard()).toLowerCase()).toBe(me.address.toLowerCase());
-      await expect(connect.copiedButton).toBeVisible();
-
-      await connect.copyOwnerAddress.click();
-      await expect.poll(async () => (await connect.readClipboard()).toLowerCase()).toBe(me.ownerAddress.toLowerCase());
       await expect(pages.shell.toast("error")).toHaveCount(0);
 
-      // Escape closes the menu.
+      // Escape closes the dialog.
       await page.keyboard.press("Escape");
-      await expect(connect.accountMenu).toBeHidden();
+      await expect(connect.dialog).toBeHidden();
 
-      // Looking at the menu asks the wallet for nothing.
+      // Looking at the dialog asks the wallet for nothing.
       expect(wallet.signatureRequests()).toHaveLength(0);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
     },
@@ -85,7 +70,7 @@ test.describe("account menu and session", () => {
 
       await expect(connect.accountButton).toContainText(me.profile!.name);
       await expect(connect.accountButton).not.toContainText(shortAddressPattern(me.address));
-      await expect(connect.accountButton).not.toContainText(shortAddressPattern(me.ownerAddress));
+      await expect(connect.accountButton).not.toContainText(rainbowAddress(me.address));
       await expect(connect.accountAvatarImage).toHaveAttribute("src", `/ipfs/${cid}`);
       await expect(connect.accountAvatarImage).toHaveJSProperty("naturalWidth", 1);
       expect(pictureRequests).toBeGreaterThan(0);
@@ -97,22 +82,22 @@ test.describe("account menu and session", () => {
   );
 
   test(
-    "B-3: without a profile the header shows the shortened Society address and no picture",
+    "B-3: without a profile the header shows the shortened wallet address and no picture",
     { tag: ["@core"] },
     async ({ page, persona, pages }) => {
       const connect = new ConnectWalletPage(page);
       const me = await persona("new");
       await page.goto("/");
       await pages.shell.connect();
-      await expect(connect.accountButton).toHaveText(onlyShortAddress(me.address));
+      await expect(connect.accountButton).toHaveText(onlyRainbowAddress(me.address));
       await expect(connect.accountAvatarImage).toHaveCount(0);
     },
   );
 
   test(
-    "B-4: a reload keeps the connection; the header shows a placeholder until the identity is known",
+    "B-4: a reload keeps the connection without asking the wallet to connect again",
     { tag: ["@core"] },
-    async ({ page, persona, pages, wallet, network }) => {
+    async ({ page, persona, pages, wallet }) => {
       const connect = new ConnectWalletPage(page);
       const me = await persona("member");
       await pages.profile.open();
@@ -121,28 +106,13 @@ test.describe("account menu and session", () => {
       await expect(connect.accountButton).toContainText(me.profile!.name);
       expect(wallet.requestsOf("eth_requestAccounts")).toHaveLength(1);
 
-      // After the reload the app reads the wallet's code to know which
-      // identity applies. Keep that read open to look at the moment before.
       wallet.clearRequests();
-      const codeRead = network.holdRpc({ method: "eth_getCode" });
       await page.reload();
-      await expect.poll(() => codeRead.hits()).toBeGreaterThan(0);
-
-      // Neither "Connect" nor an address: a placeholder.
-      await expect(connect.headerSkeleton).toBeVisible();
-      await expect(pages.shell.connectButton).toHaveCount(0);
-      await expect(connect.accountButton).toHaveCount(0);
-      await expect(pages.shell.connectPrompt).toBeHidden();
-
-      codeRead.release();
       await expect(connect.accountButton).toContainText(me.profile!.name);
       await expect(connect.headerSkeleton).toHaveCount(0);
       await expect(pages.profile.details).toBeVisible();
+      await expect(pages.shell.connectPrompt).toBeHidden();
 
-      // The same identity as before, and the wallet was not asked to connect again.
-      const menu = await pages.shell.readAccountMenu();
-      expect(isAddressEqual(menu.society as Address, me.address)).toBe(true);
-      expect(isAddressEqual(menu.owner as Address, me.ownerAddress)).toBe(true);
       expect(wallet.isConnected).toBe(true);
       expect(wallet.requestsOf("eth_requestAccounts", "wallet_requestPermissions")).toHaveLength(0);
       expect(wallet.signatureRequests()).toHaveLength(0);
@@ -185,34 +155,7 @@ test.describe("account menu and session", () => {
   );
 
   test(
-    "B-4: a member's profile page does not ask to set up an account while the reload restores the connection",
-    { tag: ["@edge"] },
-    async ({ page, persona, pages, network }) => {
-      const connect = new ConnectWalletPage(page);
-      const me = await persona("member");
-      await pages.profile.open();
-      await pages.shell.connect();
-      await expect(pages.profile.details).toBeVisible();
-
-      const codeRead = network.holdRpc({ method: "eth_getCode" });
-      await page.reload();
-      await expect.poll(() => codeRead.hits()).toBeGreaterThan(0);
-      await expect(connect.headerSkeleton).toBeVisible();
-
-      // While the wallet's code is read, useOutpostAccount reports a
-      // connected wallet without an address. That is not "no profile": a
-      // member must not see "Welcome! Let's get started by setting up your
-      // account." before eth_getCode returns.
-      await expect(pages.onboarding.setupPrompt).toBeHidden();
-
-      codeRead.release();
-      await expect(pages.profile.details).toBeVisible();
-      await expect(connect.accountButton).toContainText(me.profile!.name);
-    },
-  );
-
-  test(
-    "B-5: \"Wallet settings\" disconnects; the header offers Connect again and guarded pages ask for a wallet",
+    "B-5: disconnecting from the account dialog offers Connect again and guarded pages ask for a wallet",
     { tag: ["@core"] },
     async ({ page, persona, pages, wallet }) => {
       const connect = new ConnectWalletPage(page);
@@ -221,10 +164,8 @@ test.describe("account menu and session", () => {
       await pages.shell.connect();
       await expect(pages.profile.details).toBeVisible();
 
-      // Account button -> "Wallet settings" -> RainbowKit's account dialog -> Disconnect.
+      // Account button -> RainbowKit's account dialog -> Disconnect.
       await connect.accountButton.click();
-      await connect.walletSettings.click();
-      await expect(connect.accountMenu).toBeHidden();
       await expect(connect.dialog).toBeVisible();
       await connect.disconnectButton.click();
       await expect(connect.dialog).toBeHidden();

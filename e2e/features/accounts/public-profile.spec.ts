@@ -1,18 +1,11 @@
 import { GOVERNOR_BADGE } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
-import { checksummed, directoryMember, legacyPairsByState } from "../../support/builders/accounts-directory";
-import { setSpecBalance, specBalance, specToken } from "../../support/builders/profile-spec-balance";
-import { ProfileDetails, shortAddress } from "../../support/pages/profile-details";
+import { setSpecBalance, specToken } from "../../support/builders/profile-spec-balance";
+import { ProfileDetails } from "../../support/pages/profile-details";
 
 /**
  * /user/<address>: anyone's profile, for anyone. It is the page of
  * /profile without the ways to change things.
- *
- * Members from before smart accounts are on the fork in both states (see
- * legacyPairsByState): old wallets whose Society address already has a
- * profile, and old wallets whose Society address has none yet. The pairs
- * come from the map compiled into the app; nobody connects as one of them
- * here, the pages are only read.
  */
 
 /** The text as a regular expression source, with nothing in it read as a pattern. */
@@ -118,31 +111,7 @@ test.describe("public profiles", () => {
   );
 
   test(
-    "F8: ?edit=true on the address of the member's own owner wallet does not open an edit form",
-    { tag: ["@edge"] },
-    async ({ persona, pages, page, wallet }) => {
-      const me = await persona("member", { name: "Owner Otto" });
-      const profile = new ProfileDetails(page);
-
-      // The wallet is not the member (F9): the form saves the Society address,
-      // so it is not offered on the wallet's page either.
-      await page.goto(`/user/${me.ownerAddress.toLowerCase()}?edit=true`);
-      await pages.shell.connect();
-
-      await expect(pages.profile.details).toBeVisible();
-      await expect(page).toHaveURL(new RegExp(`/user/${me.ownerAddress.toLowerCase()}\\?edit=true$`));
-      await expect(profile.heading(shortAddress(me.ownerAddress.toLowerCase()))).toBeVisible();
-      await expect(pages.profile.details).not.toContainText("Owner Otto");
-      await expect(pages.profile.editForm).toHaveCount(0);
-      await expect(profile.editButton).toHaveCount(0);
-
-      expect(wallet.signatureRequests()).toHaveLength(0);
-      expect(wallet.sendTransactionRequests()).toHaveLength(0);
-    },
-  );
-
-  test(
-    "F9: /user/<own Society address> leads to /profile; the owner wallet's address does not",
+    "F9: /user/<own address> leads to /profile",
     { tag: ["@core"] },
     async ({ persona, pages, page }) => {
       const me = await persona("member", { name: "Own Olga" });
@@ -163,15 +132,6 @@ test.describe("public profiles", () => {
       await page.goto(`/user/${me.address}`);
       await expect(page).toHaveURL(/\/profile$/);
       await expect(profile.editButton).toBeVisible();
-
-      // The wallet is not the member: its address is somebody without a profile.
-      await pages.profile.openUser(me.ownerAddress);
-      await expect(pages.profile.details).toBeVisible();
-      await expect(page).toHaveURL(new RegExp(`/user/${me.ownerAddress.toLowerCase()}$`));
-      await expect(profile.heading(shortAddress(me.ownerAddress.toLowerCase()))).toBeVisible();
-      await expect(pages.profile.details).toContainText("N/A");
-      await expect(pages.profile.details).not.toContainText("Own Olga");
-      await expect(profile.editButton).toHaveCount(0);
     },
   );
 
@@ -191,96 +151,16 @@ test.describe("public profiles", () => {
   });
 
   test(
-    "F11: /user/<old wallet> shows the old profile until the Society address has one, and then leads there",
-    { tag: ["@core"] },
-    async ({ pages, page, subgraph }) => {
-      const profile = new ProfileDetails(page);
-      const { migrated, pending } = await legacyPairsByState(subgraph);
-      expect(migrated.length, "old wallets whose Society address has a profile").toBeGreaterThan(0);
-      expect(pending.length, "old wallets whose Society address has no profile yet").toBeGreaterThan(0);
-
-      // Not migrated yet: the old wallet's own profile, at the old wallet's address.
-      const [old] = pending;
-      const oldUser = await subgraph.entity("User", old.wallet);
-      expect(oldUser?.profile, "the old wallet's profile badge").toBeTruthy();
-      await pages.profile.openUser(old.wallet);
-      await expect(pages.profile.details).toBeVisible();
-      await expect(page).toHaveURL(new RegExp(`/user/${old.wallet}$`));
-      await expect(profile.associatedAddress(old.wallet)).toBeVisible();
-      await expect(pages.profile.details).toContainText(`#${oldUser!.profile}`);
-      await expect(profile.editButton).toHaveCount(0);
-
-      // The member sets up the Society address (here: the subgraph learns of
-      // its profile). The old address now leads to the new profile.
-      await subgraph.overlay(
-        directoryMember({ address: old.society, profileBadgeId: 9_600_001, name: "Moved Mona", bio: "Has moved." }),
-      );
-      await pages.profile.openUser(old.wallet);
-      await expect(page).toHaveURL(new RegExp(`/user/${old.society}$`, "i"));
-      await expect(profile.heading("Moved Mona")).toBeVisible();
-      await expect(pages.profile.details).toContainText("Has moved.");
-      await expect(profile.associatedAddress(old.society)).toBeVisible();
-      await expect(profile.associatedAddress(old.wallet)).toHaveCount(0);
-      await expect(pages.profile.details).toContainText("#9600001");
-      await expect(pages.profile.details).not.toContainText(`#${oldUser!.profile}`);
-
-      // A member who had already moved when the fork was taken.
-      const [moved] = migrated;
-      const movedUser = await subgraph.entity("User", moved.society);
-      await pages.profile.openUser(moved.wallet);
-      await expect(page).toHaveURL(new RegExp(`/user/${moved.society}$`, "i"));
-      await expect(profile.associatedAddress(moved.society)).toBeVisible();
-      await expect(pages.profile.details).toContainText(`#${movedUser!.profile}`);
-
-      // The Society address itself stays where it is.
-      await pages.profile.openUser(moved.society);
-      await expect(pages.profile.details).toBeVisible();
-      await expect(page).toHaveURL(new RegExp(`/user/${moved.society}$`));
-    },
-  );
-
-  test(
-    "F12: a migrated member's SPEC balance is read from the old wallet, and the profile says which wallet",
-    { tag: ["@edge"] },
-    async ({ pages, page, chain, subgraph }) => {
-      const profile = new ProfileDetails(page);
-      const { symbol } = await specToken(chain);
-      const { migrated } = await legacyPairsByState(subgraph);
-      expect(migrated.length, "old wallets whose Society address has a profile").toBeGreaterThan(0);
-      const [pair] = migrated;
-
-      // SPEC stays on the old wallet. Make that balance one the Society address does not have.
-      await setSpecBalance(chain, pair.wallet, 250);
-      expect(await specBalance(chain, pair.society)).not.toBe(await specBalance(chain, pair.wallet));
-
-      await pages.profile.openUser(pair.society);
-      await expect(pages.profile.details).toBeVisible();
-      // "held by wallet", not "held by your wallet": nobody is connected.
-      const wallet4 = shortAddress(checksummed(pair.wallet), 4);
-      await expect(profile.balanceStat).toHaveText(
-        new RegExp(
-          `^\\s*Total Balance\\s*250\\s+${literal(symbol)}\\s*held by wallet\\s+${literal(wallet4)}\\s*$`,
-          "i",
-        ),
-      );
-      await expect(profile.balanceHolderCaption).toHaveAttribute("title", new RegExp(`^${pair.wallet}$`, "i"));
-    },
-  );
-
-  test(
-    "F12: a member who is not in the legacy map shows the balance of the Society address itself, without a caption",
+    "F12: a public profile shows the SPEC balance of the address itself, without a caption",
     { tag: ["@edge"] },
     async ({ actor, pages, page, chain }) => {
       const profile = new ProfileDetails(page);
       const { symbol } = await specToken(chain);
-      const someone = await actor("member", { name: "Unmapped Uma" });
-      // Different balances on the owner wallet and on the Society address:
-      // for someone else the app does not know the owner, and must not guess.
-      await setSpecBalance(chain, someone.ownerAddress, 250);
+      const someone = await actor("member", { name: "Balance Uma" });
       await setSpecBalance(chain, someone.address, 40);
 
       await pages.profile.openUser(someone.address);
-      await expect(profile.heading("Unmapped Uma")).toBeVisible();
+      await expect(profile.heading("Balance Uma")).toBeVisible();
       await expect(profile.balanceStat).toHaveText(new RegExp(`^\\s*Total Balance\\s*40\\s+${literal(symbol)}\\s*$`));
       await expect(profile.balanceHolderCaption).toHaveCount(0);
     },

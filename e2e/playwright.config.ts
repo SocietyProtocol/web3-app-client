@@ -15,8 +15,8 @@ import { STAGING } from "./env/staging";
  *
  * Projects:
  *   api              Playwright `request`, no browser: contracts of the Next API routes
- *   hermetic         the production build with an injected wallet, on a local chain,
- *                    bundler, paymaster and fake subgraph / S3
+ *   hermetic         the production build with an injected wallet, on a local chain
+ *                    and fake subgraph / S3
  *   hermetic-serial  tests that change state other tests read (role holders,
  *                    auction); run after `hermetic`. With several workers its
  *                    files run at the same time, each on its worker's own
@@ -37,7 +37,7 @@ function timeoutFromEnv(name: string, fallback: number): number {
 }
 
 // Generous on purpose: CI runners and busy laptops are slow, and a write
-// waits for a bundler, a receipt and the subgraph. A failure only takes
+// waits for a receipt and the subgraph. A failure only takes
 // longer to show; nothing passes because of a long timeout. While working
 // on one test that is too long to wait for a wrong locator, so both can be
 // shortened for a local run (see "Working on a test" in e2e/README.md).
@@ -107,9 +107,8 @@ export default defineConfig({
       name: "hermetic-timetravel",
       testMatch: "features/**/*.timetravel.spec.ts",
       dependencies: ["hermetic-serial"],
-      // A retry cannot pass: after the clock jump the stack can no longer
-      // sponsor writes, the test's own persona seeding included, so a retry
-      // would only hide the first failure behind a seeding timeout.
+      // The chain's clock is moved permanently on the first attempt, so a
+      // retry would not run against the initial chain state.
       retries: 0,
       use: browser,
     },

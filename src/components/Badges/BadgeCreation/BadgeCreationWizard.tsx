@@ -9,7 +9,7 @@ import {
   BadgeCreationProvider,
   useBadgeCreation,
 } from "./BadgeCreationContext";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { Box, Stack } from "@mui/material";
 import { useCheckWrongNetwork } from "@/hooks/useCheckWrongNetwork";
 import { ValidationError } from "@/errors/ValidationError";
@@ -42,7 +42,7 @@ const BadgeCreationWizardContent = () => {
     name: ["name", "imageUrl", "isOfficial"],
   });
 
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
   const { isWrongNetwork, expectedNetwork } = useCheckWrongNetwork();
 
   const nextDisabled = !form.formState.isValid;

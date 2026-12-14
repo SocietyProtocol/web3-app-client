@@ -10,8 +10,7 @@ import {
   Skeleton,
   Link,
 } from "@mui/material";
-import { holdsAny } from "@/components/shared/accountIdentity";
-import { useIdentityAddresses } from "@/components/shared/useLegacyAccounts";
+import { useAccount } from "wagmi";
 import { Logo } from "../icons/Logo";
 import { useBadge } from "../../data/badges/useBadge";
 import { Dispatch, SetStateAction, useMemo } from "react";
@@ -48,9 +47,7 @@ export const BadgeDetails = ({
   setIsEditing,
 }: BadgeDetailsProps) => {
   const wagmiReady = useWagmiReady();
-  // Society address and owner wallet: rights granted before the migration
-  // stay on the wallet.
-  const userAddresses = useIdentityAddresses();
+  const { address: userAddress } = useAccount();
 
   const { data, isLoading } = useBadge(id);
 
@@ -64,11 +61,14 @@ export const BadgeDetails = ({
 
   const isManager = useMemo(
     () =>
-      holdsAny(
-        data?.badge?.managers?.map((manager) => manager.id),
-        userAddresses,
+      Boolean(
+        userAddress &&
+          data?.badge?.managers?.some(
+            (manager) =>
+              manager.id.toLowerCase() === userAddress.toLowerCase(),
+          ),
       ),
-    [data?.badge?.managers, userAddresses],
+    [data?.badge?.managers, userAddress],
   );
 
   // The creator comes with the badge (createdBy): no second request.
@@ -76,10 +76,10 @@ export const BadgeDetails = ({
 
   const { canMint, canBurn, canTransfer } = useMemo(
     () =>
-      data?.badge && userAddresses.length
-        ? getBadgePermissions(data?.badge, userAddresses)
+      data?.badge && userAddress
+        ? getBadgePermissions(data?.badge, userAddress)
         : { canMint: false, canBurn: false, canTransfer: false },
-    [data?.badge, userAddresses],
+    [data?.badge, userAddress],
   );
 
   const toggleEditing = () => {

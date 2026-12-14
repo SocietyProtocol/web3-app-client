@@ -1,13 +1,13 @@
 import { Button, ButtonProps, CircularProgress, Stack } from "@mui/material";
 import { GasEstimation } from "./GasEstimation";
-import type { OutpostRouteKind } from "@/lib/outpost-routing";
+import type { WriteRouteKind } from "@/lib/payment-label";
 
 interface TransactionButtonProps extends ButtonProps {
   loading?: boolean;
   loadingText?: string;
   simulating?: boolean;
   /** Who pays (useTransaction's routeKind): "Free" or "Paid by your wallet". */
-  routeKind?: OutpostRouteKind;
+  routeKind?: WriteRouteKind;
   gas?: bigint;
   gasLoading?: boolean;
   gasError?: boolean;

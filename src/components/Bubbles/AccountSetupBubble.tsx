@@ -1,5 +1,5 @@
 import { Button, Typography } from "@mui/material";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { BubbleBase } from "./BubbleBase";
 import { useProfileId } from "@/data/users/useProfileId";
 import { useCheckWrongNetwork } from "@/hooks/useCheckWrongNetwork";
@@ -11,11 +11,7 @@ interface AccountSetupBubbleProps {
 export const AccountSetupBubble = ({
   onActionClick,
 }: AccountSetupBubbleProps) => {
-  const {
-    isConnected,
-    address,
-    isLoading: identityLoading,
-  } = useOutpostAccount();
+  const { isConnected, address } = useAccount();
   const { data: profileId, isLoading } = useProfileId(address);
   const { isWrongNetwork } = useCheckWrongNetwork();
 
@@ -35,7 +31,6 @@ export const AccountSetupBubble = ({
       }
       show={
         isConnected &&
-        !identityLoading &&
         !isWrongNetwork &&
         (profileId === undefined || profileId === BigInt(0)) &&
         !isLoading

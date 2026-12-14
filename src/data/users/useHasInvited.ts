@@ -12,15 +12,14 @@ import { circularInvitationPairs } from "./circularInvitation";
  * circularInvitationPairs). `data` is true when any of the pairs is set.
  */
 export const useHasInvited = (input: {
-  wallet?: string;
   address?: string;
   codeInviter?: string;
 }) => {
-  const { wallet, address, codeInviter } = input;
+  const { address, codeInviter } = input;
   const contractAddress = useChainVar(contracts.badges);
   const pairs = useMemo(
-    () => circularInvitationPairs({ wallet, address, codeInviter }),
-    [wallet, address, codeInviter],
+    () => circularInvitationPairs({ address, codeInviter }),
+    [address, codeInviter],
   );
 
   const query = useReadContracts({

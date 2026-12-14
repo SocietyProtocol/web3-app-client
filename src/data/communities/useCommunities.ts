@@ -14,18 +14,12 @@ import {
   CommunityTier,
 } from "./types";
 import { useCallback, useEffect, useMemo } from "react";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { useCommunitiesQuery } from "./useCommunitiesQuery";
 import { mergeOptions } from "./utils";
-import { identityAddresses } from "@/components/shared/accountIdentity";
 
 export const useCommunities = () => {
-  const { address: userAddress, ownerAddress } = useOutpostAccount();
-  // Communities created before the migration are managed by the owner wallet.
-  const managerAddresses = useMemo(
-    () => identityAddresses(userAddress, ownerAddress),
-    [userAddress, ownerAddress],
-  );
+  const { address: userAddress } = useAccount();
 
   const [activeTab, setActiveTab] = useQueryState<CommunityTabOption>(
     "tab",
@@ -89,7 +83,7 @@ export const useCommunities = () => {
           orderBy === CommunitySortOption.Alphabetical ? "asc" : "desc",
 
         ...(activeTab === CommunityTabOption.My && isManagedByUser
-          ? { managerAddress: managerAddresses }
+          ? { managerAddress: userAddress }
           : activeTab === CommunityTabOption.My
             ? { memberAddress: userAddress }
             : {}),
@@ -101,7 +95,6 @@ export const useCommunities = () => {
       orderBy,
       tiers,
       userAddress,
-      managerAddresses,
       isManagedByUser,
     ],
   );

@@ -1,6 +1,7 @@
+import { BADGES_ADDRESS } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
 import { appImageSrc, cidOf } from "../../support/backends/s3";
-import { expectSponsoredThroughAccount } from "../../support/write-route";
+import { expectOwnerSentDirectly } from "../../support/write-route";
 import { openWizard } from "../../support/flows/onboarding";
 
 /** A valid 1x1 PNG. */
@@ -10,12 +11,12 @@ const PNG = Buffer.from(
 );
 const TWO_MEGABYTES = 2 * 1024 * 1024;
 
-test.describe("smart-account onboarding: the form", () => {
+test.describe("onboarding: the form", () => {
   test(
     "C5: a chosen avatar is previewed, pinned as an image and shown on the profile",
-    { tag: ["@core", "@sponsored"] },
-    async ({ persona, pages, wallet, aa, chain, s3 }) => {
-      const me = await openWizard({ persona, pages });
+    { tag: ["@core", "@owner-tx"] },
+    async ({ persona, pages, wallet, chain, s3 }) => {
+      const me = await openWizard({ persona, pages, kind: "newFunded" });
       const name = `Pixel ${me.address.slice(2, 8)}`;
 
       // No picture yet: the placeholder, and nothing to remove.
@@ -31,15 +32,15 @@ test.describe("smart-account onboarding: the form", () => {
 
       await pages.onboarding.fill({ name });
       await pages.onboarding.toReview();
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
-      aa.clear();
       await pages.onboarding.submit();
       await expect(pages.shell.transactionToast("success")).toBeVisible({ timeout: 60_000 });
       await expect(pages.profile.details).toContainText(name);
 
-      await expectSponsoredThroughAccount(
-        { wallet, aa, chain },
-        { persona: me, ownerBalanceBefore: BigInt(0), signatures: 2 },
+      await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
 
       // The picture was pinned by itself, and the metadata on chain points at

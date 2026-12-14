@@ -25,9 +25,9 @@ function typedDataOf(params: unknown): { signer: Address; typed: TypedDataReques
 
 test.describe("referral codes", () => {
   test(
-    "E2: a member generates a code for an invitee's Society address with one typed-data signature of the wallet",
+    "E2: a member generates a code for an invitee with one typed-data signature of the wallet",
     { tag: ["@core"] },
-    async ({ persona, actor, pages, page, context, wallet, aa, chain, subgraph }) => {
+    async ({ persona, actor, pages, page, context, wallet, chain, subgraph }) => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       const me = await persona("member");
       const invitee = await actor("new");
@@ -38,19 +38,15 @@ test.describe("referral codes", () => {
       await expect(referrals.generated).toHaveCount(0);
 
       wallet.clearRequests();
-      aa.clear();
       const startedAt = Math.floor(Date.now() / 1000);
       const code = await referrals.generateFor(invitee.address);
       const finishedAt = Math.floor(Date.now() / 1000);
 
-      // The code: 149 bytes of lowercase hex that start with the inviter. The
-      // inviter is the WALLET, not the Society address: the contract recovers
-      // it from an ECDSA signature, which only the wallet key can make.
+      // The code: 149 bytes of lowercase hex that start with the inviter.
       expect(code).toHaveLength(INVITE_CODE_LENGTH);
       expect(code).toMatch(/^0x[0-9a-f]+$/);
       const invite = parseInviteCode(code);
-      expect(invite.inviter).toBe(me.ownerAddress.toLowerCase());
-      expect(isAddressEqual(me.ownerAddress, me.address)).toBe(false);
+      expect(invite.inviter).toBe(me.address.toLowerCase());
       await expect(referrals.generateButton).toHaveCount(0);
 
       // It expires 24 hours after it was signed, and the page says on which day.
@@ -65,19 +61,18 @@ test.describe("referral codes", () => {
 
       // The wallet was asked for exactly one typed-data signature, of the
       // badges contract's Invite message for this invitee, and for nothing
-      // that costs gas. Nothing went to the account-abstraction proxy.
+      // that costs gas.
       expect(wallet.signatureRequests().map((request) => `${request.method}:${request.outcome}`)).toEqual([
         "eth_signTypedData_v4:ok",
       ]);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
       expect(wallet.sendCallsRequests()).toHaveLength(0);
-      expect(aa.userOperations()).toHaveLength(0);
       const { signer, typed } = typedDataOf(wallet.signatureRequests()[0].params);
-      expect(isAddressEqual(signer, me.ownerAddress)).toBe(true);
+      expect(isAddressEqual(signer, me.address)).toBe(true);
       expect(typed.primaryType).toBe("Invite");
       expect(Number(typed.domain.chainId)).toBe(CHAIN_ID);
       expect(isAddressEqual(typed.domain.verifyingContract!, BADGES_ADDRESS)).toBe(true);
-      expect(typed.message.inviter.toLowerCase()).toBe(me.ownerAddress.toLowerCase());
+      expect(typed.message.inviter.toLowerCase()).toBe(me.address.toLowerCase());
       expect(typed.message.invitee.toLowerCase()).toBe(invitee.address.toLowerCase());
       expect(BigInt(typed.message.nonce)).toBe(invite.nonce);
       expect(BigInt(typed.message.expiry)).toBe(invite.expiry);
@@ -88,19 +83,18 @@ test.describe("referral codes", () => {
       await expect(pages.shell.toast("error")).toHaveCount(0);
 
       // Generating wrote nothing: the nonce is unused and nobody is invited yet.
-      expect(await chain.read("usedNonces", [me.ownerAddress, invite.nonce])).toBe(false);
-      expect(await chain.read("hasInvited", [me.ownerAddress, invitee.address])).toBe(false);
+      expect(await chain.read("usedNonces", [me.address, invite.nonce])).toBe(false);
+      expect(await chain.read("hasInvited", [me.address, invitee.address])).toBe(false);
 
-      // And the code is good: the contract accepts it from the invitee it was
-      // made for (sent here without the UI), and records the wallet as inviter.
+      // And the code is good: the contract accepts it from the invitee it was made for.
       await acceptInviteOnChain({ chain, subgraph }, { invite, invitee });
-      expect(await chain.read("hasInvited", [me.ownerAddress, invitee.address])).toBe(true);
-      expect(await chain.read("usedNonces", [me.ownerAddress, invite.nonce])).toBe(true);
+      expect(await chain.read("hasInvited", [me.address, invitee.address])).toBe(true);
+      expect(await chain.read("usedNonces", [me.address, invite.nonce])).toBe(true);
     },
   );
 
   test(
-    "E3: no code for one's own wallet or Society address, or for something that is not an address",
+    "E3: no code for one's own address, or for something that is not an address",
     { tag: ["@core"] },
     async ({ persona, pages, page, wallet }) => {
       const me = await persona("member");
@@ -110,10 +104,6 @@ test.describe("referral codes", () => {
       wallet.clearRequests();
 
       const own = "You cannot generate a referral code for your own address";
-
-      await referrals.addressInput.fill(me.ownerAddress);
-      await expect(referrals.addressMessage(own)).toBeVisible();
-      await expect(referrals.generateButton).toBeDisabled();
 
       await referrals.addressInput.fill("0x1234");
       await expect(referrals.addressMessage("Invalid address")).toBeVisible();
@@ -143,14 +133,12 @@ test.describe("referral codes", () => {
       const invitedByMe = await actor("new");
       const invitedByReferrer = await actor("new");
       // referrer -> me, me -> invitedByMe, referrer -> invitedByReferrer.
-      // Three different accounts accept, so the chain takes them in any order.
       await Promise.all([
         seedInvitation({ chain, subgraph }, { inviter: referrer, invitee: me }),
         seedInvitation({ chain, subgraph }, { inviter: me, invitee: invitedByMe }),
         seedInvitation({ chain, subgraph }, { inviter: referrer, invitee: invitedByReferrer }),
       ]);
-      // An inviter is a wallet, so "referred by" is the referrer's wallet address.
-      expect((await subgraph.entity("User", me.address))?.invitedBy).toBe(referrer.ownerAddress.toLowerCase());
+      expect((await subgraph.entity("User", me.address))?.invitedBy).toBe(referrer.address.toLowerCase());
 
       const referrals = new ReferralsPage(page);
       await referrals.open();
@@ -158,7 +146,7 @@ test.describe("referral codes", () => {
       wallet.clearRequests();
 
       // The one who referred me.
-      await referrals.addressInput.fill(referrer.ownerAddress);
+      await referrals.addressInput.fill(referrer.address);
       await expect(
         referrals.addressMessage("You cannot generate a referral code for the address that referred you"),
       ).toBeVisible();
@@ -172,7 +160,7 @@ test.describe("referral codes", () => {
       // Someone another member referred: the message names the referrer.
       await referrals.addressInput.fill(invitedByReferrer.address);
       await expect(
-        referrals.addressMessage(`This address was already referred by ${referrer.ownerAddress.toLowerCase()}`),
+        referrals.addressMessage(`This address was already referred by ${referrer.address.toLowerCase()}`),
       ).toBeVisible();
       await expect(referrals.generateButton).toBeDisabled();
 
@@ -184,7 +172,7 @@ test.describe("referral codes", () => {
   test(
     "E9: declining the signature shows an error and no code; the next attempt works",
     { tag: ["@edge"] },
-    async ({ persona, actor, pages, page, wallet, aa }) => {
+    async ({ persona, actor, pages, page, wallet }) => {
       await persona("member");
       const invitee = await actor("new");
       const referrals = new ReferralsPage(page);
@@ -194,7 +182,6 @@ test.describe("referral codes", () => {
       await referrals.addressInput.fill(invitee.address);
       await expect(referrals.generateButton).toBeEnabled();
       wallet.clearRequests();
-      aa.clear();
       wallet.rejectNextSignature();
       await referrals.generateButton.click();
 
@@ -212,7 +199,6 @@ test.describe("referral codes", () => {
       await expect(referrals.generatedCode).toBeVisible();
       expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["rejected", "ok"]);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect(aa.userOperations()).toHaveLength(0);
     },
   );
 

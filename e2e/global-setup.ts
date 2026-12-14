@@ -30,8 +30,8 @@ const START_TIMEOUT_MS = 20 * 60 * 1000; // a cold `next build` takes several mi
 const STOP_GRACE_MS = 30_000;
 
 /**
- * SIGKILL to what stack 0's supervisor started, from its state file: anvil,
- * alto, the paymaster and `next start` do not watch their parent, and a
+ * SIGKILL to what stack 0's supervisor started, from its state file: anvil
+ * and `next start` do not watch their parent, and a
  * supervisor that is killed outright cannot stop them. The supervisors of
  * the other stacks notice that it is gone and stop in order.
  */

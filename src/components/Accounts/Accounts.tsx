@@ -12,14 +12,14 @@ import { truncateAddress } from "@/utils/string";
 import { Hex } from "viem";
 import { useRouter } from "next/navigation";
 import { useUserQuery } from "@/data/users/useUserQuery";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { SearchBox } from "@/components/Common/SearchBox";
 import { AccountsRoleFilter } from "./AccountsRoleFilter";
 import { offersAccountSetup } from "./accountSetup";
 
 export const Accounts = () => {
   const router = useRouter();
-  const user = useUserQuery(useOutpostAccount().address);
+  const user = useUserQuery(useAccount().address);
 
   const {
     data,

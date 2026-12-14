@@ -22,7 +22,7 @@ import {
   withDecodedRevert,
 } from "@/utils/errors";
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
-import { SponsorshipUnavailableError } from "@/lib/aa/errors";
+import { SponsorshipUnavailableError } from "@/lib/sponsorship-errors";
 import { walletNeedsEthMessage } from "@/lib/owner-pays";
 
 const PREFUND = "The network fee for this action could not be covered";

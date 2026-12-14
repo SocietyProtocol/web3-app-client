@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { getAddress } from "viem";
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import { contracts } from "@/consts/contracts";
-import {
-  lightAccountAddress,
-  profileMetadataUriAllowed,
-} from "@/lib/smart-account";
+import { lightAccountAddress } from "@/lib/smart-account";
+import { profileMetadataUriAllowed } from "@/lib/sponsorship-policy";
 import {
   CONFIRM_PROMPT,
   PREVIEW_METADATA_URI,

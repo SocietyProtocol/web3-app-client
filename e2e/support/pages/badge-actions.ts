@@ -97,49 +97,6 @@ export class BadgeActionsPanel {
     return this.area.getByRole("button", { name: "(Clear All)" });
   }
 
-  // ---- recipient hints ----------------------------------------------------------
-
-  /** "<wallet> is a migrated wallet. Using its Society address <address> instead." */
-  get mappedNotice(): Locator {
-    return this.page.getByTestId("recipient-mapped-notice");
-  }
-
-  /** "If <address> is a wallet, the member's Society address is ..."; one per recipient that may be a wallet. */
-  get walletHints(): Locator {
-    return this.page.getByTestId("recipient-wallet-hint");
-  }
-
-  /**
-   * Resolves when the chain has answered the app's read of the code at
-   * `address`. A wallet hint is only shown, or left out, after that read:
-   * until then there is none whatever the address is. So "no hint" proves
-   * nothing before it. Start it BEFORE the step that puts the address in
-   * the field, await it after:
-   *
-   *   const decided = actions.codeRead(address);
-   *   await pages.badge.setMintRecipient(address);
-   *   await decided;
-   *   await expect(actions.walletHints).toHaveCount(0);
-   *
-   * It never resolves for an address whose code the page has read before
-   * (the app keeps the answer), and the test then fails on its time limit.
-   */
-  async codeRead(address: string): Promise<void> {
-    const wanted = address.toLowerCase();
-    const response = await this.page.waitForResponse((candidate) => {
-      const request = candidate.request();
-      if (request.method() !== "POST" || new URL(request.url()).host !== BROWSER_RPC_HOST) return false;
-      const body = (request.postData() ?? "").toLowerCase();
-      return body.includes("eth_getcode") && body.includes(wanted);
-    });
-    await response.finished();
-  }
-
-  /** "Replace" on a wallet hint: only there when the app knows the address is a wallet. */
-  replaceButton(hint: Locator): Locator {
-    return hint.getByRole("button", { name: "Replace" });
-  }
-
   // ---- amount (burn and transfer) ------------------------------------------------
 
   /**

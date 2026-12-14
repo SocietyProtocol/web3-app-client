@@ -195,7 +195,8 @@ export const useTransaction = ({
       accountAddress &&
       priced.address &&
       priced.abi &&
-      priced.functionName,
+      priced.functionName &&
+      priced.args,
   );
   // Every write is wallet-paid until the WithSig relayer ships.
   const baseRouteKind: WriteRouteKind | undefined = hasPricedCall

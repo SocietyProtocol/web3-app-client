@@ -135,12 +135,19 @@ test.describe("who pays, as the page says it", () => {
       await pages.shell.connect();
       await pages.badge.openMintTab();
 
-      // Hold the gas estimate RPC.
+      // Hold both simulation (eth_call) and gas estimate (eth_estimateGas) so
+      // we can deterministically inspect each loading phase without racing Anvil.
+      const sim = network.holdRpc({ method: "eth_call" });
       const pricing = network.holdRpc({ method: "eth_estimateGas" });
       await pages.badge.setMintRecipient(recipient.address);
       await expect(pages.badge.mintSubmit).toHaveText("Simulating...");
-      await expect.poll(() => pricing.hits()).toBeGreaterThan(0);
+      await expect.poll(() => sim.hits()).toBeGreaterThan(0);
       await expect(pages.shell.paymentLabel).toHaveCount(0);
+      await expect(page.getByText(CLAIMS_FREE)).toHaveCount(0);
+      sim.release();
+
+      // While eth_estimateGas is still held, the page must never claim free.
+      await expect.poll(() => pricing.hits()).toBeGreaterThan(0);
       await expect(page.getByText(CLAIMS_FREE)).toHaveCount(0);
       pricing.release();
 

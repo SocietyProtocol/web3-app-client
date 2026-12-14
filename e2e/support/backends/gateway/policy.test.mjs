@@ -69,8 +69,7 @@ describe("the gateway snapshot", () => {
 describe("the gateway checks, as the gateway's own tests have them", () => {
   it("passes the filters the gateway's tests accept", () => {
     const page = { first: 5, skip: 0, orderDirection: "desc" };
-    const legacy = Array.from({ length: 35 }, (_, index) => address(index + 1));
-    const owners = [address(100), address(101)];
+    const ids = Array.from({ length: 35 }, (_, index) => address(index + 1));
     expect(answer("Status", {})).toBeUndefined();
     expect(answer("Status", undefined)).toBeUndefined();
     expect(
@@ -80,9 +79,16 @@ describe("the gateway checks, as the gateway's own tests have them", () => {
         where: { and: [{ profile_not: null }, { protocolRoles_contains: ["GOVERNOR"] }] },
       }),
     ).toBeUndefined();
-    expect(answer("Users", { ...page, first: 1000, orderBy: "profile__createdAt", where: { id_in: legacy, profile_not: null } })).toBeUndefined();
-    expect(answer("Badges", { ...page, orderBy: "createdAt", where: { and: [{ managers_: { id_in: owners } }] } })).toBeUndefined();
-    expect(answer("Communities", { ...page, orderBy: "createdAt", where: { and: [{ manager_: { id_in: owners } }] } })).toBeUndefined();
+    expect(answer("Users", { ...page, first: 1000, orderBy: "profile__createdAt", where: { id_in: ids, profile_not: null } })).toBeUndefined();
+  });
+
+  it("refuses the removed smart-account filters", () => {
+    const page = { first: 5, skip: 0, orderDirection: "desc" };
+    const ids = Array.from({ length: 35 }, (_, index) => address(index + 1));
+    const owners = [address(100), address(101)];
+    expect(answer("Users", { ...page, orderBy: "profile__createdAt", where: { and: [{ profile_not: null }, { id_not_in: ids }] } })).toEqual(LIMITS);
+    expect(answer("Badges", { ...page, orderBy: "createdAt", where: { and: [{ managers_: { id_in: owners } }] } })).toEqual(LIMITS);
+    expect(answer("Communities", { ...page, orderBy: "createdAt", where: { and: [{ manager_: { id_in: owners } }] } })).toEqual(LIMITS);
   });
 
   it("refuses what the gateway's tests refuse", () => {

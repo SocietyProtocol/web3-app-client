@@ -110,6 +110,7 @@ export const APP_BUILD_ENV = {
   NEXT_PUBLIC_HERO_VIDEO_URL: "",
   NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "",
   NEXT_PUBLIC_POSTHOG_HOST: "",
+  NEXT_PUBLIC_SPONSORSHIP_ENABLED: "",
   // The app's fixed polling and retry waits, shortened for a chain that
   // mines at once (src/lib/e2e-timing.ts). Ignored by any build without the marker above.
   NEXT_PUBLIC_E2E_POLL_MS: "200",
@@ -137,6 +138,9 @@ export const APP_RUNTIME_ENV = {
   // app server (graphqlBudgetEnv in e2e/support/graphql-limit.ts).
   GRAPHQL_RATE_LIMIT_BURST: "",
   GRAPHQL_RATE_LIMIT_PER_SECOND: "",
+  SPONSORSHIP_ENABLED: "",
+  RELAY_KMS_KEY_ID: "",
+  E2E_RELAYER_PRIVATE_KEY: "",
   PORT: String(PORTS.app),
   HOSTNAME: HOST,
 };

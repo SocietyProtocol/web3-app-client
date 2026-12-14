@@ -30,6 +30,7 @@ vi.mock("react", async (importOriginal) => ({
 vi.mock("wagmi", () => ({
   useAccount: () => ({}),
   useChainId: () => 11155111,
+  useSignTypedData: () => ({ signTypedDataAsync: vi.fn(), isPending: false }),
   useSimulateContract: () => ({}),
   useWaitForTransactionReceipt: () => ({ data: { blockNumber: BigInt(7) } }),
   useWriteContract: () => ({ writeContractAsync: vi.fn(), isPending: false }),

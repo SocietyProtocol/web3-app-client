@@ -1,4 +1,4 @@
-import { TokenBucketLimiter } from "@/lib/aa/rate-limit";
+import { TokenBucketLimiter } from "@/lib/rate-limit";
 
 /**
  * The per-visitor budget of /api/graphql (src/app/api/graphql/route.ts): a

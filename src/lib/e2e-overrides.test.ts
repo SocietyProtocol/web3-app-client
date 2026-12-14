@@ -4,7 +4,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 vi.mock("server-only", () => ({}));
 
 import { e2eHermeticEnabled, e2eOverride } from "@/lib/e2e-overrides";
-import { serverRpcUrl } from "@/lib/aa/sender-check";
+import { serverRpcUrl } from "@/lib/server-rpc";
 import { aaUpstreamUrl } from "@/lib/pimlico-proxy";
 import { filebaseClientConfig } from "@/lib/filebase";
 

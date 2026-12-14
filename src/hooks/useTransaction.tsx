@@ -9,13 +9,13 @@ import {
   useState,
 } from "react";
 import {
+  useAccount,
   useChainId,
   useSimulateContract,
   useWaitForTransactionReceipt,
   useWriteContract,
 } from "wagmi";
-import { Abi, Hex, TransactionReceipt, encodeFunctionData } from "viem";
-import { getPublicClient } from "wagmi/actions";
+import { Hex, TransactionReceipt } from "viem";
 import { useSnackbar } from "notistack";
 import { useWaitForSubgraphSync } from "@/hooks/useWaitForSubgraphSync";
 import { useEstimateGas } from "@/hooks/useEstimateGas";
@@ -31,19 +31,12 @@ import {
   walletSupportsSendCalls,
 } from "@/lib/account-executor";
 import { submitAccountWrite } from "@/lib/account-capabilities";
-import { sendSponsoredUserOperation } from "@/lib/send-sponsored-user-operation";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
-import { useOutpostRouting } from "@/hooks/useOutpostRouting";
-import { resolveOutpostRoute } from "@/lib/outpost-routing";
 import {
-  pendingWalletPrompt,
+  WriteRouteKind,
   routeKindAfterRefusal,
+  walletPrompt,
 } from "@/lib/payment-label";
-import { sendOutpostWrite } from "@/lib/outpost-send";
-import { freeGasUnavailableNotice, quoteOwnerPays } from "@/lib/owner-pays";
-import { ownerWalletClient } from "@/lib/owner-wallet";
 import { createTransactionNotices } from "@/lib/transaction-notices";
-import { wagmiConfig } from "@/lib/wagmi";
 
 type TransactionStatus = "idle" | "executing" | "success" | "error";
 
@@ -170,9 +163,6 @@ export const useTransaction = ({
 }: UseTransactionParams = {}) => {
   const [status, setStatus] = useState<TransactionStatus>("idle");
   const [txHash, setTxHash] = useState<Hex>();
-  // Society refused to sponsor the last attempt and the wallet was asked to
-  // pay instead. Until the next attempt, who pays is shown as the wallet.
-  const [sponsorshipRefused, setSponsorshipRefused] = useState(false);
   const handledTxHashRef = useRef<Hex | undefined>(undefined);
   // The call behind txHash, to name the contract error if it reverts on chain.
   const sentCallRef = useRef<ExecuteTransactionParams | undefined>(undefined);
@@ -191,7 +181,7 @@ export const useTransaction = ({
 
   const { writeContractAsync, isPending } = useWriteContract();
   const chainId = useChainId();
-  const outpost = useOutpostAccount();
+  const { address: accountAddress } = useAccount();
 
   // Who pays is worked out from the configured call, or from the preview
   // when the call is only known at execute time.
@@ -199,26 +189,27 @@ export const useTransaction = ({
     ? { address, abi, functionName, args, value }
     : (preview ?? {});
 
-  // Pick the sender first. Calls the Light Account makes simulate as it,
-  // whether Society or the owner wallet pays.
-  const routing = useOutpostRouting({
-    ...priced,
-    enabled: enabled && simulate,
-  });
-  const route = routing.route;
-  const actsAsSmartAccount = !!route && route.kind !== "owner";
+  const hasPricedCall = Boolean(
+    enabled &&
+      simulate &&
+      accountAddress &&
+      priced.address &&
+      priced.abi &&
+      priced.functionName,
+  );
+  // Every write is wallet-paid until the WithSig relayer ships.
+  const baseRouteKind: WriteRouteKind | undefined = hasPricedCall
+    ? "owner"
+    : undefined;
+  const routeKind = routeKindAfterRefusal(baseRouteKind, false);
 
   const simulation = useSimulateContract(
-    simulate && address && abi && functionName && args && enabled && route
+    simulate && address && abi && functionName && args && enabled
       ? ({
           address,
           abi,
           functionName,
           args,
-          ...(actsAsSmartAccount && route.sender
-            ? { account: route.sender }
-            : {}),
-
           ...(value !== undefined && { value }),
 
           query: {
@@ -227,10 +218,6 @@ export const useTransaction = ({
         } as Parameters<typeof useSimulateContract>[0])
       : undefined,
   );
-  const routeError =
-    route?.kind === "blocked"
-      ? (route.error ?? new Error(route.message ?? "This action would fail"))
-      : undefined;
 
   const txReceipt = useWaitForTransactionReceipt({
     hash: txHash,
@@ -245,17 +232,8 @@ export const useTransaction = ({
   // Estimate gas for the transaction
   const gasEstimation = useEstimateGas({
     ...priced,
-    enabled: enabled && simulate && route?.kind === "owner",
+    enabled: hasPricedCall,
   });
-
-  // The owner wallet pays through the Light Account: show the wallet's cost.
-  const throughAccountGasUsd =
-    route?.kind === "owner-through-account" &&
-    route.gasWei !== undefined &&
-    gasEstimation.priceUsd !== undefined
-      ? (route.gasWei * gasEstimation.priceUsd) /
-        BigInt(10) ** BigInt(gasEstimation.decimalsWei)
-      : undefined;
 
   const execute = useCallback(
     async (params?: ExecuteTransactionParams) => {
@@ -286,167 +264,35 @@ export const useTransaction = ({
 
       try {
         setStatus("executing");
-        setSponsorshipRefused(false);
         closeSnackbar(`${snackbarKeyPrefixFinal}-error`);
-        enqueueSnackbar(
-          pendingMessage ??
-            pendingWalletPrompt({
-              chainId,
-              to: finalAddress,
+        enqueueSnackbar(pendingMessage ?? walletPrompt("owner"), {
+          key: `${snackbarKeyPrefixFinal}-pending`,
+          variant: "info",
+        });
+
+        const hash = await submitAccountWrite({
+          supportsSendCalls: await walletSupportsSendCalls(chainId),
+          write: () =>
+            writeContractAsync({
+              address: finalAddress,
               abi: finalAbi,
               functionName: finalFunctionName,
               args: finalArgs,
+              ...(finalValue !== undefined && { value: finalValue }),
+            } as Parameters<typeof writeContractAsync>[0]),
+          send: async () => {
+            closeSnackbar(`${snackbarKeyPrefixFinal}-pending`);
+            notices.show("Waiting for the transaction to execute");
+            return sendContractCall({
+              chainId,
+              address: finalAddress,
+              abi: finalAbi as readonly unknown[],
+              functionName: finalFunctionName,
+              args: finalArgs,
               value: finalValue,
-              owner: outpost.ownerAddress,
-              smartAccount: outpost.isSmartAccount ? outpost.address : undefined,
-              isContractWallet: outpost.isContractWallet,
-            }),
-          {
-            key: `${snackbarKeyPrefixFinal}-pending`,
-            variant: "info",
+            });
           },
-        );
-
-        if (outpost.isLoading) {
-          throw new Error("Your account is still loading. Please try again in a moment.");
-        }
-        const walletChainId = chainId as 1 | 11155111;
-        const publicClient = getPublicClient(wagmiConfig, { chainId: walletChainId });
-        const smartAccount = outpost.isSmartAccount ? outpost.address : undefined;
-        const callRoute = await resolveOutpostRoute(publicClient, {
-          chainId,
-          to: finalAddress,
-          abi: finalAbi,
-          functionName: finalFunctionName,
-          args: finalArgs,
-          value: finalValue,
-          owner: outpost.ownerAddress,
-          smartAccount,
-          isContractWallet: outpost.isContractWallet,
         });
-
-        const notify = (message: string, testId = "transaction-step-notice") => {
-          closeSnackbar(`${snackbarKeyPrefixFinal}-pending`);
-          notices.show(<span data-testid={testId}>{message}</span>);
-        };
-        const accountCall = () => ({
-          to: finalAddress,
-          value: BigInt(0),
-          data: encodeFunctionData({
-            abi: finalAbi as Abi,
-            functionName: finalFunctionName,
-            args: finalArgs ?? [],
-          }),
-        });
-        let fellBack = false;
-        const requirePublicClient = () => {
-          if (!publicClient) throw new Error("Network is not available");
-          return publicClient;
-        };
-
-        const hash = await sendOutpostWrite(
-          {
-            sendSponsored: () =>
-              sendSponsoredUserOperation({
-                chainId,
-                to: finalAddress,
-                abi: finalAbi,
-                functionName: finalFunctionName,
-                args: finalArgs,
-                value: finalValue,
-              }),
-            sendAsOwner: async () =>
-              submitAccountWrite({
-                supportsSendCalls: await walletSupportsSendCalls(chainId),
-                write: () =>
-                  writeContractAsync({
-                    address: finalAddress,
-                    abi: finalAbi,
-                    functionName: finalFunctionName,
-                    args: finalArgs,
-                    ...(finalValue !== undefined && { value: finalValue }),
-                  } as Parameters<typeof writeContractAsync>[0]),
-                send: async () => {
-                  enqueueSnackbar("Waiting for the transaction to execute", {
-                    key: `${snackbarKeyPrefixFinal}-pending`,
-                    variant: "info",
-                  });
-                  return sendContractCall({
-                    chainId,
-                    address: finalAddress,
-                    abi: finalAbi as readonly unknown[],
-                    functionName: finalFunctionName,
-                    args: finalArgs,
-                    value: finalValue,
-                  });
-                },
-              }),
-            simulateAsAccount: () =>
-              requirePublicClient().simulateContract({
-                address: finalAddress,
-                abi: finalAbi as Abi,
-                functionName: finalFunctionName,
-                args: finalArgs ?? [],
-                account: smartAccount,
-              }),
-            quoteOwnerPays: () => {
-              if (!outpost.ownerAddress) throw new Error("Wallet is not connected");
-              return quoteOwnerPays(requirePublicClient(), {
-                owner: outpost.ownerAddress,
-                calls: [accountCall()],
-              });
-            },
-            ownerWallet: async () => {
-              const client = requirePublicClient();
-              const wallet = await ownerWalletClient(walletChainId);
-              return {
-                sendTransaction: (transaction) => wallet.sendTransaction(transaction),
-                waitForReceipt: (receiptHash) =>
-                  client.waitForTransactionReceipt({ hash: receiptHash }),
-                getCode: (codeAddress, blockNumber) =>
-                  client.getCode({
-                    address: codeAddress,
-                    ...(blockNumber !== undefined && { blockNumber }),
-                  }),
-                estimateGas: (transaction, from, blockNumber) =>
-                  client.estimateGas({
-                    account: from,
-                    ...transaction,
-                    ...(blockNumber !== undefined && { blockNumber }),
-                  }),
-              };
-            },
-            onSponsorshipUnavailable: (quote, reason) => {
-              console.warn("Sponsorship unavailable; the owner wallet pays instead:", reason);
-              fellBack = true;
-              setSponsorshipRefused(true);
-              notify(
-                freeGasUnavailableNotice(quote),
-                "transaction-sponsorship-fallback",
-              );
-            },
-            onOwnerPaysStep: (step, { steps }) => {
-              if (steps < 2) return;
-              if (step === "deploy") {
-                // After a fallback the free-gas notice already names both steps.
-                if (!fellBack) {
-                  notify("Step 1 of 2: confirm setting up your Society account in your wallet");
-                }
-                return;
-              }
-              notify(
-                fellBack
-                  ? "Step 2 of 2: confirm the action in your wallet. Free gas is unavailable right now, so your wallet pays the network fee."
-                  : "Step 2 of 2: confirm the action in your wallet",
-              );
-            },
-          },
-          {
-            route: callRoute,
-            owner: outpost.ownerAddress,
-            call: accountCall,
-          },
-        );
 
         setTxHash(hash);
         closeSnackbar(`${snackbarKeyPrefixFinal}-pending`);
@@ -489,11 +335,6 @@ export const useTransaction = ({
       pendingMessage,
       writeContractAsync,
       chainId,
-      outpost.isLoading,
-      outpost.ownerAddress,
-      outpost.address,
-      outpost.isSmartAccount,
-      outpost.isContractWallet,
       submittedMessage,
       suppressErrorSnackbar,
       onError,
@@ -504,7 +345,6 @@ export const useTransaction = ({
   const reset = useCallback(() => {
     setStatus("idle");
     setTxHash(undefined);
-    setSponsorshipRefused(false);
   }, []);
 
   // Handle transaction success/error
@@ -586,9 +426,6 @@ export const useTransaction = ({
     }
   }, [simulation.isError, simulation.error]);
 
-  // The fee shown for a sponsored call is 0; once the wallet pays it is not known.
-  const paidAfterRefusal = sponsorshipRefused && route?.kind === "sponsored";
-
   return {
     execute,
     reset,
@@ -604,33 +441,21 @@ export const useTransaction = ({
 
     // Simulation state
     simulation: {
-      isError: simulation.isError || !!routeError,
-      error: routeError ?? simulation.error,
-      isFetching: simulation.isFetching || routing.isLoading,
-      isLoading: simulation.isLoading || routing.isLoading,
-      isSuccess: simulation.isSuccess && !routeError,
+      isError: simulation.isError,
+      error: simulation.error,
+      isFetching: simulation.isFetching,
+      isLoading: simulation.isLoading,
+      isSuccess: simulation.isSuccess,
     },
 
-    // Who acts: "sponsored" / "owner-through-account" act as the Light
-    // Account, "owner" as the connected wallet. Only "sponsored" is free;
-    // the connected wallet pays for the other two.
-    sender: route?.sender,
-    route,
-    // After a refused sponsorship the wallet pays, whatever the route says.
-    routeKind: routeKindAfterRefusal(route?.kind, sponsorshipRefused),
+    // Who acts and pays: the connected wallet until sponsored writes ship.
+    sender: accountAddress,
+    routeKind,
 
     // Gas estimation
-    gas: paidAfterRefusal
-      ? undefined
-      : route?.kind === "sponsored"
-        ? BigInt(0)
-        : route?.kind === "owner-through-account"
-          ? throughAccountGasUsd
-          : gasEstimation.totalUsd,
-    gasLoading:
-      routing.isLoading ||
-      (route?.kind === "owner" && gasEstimation.isLoading),
-    gasError: route?.kind === "owner" && gasEstimation.isError,
+    gas: gasEstimation.totalUsd,
+    gasLoading: hasPricedCall && gasEstimation.isLoading,
+    gasError: hasPricedCall && gasEstimation.isError,
     txReceipt,
     txHash,
   };

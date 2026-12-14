@@ -9,17 +9,17 @@ import {
 import LocalGasStationIcon from "@mui/icons-material/LocalGasStation";
 import { FormattedNumber } from "../FormattedNumber/FormattedNumber";
 import { mergeSx } from "@/utils/sx";
-import type { OutpostRouteKind } from "@/lib/outpost-routing";
 import {
   FREE_LABEL,
   PAID_LABEL,
   PaymentLabel,
+  WriteRouteKind,
   paymentLabel,
 } from "@/lib/payment-label";
 
 interface GasEstimationProps {
   /** Who pays: from useTransaction's routeKind. Nothing shows while unknown. */
-  routeKind: OutpostRouteKind | undefined;
+  routeKind: WriteRouteKind | undefined;
   value?: bigint;
   isLoading?: boolean;
   isError?: boolean;

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { getAddress } from "viem";
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import { contracts } from "@/consts/contracts";
-import { lightAccountAddress } from "@/lib/smart-account";
 import { profileMetadataUriAllowed } from "@/lib/sponsorship-policy";
 import {
   CONFIRM_PROMPT,
@@ -31,12 +30,6 @@ describe("paymentLabel", () => {
     });
   });
 
-  it("is paid by the wallet when it pays through the Light Account", () => {
-    expect(
-      paymentLabel({ routeKind: "owner-through-account", gas: BigInt(7) }),
-    ).toEqual({ kind: "paid", feeUsd: BigInt(7) });
-  });
-
   it("still says the wallet pays when the fee is unknown", () => {
     expect(paymentLabel({ routeKind: "owner" })).toEqual({ kind: "paid" });
     expect(
@@ -56,10 +49,6 @@ describe("paymentLabel", () => {
     expect(paymentLabel({ gas: BigInt(0) })).toBeNull();
     expect(paymentLabel({ gas: BigInt(10) })).toBeNull();
   });
-
-  it("shows nothing for a blocked write", () => {
-    expect(paymentLabel({ routeKind: "blocked", gas: BigInt(10) })).toBeNull();
-  });
 });
 
 describe("PREVIEW_METADATA_URI", () => {
@@ -70,9 +59,7 @@ describe("PREVIEW_METADATA_URI", () => {
 
 describe("routeKindAfterRefusal", () => {
   it("makes a sponsored write the wallet's once Society has refused it", () => {
-    expect(routeKindAfterRefusal("sponsored", true)).toBe(
-      "owner-through-account",
-    );
+    expect(routeKindAfterRefusal("sponsored", true)).toBe("owner");
     expect(walletWaitText(routeKindAfterRefusal("sponsored", true), "Paid")).toBe(
       "Paid",
     );
@@ -84,10 +71,6 @@ describe("routeKindAfterRefusal", () => {
   it("leaves every other case as the route says", () => {
     expect(routeKindAfterRefusal("sponsored", false)).toBe("sponsored");
     expect(routeKindAfterRefusal("owner", true)).toBe("owner");
-    expect(routeKindAfterRefusal("owner-through-account", true)).toBe(
-      "owner-through-account",
-    );
-    expect(routeKindAfterRefusal("blocked", true)).toBe("blocked");
     expect(routeKindAfterRefusal(undefined, true)).toBeUndefined();
   });
 });
@@ -99,26 +82,22 @@ describe("walletPrompt", () => {
 
   it("asks to confirm a transaction otherwise", () => {
     expect(walletPrompt("owner")).toBe(CONFIRM_PROMPT);
-    expect(walletPrompt("owner-through-account")).toBe(CONFIRM_PROMPT);
     expect(walletPrompt(undefined)).toBe(CONFIRM_PROMPT);
   });
 });
 
 describe("pendingWalletPrompt", () => {
   const owner = getAddress("0x00000000000000000000000000000000000000e0");
-  const eoa = {
+  const badges = {
     chainId: 11155111,
     to: contracts.badges.sepolia,
     abi: SocietyProtocolBadgesABI,
-    owner,
-    smartAccount: lightAccountAddress(owner),
-    isContractWallet: false,
   };
 
-  it("asks for a signature on a sponsored createProfile from an EOA", () => {
+  it("asks for a signature on a sponsored createProfile", () => {
     expect(
       pendingWalletPrompt({
-        ...eoa,
+        ...badges,
         functionName: "createProfile",
         args: [PREVIEW_METADATA_URI],
       }),
@@ -128,19 +107,18 @@ describe("pendingWalletPrompt", () => {
   it("asks to confirm a transaction when the wallet pays", () => {
     expect(
       pendingWalletPrompt({
-        ...eoa,
+        ...badges,
         functionName: "burn",
         args: [owner, BigInt(1), BigInt(1)],
       }),
     ).toBe(CONFIRM_PROMPT);
   });
 
-  it("asks to confirm a transaction from a contract wallet", () => {
+  it("asks to confirm a transaction for a non-Badges target", () => {
     expect(
       pendingWalletPrompt({
-        ...eoa,
-        smartAccount: undefined,
-        isContractWallet: true,
+        ...badges,
+        to: owner,
         functionName: "createProfile",
         args: [PREVIEW_METADATA_URI],
       }),
@@ -149,7 +127,7 @@ describe("pendingWalletPrompt", () => {
 
   it("asks to confirm a transaction when the call cannot be encoded", () => {
     expect(
-      pendingWalletPrompt({ ...eoa, functionName: "createProfile", args: [] }),
+      pendingWalletPrompt({ ...badges, functionName: "createProfile", args: [] }),
     ).toBe(CONFIRM_PROMPT);
   });
 });

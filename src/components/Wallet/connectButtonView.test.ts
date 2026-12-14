@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { connectButtonView } from "./connectButtonView";
 
-const SOCIETY = "0x00000000000000000000000000000000000000aa";
-
 const settled = {
   mounted: true,
   wagmiReady: true,
   hasAccount: false,
   userLoading: false,
-  identityLoading: false,
 };
 
 describe("connectButtonView", () => {
@@ -27,20 +24,13 @@ describe("connectButtonView", () => {
     );
   });
 
-  it("shows a placeholder while the Society address is worked out", () => {
-    const connected = { ...settled, hasAccount: true };
-    expect(connectButtonView({ ...connected, identityLoading: true })).toBe(
-      "skeleton",
-    );
-    expect(connectButtonView(connected)).toBe("skeleton");
+  it("shows a placeholder while the user profile is loading", () => {
     expect(
-      connectButtonView({ ...connected, address: SOCIETY, userLoading: true }),
+      connectButtonView({ ...settled, hasAccount: true, userLoading: true }),
     ).toBe("skeleton");
   });
 
-  it("shows the account once the Society address and its user are known", () => {
-    expect(
-      connectButtonView({ ...settled, hasAccount: true, address: SOCIETY }),
-    ).toBe("account");
+  it("shows the account once the wallet and its user are ready", () => {
+    expect(connectButtonView({ ...settled, hasAccount: true })).toBe("account");
   });
 });

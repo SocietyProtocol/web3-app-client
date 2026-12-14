@@ -2,7 +2,7 @@
 
 import { useWagmiReady } from "@/atoms/wagmiReady";
 import { useCheckWrongNetwork } from "@/hooks/useCheckWrongNetwork";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { Box, Button, Stack, SxProps, Theme } from "@mui/material";
 import { ConnectWalletBubble } from "./ConnectWalletBubble";
 import { WrongNetworkBubble } from "./WrongNetworkBubble";
@@ -51,11 +51,7 @@ export const ContentGuard = (props: ContentGuardProps) => {
   const router = useRouter();
 
   const wagmiReady = useWagmiReady();
-  const {
-    address,
-    isConnected,
-    isLoading: identityLoading,
-  } = useOutpostAccount();
+  const { address, isConnected } = useAccount();
   const { isWrongNetwork } = useCheckWrongNetwork();
   const user = useUserQuery(requireAccount ? address : undefined);
 
@@ -64,9 +60,7 @@ export const ContentGuard = (props: ContentGuardProps) => {
     wagmiReady,
     isConnected,
     networkMissing: !!requireNetwork && isWrongNetwork,
-    // While the wallet's code is read, the address (and so the profile) is
-    // not known yet: that is not "no profile".
-    accountLoading: !!requireAccount && (identityLoading || user.isLoading),
+    accountLoading: !!requireAccount && user.isLoading,
     accountMissing: !!requireAccount && !user.data?.profile,
     keepMountedOnWrongNetwork,
   });

@@ -15,7 +15,7 @@ import {
 } from "@/lib/write-previews";
 import { useDebounceValue } from "@/hooks/useDebounceValue";
 import { CommunityRegistryAbi } from "@/abis/CommunityRegistry";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import {
   decodeBadgeCreatedEvents,
   decodeBadgePermissions,
@@ -41,7 +41,7 @@ export const useMutateBadge = ({
     communityId ? contracts.communityRegistry : contracts.badges,
   );
 
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
 
   const uploadIpfsResult = useMutateMetadata({ onError });
 

@@ -4,7 +4,7 @@ import { BadgeCard } from "./BadgeCard";
 import { useMemo, useEffect, useRef, useState } from "react";
 import { useLoadingBar } from "react-top-loading-bar";
 import { Stack, Box, Tabs, Tab, Typography, Button } from "@mui/material";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { FilterSelect } from "../FilterSelect/FilterSelect";
 import { CreatedByOption, TabOption } from "../../data/badges/types";
 import { useBadges } from "@/data/badges/useBadges";
@@ -16,7 +16,7 @@ import { SearchBox } from "@/components/Common/SearchBox";
 import { BadgeCategoryFilter } from "./BadgeCategoryFilter";
 
 export const Badges = () => {
-  const { address: userAddress } = useOutpostAccount();
+  const { address: userAddress } = useAccount();
 
   const {
     data,

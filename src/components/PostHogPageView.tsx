@@ -3,16 +3,15 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import posthog from "posthog-js";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { expectedNetwork } from "@/lib/wagmi";
 import { capturePostHogEvent, isPostHogEnabled } from "@/lib/posthog";
 import { isEqualCaseInsensitive } from "@/utils/string";
-import { identifyOutpostPerson } from "@/components/shared/posthogIdentity";
 
 export default function PostHogPageView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { address, ownerAddress, chainId, connector } = useOutpostAccount();
+  const { address, chainId, connector } = useAccount();
   const previousAddressRef = useRef<typeof address>(undefined);
   const trackedWrongNetworkChainIdRef = useRef<number | undefined>(undefined);
 
@@ -22,14 +21,12 @@ export default function PostHogPageView() {
     }
 
     if (address) {
-      // Identify by the Society address; merge the wallet's person so the
-      // one tracked before the Light Account migration joins it.
-      identifyOutpostPerson(posthog, address, ownerAddress);
+      posthog.identify(address.toLowerCase());
       return;
     }
 
     posthog.reset();
-  }, [address, ownerAddress]);
+  }, [address]);
 
   useEffect(() => {
     if (!isPostHogEnabled) {
@@ -43,7 +40,6 @@ export default function PostHogPageView() {
     ) {
       capturePostHogEvent("wallet_connected", {
         wallet_address: address.toLowerCase(),
-        owner_address: ownerAddress?.toLowerCase(),
         chain_id: chainId,
         connector: connector?.name,
       });
@@ -54,7 +50,7 @@ export default function PostHogPageView() {
     }
 
     previousAddressRef.current = address;
-  }, [address, ownerAddress, chainId, connector]);
+  }, [address, chainId, connector]);
 
   useEffect(() => {
     if (!isPostHogEnabled || !address || chainId === undefined) {

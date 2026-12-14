@@ -1,7 +1,7 @@
 /**
  * The one lock on every switch of the hermetic browser test suite (e2e/):
- * lib/e2e-overrides, lib/e2e-timing and lib/e2e-legacy-accounts all ask here
- * first, and honour nothing unless this is the suite's own build.
+ * lib/e2e-overrides and lib/e2e-timing ask here first, and honour nothing
+ * unless this is the suite's own build.
  *
  * It is an allowlist. BOTH must hold, and both are compiled into the bundle
  * by `next build` (the marker through `env` in next.config.ts, so that it is

@@ -9,15 +9,12 @@ import {
 import { Controller } from "react-hook-form";
 import { useBadgeCreation } from "./BadgeCreationContext";
 import { AvatarInput } from "../../AccountSetup/AvatarInput";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { useHasOfficialBadgeCreatorRole } from "./useHasOfficialBadgeCreatorRole";
 
 export const BadgeInfoStep = () => {
-  const { address, ownerAddress } = useOutpostAccount();
-  const hasOfficialBadgeCreatorRole = useHasOfficialBadgeCreatorRole(
-    address,
-    ownerAddress,
-  );
+  const { address } = useAccount();
+  const hasOfficialBadgeCreatorRole = useHasOfficialBadgeCreatorRole(address);
   const { form, getServerFieldError } = useBadgeCreation();
   const {
     register,

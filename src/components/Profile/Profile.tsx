@@ -2,7 +2,7 @@
 
 import { AccountSetupWizard } from "@/components/AccountSetup/AccountSetupWizard";
 import { useEffect, useRef } from "react";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { useWagmiReady } from "@/atoms/wagmiReady";
 import { AccountDetails } from "@/components/AccountSetup/AccountDetails";
 import { AccountSkeleton } from "@/components/AccountSetup/AccountSkeleton";
@@ -13,7 +13,6 @@ import { parseAsBoolean, useQueryState } from "nuqs";
 import { ContentGuard } from "../Bubbles/ContentGuard";
 import { useUserQuery } from "@/data/users/useUserQuery";
 import { profileView } from "./profileView";
-import { identityLeft } from "@/lib/outpost-routing";
 
 export const Profile = () => {
   const [accountSetupOpen, setAccountSetupOpen] = useQueryState(
@@ -22,23 +21,25 @@ export const Profile = () => {
   );
 
   const wagmiReady = useWagmiReady();
-  const { address, isLoading: identityLoading } = useOutpostAccount();
+  const { address, isConnected } = useAccount();
   const user = useUserQuery(address);
-  const shownAddress = useRef(address);
+  const isInitialMount = useRef(true);
 
-  // Close the setup when the identity it was opened for goes away
-  // (disconnect, switching accounts). address is undefined while the wallet
-  // is being read, so connecting and the identity settling are not changes:
-  // the URL's setupOpen, or a click made meanwhile, is kept.
+  // reset accountSetupOpen when user connects/disconnects or address changes
   useEffect(() => {
-    const previous = shownAddress.current;
-    shownAddress.current = address;
-    if (identityLeft(previous, address)) setAccountSetupOpen(false);
-  }, [address, setAccountSetupOpen]);
+    // Skip the initial mount to preserve setupOpen from URL
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+    // Close the setup whenever connection or address changes
+    // (covers connect, disconnect, and switching accounts)
+    setAccountSetupOpen(false);
+  }, [isConnected, address, setAccountSetupOpen]);
 
   const view = profileView({
     wagmiReady,
-    isLoading: identityLoading || user.isLoading,
+    isLoading: user.isLoading,
     isError: user.isError,
     hasData: user.data !== undefined,
   });

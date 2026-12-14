@@ -1,18 +1,14 @@
 "use client";
 
 import { ReactNode, createContext, useContext, useMemo } from "react";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
-import { Address } from "viem";
-import {
-  findIdentity,
-  identityAddresses,
-} from "@/components/shared/accountIdentity";
+import { useAccount } from "wagmi";
 import { useCommunityDetail } from "./useCommunityDetail";
 import { CommunityQuery } from "../../../../.graphclient";
 import { CommunityDetailsTab } from "./CommunityDetail.types";
 import { useQueryState } from "nuqs";
 import { parseAsStringEnum } from "nuqs";
 import { CommunityTier } from "@/data/communities/types";
+import { isEqualCaseInsensitive } from "@/utils/string";
 
 interface CommunityDetailsContextValue {
   id: string;
@@ -26,11 +22,6 @@ interface CommunityDetailsContextValue {
   badgeCount: number;
   memberCount: number;
   isManager: boolean;
-  /**
-   * The member address that holds the manager badge: the Society address,
-   * or the owner wallet for communities created before the migration.
-   */
-  managerHolder: Address | undefined;
   tab: CommunityDetailsTab;
   setTab: (tab: CommunityDetailsTab) => void;
 }
@@ -48,7 +39,7 @@ export function CommunityDetailsProvider({
   id,
   children,
 }: CommunityDetailsProviderProps) {
-  const { address, ownerAddress } = useOutpostAccount();
+  const { address } = useAccount();
 
   const {
     community,
@@ -76,11 +67,10 @@ export function CommunityDetailsProvider({
   );
 
   const value = useMemo<CommunityDetailsContextValue>(() => {
-    const managerHolder = findIdentity(
-      managerAddress,
-      identityAddresses(address, ownerAddress),
-    );
-    const isManager = !!managerHolder;
+    const isManager =
+      !!address &&
+      !!managerAddress &&
+      isEqualCaseInsensitive(address, managerAddress);
 
     return {
       id,
@@ -94,13 +84,11 @@ export function CommunityDetailsProvider({
       badgeCount,
       memberCount,
       isManager,
-      managerHolder,
       tab,
       setTab,
     };
   }, [
     address,
-    ownerAddress,
     badgeCount,
     community,
     error,

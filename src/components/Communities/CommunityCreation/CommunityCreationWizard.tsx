@@ -10,7 +10,7 @@ import {
   CommunityCreationProvider,
   useCommunityCreation,
 } from "./CommunityCreationContext";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { Box, Stack } from "@mui/material";
 import { useCheckWrongNetwork } from "@/hooks/useCheckWrongNetwork";
 import { parseErrorMessage } from "@/utils/errors";
@@ -34,7 +34,7 @@ const CommunityCreationWizardContent = () => {
     payment,
   } = useCommunityCreation();
 
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
   const { isWrongNetwork, expectedNetwork } = useCheckWrongNetwork();
 
   const [name, creatorBadgeImageUrl, description] = useWatch({

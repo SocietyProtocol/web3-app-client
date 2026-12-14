@@ -1,17 +1,6 @@
 "use client";
 
-import {
-  Box,
-  Button,
-  Divider,
-  Menu,
-  MenuItem,
-  Stack,
-  Theme,
-  Tooltip,
-  Typography,
-} from "@mui/material";
-import { MouseEvent, useState } from "react";
+import { Button, Stack, Theme, Tooltip, Typography } from "@mui/material";
 import { ConnectButtonSkeleton } from "./ConnectButtonSkeleton";
 import { connectButtonView } from "./connectButtonView";
 import { useWagmiReady } from "@/atoms/wagmiReady";
@@ -24,41 +13,7 @@ import ErrorIcon from "@mui/icons-material/Error";
 import { UserAvatar } from "../Avatar/UserAvatar";
 import { useUserQuery } from "@/data/users/useUserQuery";
 import { mergeSx } from "@/utils/sx";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
-import { truncateAddress } from "@/utils/string";
-import { CopyButton } from "../CopyButton/CopyButton";
-import { Address } from "viem";
-
-const AccountMenuRow = ({
-  label,
-  address,
-  testId,
-}: {
-  label: string;
-  address: Address;
-  testId: string;
-}) => (
-  <Box sx={{ px: 2, py: 1 }}>
-    <Typography variant="caption" color="text.secondary" component="div">
-      {label}
-    </Typography>
-    <Stack direction="row" alignItems="center" spacing={0.5}>
-      <Typography
-        variant="body2"
-        sx={{ fontFamily: "monospace", color: "text.primary" }}
-        title={address}
-        data-testid={testId}
-      >
-        {truncateAddress(address)}
-      </Typography>
-      <CopyButton
-        textToCopy={address}
-        size="small"
-        tooltipText={`Copy ${label.toLowerCase()}`}
-      />
-    </Stack>
-  </Box>
-);
+import { useAccount } from "wagmi";
 
 interface ConnectButtonProps {
   sx?: SxProps<Theme>;
@@ -74,14 +29,9 @@ export const ConnectButton = ({
   fullWidth,
   variant,
 }: ConnectButtonProps) => {
-  const outpost = useOutpostAccount();
+  const { address } = useAccount();
   const wagmiReady = useWagmiReady();
-  const { data, isLoading } = useUserQuery(outpost.address);
-  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
-  const showOwner =
-    !!outpost.ownerAddress &&
-    !!outpost.address &&
-    outpost.ownerAddress.toLowerCase() !== outpost.address.toLowerCase();
+  const { data, isLoading } = useUserQuery(address);
 
   return (
     <RainbowConnectButton.Custom>
@@ -98,8 +48,6 @@ export const ConnectButton = ({
           wagmiReady,
           hasAccount: !!account,
           userLoading: isLoading,
-          identityLoading: outpost.isLoading,
-          address: outpost.address,
         });
 
         if (view === "skeleton") {
@@ -131,123 +79,78 @@ export const ConnectButton = ({
           );
         }
 
-        const societyAddress = outpost.address as Address;
-
-        const handleClick = (event: MouseEvent<HTMLElement>) => {
-          if (chain?.unsupported) {
-            openChainModal();
-            return;
-          }
-          setMenuAnchor(event.currentTarget);
-        };
-
-        const closeMenu = () => setMenuAnchor(null);
+        if (!account) {
+          return null;
+        }
 
         return (
-          <>
-            <Tooltip
-              title={
-                chain?.unsupported
-                  ? "Wrong network — click to switch"
-                  : undefined
-              }
-              arrow
-            >
-              <Button
-                variant={variant || "wallet"}
-                onClick={handleClick}
-                aria-haspopup="menu"
-                data-testid="wallet-account-button"
-                aria-expanded={menuAnchor ? "true" : undefined}
-                sx={mergeSx(
-                  sx,
-                  chain?.unsupported && {
-                    border: (theme) => `1px solid ${theme.palette.error.dark}`,
-                  },
-                )}
-                fullWidth={fullWidth}
-              >
-                <Stack
-                  direction="row"
-                  alignItems="center"
-                  flexGrow={1}
-                  minWidth={0}
-                  spacing={{ xs: 0.5, sm: 0.75, md: 1 }}
-                >
-                  {/* Not <Avatar>: it would ask for this same User query
-                      with an observer of its own, and a new observer on a
-                      failed query fetches it again on mount, which puts this
-                      button back into its skeleton, and so on forever. */}
-                  <UserAvatar
-                    address={societyAddress}
-                    imageUrl={data?.imageUrl}
-                    size={24}
-                    loading={isLoading}
-                  />
-                  <Typography
-                    component="span"
-                    whiteSpace="nowrap"
-                    flexGrow={1}
-                    textAlign="left"
-                    minWidth={0}
-                    overflow="hidden"
-                    textOverflow="ellipsis"
-                    title={data?.name || undefined}
-                  >
-                    {data?.name || truncateAddress(societyAddress)}
-                  </Typography>
-                  {chain?.unsupported ? (
-                    <ErrorIcon
-                      sx={{
-                        ml: { xs: 0, sm: 0.5 },
-                        fontSize: { xs: "0.875rem", sm: "1.25rem" },
-                        color: "error.dark",
-                      }}
-                    />
-                  ) : (
-                    <ExpandMoreIcon
-                      fontSize="small"
-                      sx={{
-                        ml: { xs: 0, sm: 0.5 },
-                        fontSize: { xs: "0.875rem", sm: "1.25rem" },
-                      }}
-                    />
-                  )}
-                </Stack>
-              </Button>
-            </Tooltip>
-            <Menu
-              anchorEl={menuAnchor}
-              open={!!menuAnchor}
-              onClose={closeMenu}
-              data-testid="wallet-account-menu"
-              anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-              transformOrigin={{ vertical: "top", horizontal: "right" }}
-            >
-              <AccountMenuRow
-                label="Society address"
-                testId="wallet-society-address"
-                address={societyAddress}
-              />
-              {showOwner && (
-                <AccountMenuRow
-                  label="Wallet (owner)"
-                  testId="wallet-owner-address"
-                  address={outpost.ownerAddress as Address}
-                />
+          <Tooltip
+            title={
+              chain?.unsupported ? "Wrong network — click to switch" : undefined
+            }
+            arrow
+          >
+            <Button
+              variant={variant || "wallet"}
+              onClick={chain?.unsupported ? openChainModal : openAccountModal}
+              data-testid="wallet-account-button"
+              sx={mergeSx(
+                sx,
+                chain?.unsupported && {
+                  border: (theme) => `1px solid ${theme.palette.error.dark}`,
+                },
               )}
-              <Divider />
-              <MenuItem
-                data-testid="wallet-settings"
-                onClick={() => {
-                  closeMenu();
-                  openAccountModal();
-                }}
+              fullWidth={fullWidth}
+            >
+              <Stack
+                direction="row"
+                alignItems="center"
+                flexGrow={1}
+                minWidth={0}
+                spacing={{ xs: 0.5, sm: 0.75, md: 1 }}
               >
-                Wallet settings
-              </MenuItem>
-            </Menu>
-          </>
+                {/* Not <Avatar>: it would ask for this same User query
+                    with an observer of its own, and a new observer on a
+                    failed query fetches it again on mount, which puts this
+                    button back into its skeleton, and so on forever. */}
+                <UserAvatar
+                  address={account.address}
+                  imageUrl={data?.imageUrl}
+                  size={24}
+                  loading={isLoading}
+                />
+                <Typography
+                  component="span"
+                  whiteSpace="nowrap"
+                  flexGrow={1}
+                  textAlign="left"
+                  minWidth={0}
+                  overflow="hidden"
+                  textOverflow="ellipsis"
+                  title={data?.name || undefined}
+                >
+                  {data?.name || account.displayName}
+                </Typography>
+                {chain?.unsupported ? (
+                  <ErrorIcon
+                    sx={{
+                      ml: { xs: 0, sm: 0.5 },
+                      fontSize: { xs: "0.875rem", sm: "1.25rem" },
+                      color: "error.dark",
+                    }}
+                  />
+                ) : (
+                  <ExpandMoreIcon
+                    fontSize="small"
+                    sx={{
+                      ml: { xs: 0, sm: 0.5 },
+                      fontSize: { xs: "0.875rem", sm: "1.25rem" },
+                    }}
+                  />
+                )}
+              </Stack>
+            </Button>
+          </Tooltip>
         );
       }}
     </RainbowConnectButton.Custom>

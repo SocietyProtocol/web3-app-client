@@ -145,13 +145,12 @@ describe("the app's own filters", () => {
   });
 
   it("the badges list with a search, every filter and every sort passes", async () => {
-    const owners = [address(1), address(2)];
     for (const orderBy of Object.values(BadgeSortOption)) {
       const sent = await variablesOf(() =>
         fetchBadges({
           searchText: "ada",
           creatorAddress: address(3),
-          managerAddress: owners,
+          managerAddress: address(1),
           holderAddress: address(4),
           categories: Object.values(BadgeCategory),
           orderBy,
@@ -170,7 +169,7 @@ describe("the app's own filters", () => {
       const sent = await variablesOf(() =>
         fetchCommunities({
           searchText: "guild",
-          managerAddress: [address(1), address(2)],
+          managerAddress: address(1),
           memberAddress: address(3),
           tiers,
           orderBy,

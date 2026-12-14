@@ -1,5 +1,5 @@
 import { Box, Stack, Typography } from "@mui/material";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -11,13 +11,8 @@ import z from "zod";
 import { transferBadgeValidationSchema } from "./validation";
 import { TransactionButton } from "@/components/Transaction/TransactionButton";
 import { SimulationError } from "@/components/Transaction/SimulationError";
-import { Address, Hex } from "viem";
+import { Hex } from "viem";
 import { useTransferBadgeMutation } from "./useTransferBadgeMutation";
-import { useLegacyAccounts } from "@/components/shared/useLegacyAccounts";
-import {
-  MappedRecipient,
-  RecipientAddressHints,
-} from "@/components/shared/RecipientAddressHints";
 import { useBadgeBalanceOf } from "@/data/badges/useBadgeBalanceOf";
 import { BadgeAmountField } from "../BadgeAmountField";
 import {
@@ -37,9 +32,6 @@ type TransferFormOutput = z.output<typeof transferBadgeValidationSchema>;
 
 export const TransferTab = ({ id }: TransferTabProps) => {
   const { data } = useBadge(id);
-  const legacy = useLegacyAccounts();
-  // Set when a legacy wallet in "To" was replaced by its Society address.
-  const [mappedTo, setMappedTo] = useState<MappedRecipient | undefined>();
 
   const holders = useMemo(
     () => data?.badge?.holders.map((h) => h.id.toLowerCase()) || [],
@@ -108,7 +100,6 @@ export const TransferTab = ({ id }: TransferTabProps) => {
         : undefined,
     onSuccess: () => {
       form.reset();
-      setMappedTo(undefined);
     },
   });
 
@@ -154,18 +145,7 @@ export const TransferTab = ({ id }: TransferTabProps) => {
                 onChange={(_, newValue) => {
                   const newId =
                     typeof newValue === "string" ? newValue : newValue?.id;
-                  const resolved = newId
-                    ? legacy.resolveRecipient(newId)
-                    : undefined;
-                  setMappedTo(
-                    resolved?.mappedFrom
-                      ? {
-                          from: resolved.mappedFrom,
-                          to: resolved.address as Address,
-                        }
-                      : undefined,
-                  );
-                  field.onChange(resolved?.address ?? "");
+                  field.onChange(newId ?? "");
                 }}
                 freeSolo
                 filterOptions={filterToOptions}
@@ -175,15 +155,6 @@ export const TransferTab = ({ id }: TransferTabProps) => {
                 inputTestId="transfer-to-input"
               />
             )}
-          />
-
-          <RecipientAddressHints
-            addresses={toValue ? [toValue] : []}
-            mapped={mappedTo ? [mappedTo] : []}
-            onReplace={(_, societyAddress) =>
-              form.setValue("to", societyAddress, { shouldValidate: true })
-            }
-            disabled={transaction.isLoading}
           />
 
           {showAmount && maxAmount !== undefined && (

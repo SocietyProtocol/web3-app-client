@@ -1,19 +1,10 @@
 import { createContext, useContext, ReactNode, useEffect } from "react";
 import { useForm, UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Address } from "viem";
 import { useProfileMutation } from "./useProfileMutation";
 import { ValidationError } from "@/errors/ValidationError";
 import { AccountData, accountValidationSchema } from "@/validation/account";
 import { useUserQuery } from "@/data/users/useUserQuery";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
-import { legacySmartAccount } from "@/data/users/legacyAccounts";
-
-/** The owner's old wallet when it is in the app chain's legacy map. */
-function previousWallet(owner?: Address): Address | undefined {
-  if (!legacySmartAccount(owner)) return undefined;
-  return owner;
-}
 
 interface AccountSetupContextType {
   form: UseFormReturn<AccountData>;
@@ -55,12 +46,6 @@ export const AccountSetupProvider = ({
     error: serverError,
     reset,
   } = useProfileMutation();
-  const { ownerAddress } = useOutpostAccount();
-  const smartProfileMissing =
-    user.isFetched && user.data?.profile?.id === undefined;
-  const previousUser = useUserQuery(
-    smartProfileMissing ? previousWallet(ownerAddress) : undefined,
-  );
 
   const form = useForm<AccountData>({
     resolver: zodResolver(accountValidationSchema),
@@ -84,27 +69,16 @@ export const AccountSetupProvider = ({
     return undefined;
   };
 
-  // Prefill from the smart-account profile, or from the old wallet the first time.
+  // Prefill from the existing profile when editing.
   useEffect(() => {
-    if (!user.isFetched) return;
+    if (!user.isFetched || user.data?.profile?.id === undefined) return;
 
-    if (user.data?.profile?.id !== undefined) {
-      form.reset({
-        name: user.data.name || "",
-        bio: user.data.bio || "",
-        imageUrl: user.data.imageUrl || null,
-      });
-      return;
-    }
-
-    if (!previousUser.isFetched || !previousUser.data?.profile?.id) return;
-    const previous = previousUser.data;
     form.reset({
-      name: previous.name || previous.metadata?.name || "",
-      bio: previous.bio || previous.metadata?.bio || "",
-      imageUrl: previous.imageUrl || previous.metadata?.imageUrl || null,
+      name: user.data.name || "",
+      bio: user.data.bio || "",
+      imageUrl: user.data.imageUrl || null,
     });
-  }, [user.isFetched, user.data, previousUser.isFetched, previousUser.data, form]);
+  }, [user.isFetched, user.data, form]);
 
   return (
     <AccountSetupContext.Provider

@@ -4,7 +4,7 @@ import { useTransaction } from "@/hooks/useTransaction";
 import { useChainVar } from "@/hooks/useChainVar";
 import { contracts } from "@/consts/contracts";
 import { capturePostHogEvent } from "@/lib/posthog";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { decodeMintTransfers } from "@/data/badges/decodeUtils";
 import { badgeContractReadsQueryKeys } from "@/data/badges/queryKeys";
 
@@ -24,7 +24,7 @@ export const useMintBadgeMutation = ({
   onError,
   args,
 }: UseMintBadgeMutationProps) => {
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
   const badges = useChainVar(contracts.badges);
   return useTransaction({
     address: badges,

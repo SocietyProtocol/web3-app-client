@@ -20,8 +20,8 @@ vi.mock("@/hooks/useTransaction", () => ({
 vi.mock("@/hooks/useChainVar", () => ({
   useChainVar: () => "0x3333333333333333333333333333333333333333",
 }));
-vi.mock("@/hooks/useOutpostAccount", () => ({
-  useOutpostAccount: () => ({ address: ADDRESS }),
+vi.mock("wagmi", () => ({
+  useAccount: () => ({ address: ADDRESS }),
 }));
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({ generateAuthPayload: vi.fn() }),

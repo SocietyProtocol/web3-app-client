@@ -7,7 +7,7 @@ import { contracts } from "@/consts/contracts";
 import { useBadge } from "@/data/badges/useBadge";
 import { useTransaction } from "@/hooks/useTransaction";
 import { capturePostHogEvent } from "@/lib/posthog";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { decodeBadgeModified } from "@/data/badges/decodeUtils";
 import type { WritePayment } from "@/lib/payment-label";
 import { BadgeDraft, badgeEditPreviewArgs } from "@/lib/write-previews";
@@ -21,7 +21,7 @@ interface UseUpdateBadgeProps {
 
 export const useUpdateBadge = ({ badgeId, draft }: UseUpdateBadgeProps) => {
   const contractAddress = useChainVar(contracts.badges);
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
   const { data: badgeData } = useBadge(badgeId);
 
   const uploadIpfsResult = useMutateMetadata({ showNotifications: false });

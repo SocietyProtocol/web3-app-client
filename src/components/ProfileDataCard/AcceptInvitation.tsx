@@ -8,14 +8,14 @@ import { referralCodeValidationSchema } from "@/validation/referralCode";
 import { useCallback, useEffect, useMemo } from "react";
 import { useSnackbar } from "notistack";
 import { useAcceptInvitationMutation } from "./useAcceptInvitationMutation";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { SimulationError } from "@/components/Transaction/SimulationError";
 import { isEqualCaseInsensitive } from "@/utils/string";
 import { type Hex } from "viem";
 import { useHasInvited } from "@/data/users/useHasInvited";
 
 export const AcceptInvitation = () => {
-  const { address, ownerAddress } = useOutpostAccount();
+  const { address } = useAccount();
   const { enqueueSnackbar } = useSnackbar();
 
   const form = useForm({
@@ -45,7 +45,6 @@ export const AcceptInvitation = () => {
   }, [address, referralCode]);
 
   const hasInvited = useHasInvited({
-    wallet: ownerAddress,
     address,
     codeInviter: parsedReferral?.inviter,
   });
@@ -78,12 +77,7 @@ export const AcceptInvitation = () => {
         return "Invalid referral code format.";
       }
 
-      const ownAddress =
-        isEqualCaseInsensitive(inviter, address) ||
-        (!!ownerAddress &&
-          !isEqualCaseInsensitive(ownerAddress, address) &&
-          isEqualCaseInsensitive(inviter, ownerAddress));
-      if (ownAddress) {
+      if (isEqualCaseInsensitive(inviter, address)) {
         return "You cannot use your own referral code.";
       }
 
@@ -97,7 +91,7 @@ export const AcceptInvitation = () => {
 
       return true;
     },
-    [address, ownerAddress, hasInvited.data, hasInvited.error],
+    [address, hasInvited.data, hasInvited.error],
   );
 
   const invitationArgs = useMemo(() => {

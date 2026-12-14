@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountRole, ALL_ACCOUNT_ROLES } from "../accounts/types";
 import {
   buildWhereClause,
   fetchExistingUserIds,
-  fetchMigratedLegacyAccounts,
   fetchUsers,
   isUnfilteredAccountRoles,
   MAX_ID_IN,
@@ -14,28 +13,6 @@ const graph = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock("../../../.graphclient", () => ({
   execute: graph.execute,
   UsersDocument: "UsersDocument",
-}));
-
-vi.mock("@/consts/legacy-account-map.json", () => ({
-  default: {
-    "1": {
-      "0x00000000000000000000000000000000000000e1":
-        "0x00000000000000000000000000000000000000A1",
-      "0x00000000000000000000000000000000000000e2":
-        "0x00000000000000000000000000000000000000A2",
-    },
-    "11155111": {
-      "0x00000000000000000000000000000000000000e3":
-        "0x00000000000000000000000000000000000000A3",
-    },
-    // A map longer than one gateway id_in list.
-    "5": Object.fromEntries(
-      Array.from({ length: 100 }, (_, index) => [
-        `0x${(0xe000 + index).toString(16).padStart(40, "0")}`,
-        `0x${(0xa000 + index).toString(16).padStart(40, "0")}`,
-      ]),
-    ),
-  },
 }));
 
 describe("buildWhereClause", () => {
@@ -110,123 +87,22 @@ describe("buildWhereClause", () => {
       protocolRoles_contains: ["ADVISOR"],
     });
   });
-
-  it("excludes only the ids it is given", () => {
-    const where = buildWhereClause({
-      includeUnregistered: false,
-      excludeIds: ["0x00000000000000000000000000000000000000e1"],
-    });
-    expect(where.and).toEqual([
-      { profile_not: null },
-      { id_not_in: ["0x00000000000000000000000000000000000000e1"] },
-    ]);
-  });
-
-  it("adds no exclusion for an empty list", () => {
-    const where = buildWhereClause({
-      includeUnregistered: true,
-      excludeIds: [],
-    });
-    expect(where.and).toEqual([]);
-  });
 });
 
-describe("migrated legacy accounts", () => {
+describe("fetchUsers", () => {
   beforeEach(() => {
     graph.execute.mockReset();
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it("returns the old wallets whose Light Account has a profile", async () => {
-    graph.execute.mockResolvedValueOnce({
-      data: {
-        users: [{ id: "0x00000000000000000000000000000000000000a2" }],
-      },
-    });
-
-    const migrated = await fetchMigratedLegacyAccounts(1);
-
-    expect(migrated).toEqual(["0x00000000000000000000000000000000000000e2"]);
-    expect(graph.execute).toHaveBeenCalledWith(
-      "UsersDocument",
-      expect.objectContaining({
-        where: {
-          id_in: [
-            "0x00000000000000000000000000000000000000a1",
-            "0x00000000000000000000000000000000000000a2",
-          ],
-          profile_not: null,
-        },
-      }),
-    );
-  });
-
-  it("uses the app chain, not mainnet, outside production", async () => {
-    vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "staging");
+  it("queries Users directly with pagination and filters", async () => {
     graph.execute.mockResolvedValueOnce({ data: { users: [] } });
-
-    await fetchMigratedLegacyAccounts();
-
-    expect(graph.execute.mock.calls[0][1].where.id_in).toEqual([
-      "0x00000000000000000000000000000000000000a3",
-    ]);
-  });
-
-  it("sends a long map in id_in lists the gateway accepts", async () => {
-    graph.execute.mockImplementation(async (_document, variables) => ({
-      data: { users: variables.where.id_in.map((id: string) => ({ id })) },
-    }));
-
-    const migrated = await fetchMigratedLegacyAccounts(5);
-
-    const lists = graph.execute.mock.calls.map(
-      ([, variables]) => variables.where.id_in as string[],
-    );
-    expect(lists.map((list) => list.length)).toEqual([MAX_ID_IN, 100 - MAX_ID_IN]);
-    expect(MAX_ID_IN).toBe(64);
-    for (const [, variables] of graph.execute.mock.calls) {
-      expect(variables.first).toBeLessThanOrEqual(1000);
-      expect(variables.first).toBeGreaterThanOrEqual(variables.where.id_in.length);
-    }
-    expect(migrated).toHaveLength(100);
-  });
-
-  it("skips the lookup when the chain has no legacy accounts", async () => {
-    expect(await fetchMigratedLegacyAccounts(10)).toEqual([]);
-    expect(graph.execute).not.toHaveBeenCalled();
-  });
-
-  it("filters the directory page by the migrated wallets", async () => {
-    vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "production");
-    graph.execute
-      .mockResolvedValueOnce({
-        data: {
-          users: [{ id: "0x00000000000000000000000000000000000000a1" }],
-        },
-      })
-      .mockResolvedValueOnce({ data: { users: [] } });
 
     await fetchUsers({ pageSize: 10, skip: 20 });
 
-    const [, variables] = graph.execute.mock.calls[1];
-    expect(variables).toMatchObject({ first: 10, skip: 20 });
-    expect(variables.where.and).toContainEqual({
-      id_not_in: ["0x00000000000000000000000000000000000000e1"],
-    });
-  });
-
-  it("does not look up again when the exclusions are passed in", async () => {
-    graph.execute.mockResolvedValueOnce({ data: { users: [] } });
-
-    await fetchUsers({}, []);
-
     expect(graph.execute).toHaveBeenCalledTimes(1);
-    expect(graph.execute.mock.calls[0][1].where.and).toEqual([
-      { profile_not: null },
-    ]);
+    const [, variables] = graph.execute.mock.calls[0];
+    expect(variables).toMatchObject({ first: 10, skip: 20 });
+    expect(variables.where.and).toEqual([{ profile_not: null }]);
   });
 });
 

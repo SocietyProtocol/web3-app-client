@@ -9,7 +9,6 @@ import {
   InputMaybe,
 } from "../../../.graphclient";
 import { requireGraphData } from "@/lib/graph-response";
-import { normalizeAddresses } from "../badges/utils";
 import { defaultOptions } from "./consts";
 import { CommunityQueryOptions, CommunityTier } from "./types";
 
@@ -58,7 +57,7 @@ export const mergeOptions = (
   return {
     ...defaultOptions,
     ...options,
-    managerAddress: normalizeAddresses(managerAddress),
+    managerAddress: managerAddress?.trim().toLowerCase(),
     memberAddress: memberAddress?.trim().toLowerCase(),
     searchText: (searchText ?? defaultOptions.searchText)
       ?.trim()
@@ -74,7 +73,7 @@ export const mergeOptions = (
  */
 export const buildWhereClause = (options: {
   searchText?: string | null;
-  managerAddress?: string | readonly string[] | null;
+  managerAddress?: string | null;
   tiers?: CommunityTier[] | undefined;
   memberAddress?: string | null;
   now?: number;
@@ -83,17 +82,10 @@ export const buildWhereClause = (options: {
 
   const whereClauses: InputMaybe<InputMaybe<Community_filter>[]> = [];
 
-  const managerAddresses = normalizeAddresses(managerAddress);
-  if (typeof managerAddresses === "string") {
+  if (managerAddress) {
     whereClauses.push({
       manager_: {
-        id: managerAddresses,
-      },
-    });
-  } else if (managerAddresses) {
-    whereClauses.push({
-      manager_: {
-        id_in: managerAddresses,
+        id: managerAddress.trim().toLowerCase(),
       },
     });
   } else if (memberAddress) {

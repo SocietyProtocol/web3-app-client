@@ -4,7 +4,7 @@ import { useChainVar } from "@/hooks/useChainVar";
 import { useTransaction } from "@/hooks/useTransaction";
 import { Address, Hex, TransactionReceipt } from "viem";
 import { capturePostHogEvent } from "@/lib/posthog";
-import { useOutpostAccount } from "@/hooks/useOutpostAccount";
+import { useAccount } from "wagmi";
 import { NAME_MATCH_QUERY_KEY_PREFIX } from "@/data/community-members/queryKeys";
 
 interface AcceptInvitationData {
@@ -25,7 +25,7 @@ export const useAcceptInvitationMutation = ({
   onError,
   args,
 }: UseAcceptInvitationMutationParams) => {
-  const { address } = useOutpostAccount();
+  const { address } = useAccount();
   return useTransaction({
     address: useChainVar(contracts.badges),
     abi: SocietyProtocolBadgesABI,

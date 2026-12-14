@@ -55,7 +55,7 @@ describe("GasEstimation", () => {
 
   it("says the wallet pays without an amount when the fee is unknown", () => {
     const text = render({
-      routeKind: "owner-through-account",
+      routeKind: "owner",
       value: BigInt(5),
       isError: true,
     });
@@ -64,9 +64,8 @@ describe("GasEstimation", () => {
     expect(text).not.toContain("$");
   });
 
-  it("shows nothing while the route is unknown or the write is blocked", () => {
+  it("shows nothing while the route is unknown", () => {
     expect(render({ routeKind: undefined, value: BigInt(10) })).toBeNull();
-    expect(render({ routeKind: "blocked", value: BigInt(10) })).toBeNull();
   });
 
   it("keeps who pays in the label and tooltip when compact", () => {

@@ -28,32 +28,25 @@ vi.mock("react", async (importOriginal) => ({
   useId: () => "probe",
 }));
 vi.mock("wagmi", () => ({
+  useAccount: () => ({}),
   useChainId: () => 11155111,
   useSimulateContract: () => ({}),
   useWaitForTransactionReceipt: () => ({ data: { blockNumber: BigInt(7) } }),
   useWriteContract: () => ({ writeContractAsync: vi.fn(), isPending: false }),
 }));
-vi.mock("wagmi/actions", () => ({ getPublicClient: vi.fn() }));
 vi.mock("notistack", () => ({
   useSnackbar: () => ({ enqueueSnackbar: vi.fn(), closeSnackbar: vi.fn() }),
 }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}) }));
 vi.mock("@/hooks/useEstimateGas", () => ({ useEstimateGas: () => ({}) }));
 vi.mock("@/hooks/useExplorerLinkBuilder", () => ({ useExplorerLinkBuilder: () => vi.fn() }));
-vi.mock("@/hooks/useOutpostAccount", () => ({ useOutpostAccount: () => ({}) }));
-vi.mock("@/hooks/useOutpostRouting", () => ({
-  useOutpostRouting: () => ({ route: undefined, isLoading: false }),
-}));
 vi.mock("@/lib/account-executor", () => ({}));
 vi.mock("@/lib/account-capabilities", () => ({}));
-vi.mock("@/lib/send-sponsored-user-operation", () => ({}));
-vi.mock("@/lib/outpost-routing", () => ({}));
-vi.mock("@/lib/payment-label", () => ({ routeKindAfterRefusal: () => undefined }));
-vi.mock("@/lib/outpost-send", () => ({}));
-vi.mock("@/lib/owner-pays", () => ({}));
-vi.mock("@/lib/owner-wallet", () => ({}));
+vi.mock("@/lib/payment-label", () => ({
+  routeKindAfterRefusal: () => undefined,
+  walletPrompt: () => "",
+}));
 vi.mock("@/lib/transaction-notices", () => ({}));
-vi.mock("@/lib/wagmi", () => ({ wagmiConfig: {} }));
 vi.mock("@/utils/errors", () => ({}));
 
 import { useTransaction } from "./useTransaction";

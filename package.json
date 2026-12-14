@@ -35,6 +35,7 @@
     "@mui/material": "^7.3.6",
     "@mui/material-nextjs": "^7.3.6",
     "@rainbow-me/rainbowkit": "^2.2.9",
+    "@shutter-network/shutter-crypto": "1.0.1",
     "@tanstack/react-query": "^5.90.17",
     "graphql": "^16.12.0",
     "jotai": "^2.16.1",

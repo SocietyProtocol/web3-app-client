@@ -1,24 +1,26 @@
-import { CHAIN_ID } from "../../env/hermetic";
+import { decodeFunctionData } from "viem";
+import { SocietyProtocolBadgesABI } from "../../../src/abis/SocietyProtocolBadges";
+import { BADGES_ADDRESS, CHAIN_ID } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
-import { badgesCallOf } from "../../support/aa/traffic";
-import { expectSponsoredThroughAccount } from "../../support/write-route";
+import { asked, expectOwnerSentDirectly } from "../../support/write-route";
 import { openWizard, reachReview } from "../../support/flows/onboarding";
 
 const uploads = (requests: { method: string }[]) => requests.filter((request) => request.method === "PUT");
 
-test.describe("smart-account onboarding: waiting, declining and failing", () => {
+test.describe("onboarding: waiting, declining and failing", () => {
   test(
     "C7: while saving, the Finish button says what it is waiting for, step by step",
-    { tag: ["@edge", "@sponsored"] },
+    { tag: ["@edge", "@owner-tx"] },
     async ({ persona, pages, wallet, network, subgraph, chain }) => {
-      const me = await reachReview({ persona, pages });
+      const me = await reachReview({ persona, pages, kind: "newFunded" });
       const finish = pages.onboarding.submitButton;
       await expect(finish).toHaveText("Finish");
 
-      // Every stage is held open so that its label can be read: the two
-      // wallet prompts, the page's read of the receipt, and the subgraph.
+      // Every stage is held open so that its label can be read: the upload
+      // signature, the transaction prompt, the page's read of the receipt,
+      // and the subgraph.
       const uploadSignature = wallet.holdNext("signature");
-      const userOperationSignature = wallet.holdNext("signature");
+      const txPrompt = wallet.holdNext("transaction");
       const receiptRead = network.holdRpc({ method: "eth_getTransactionReceipt" });
       await subgraph.setMeta({ freeze: true });
       await pages.onboarding.submit();
@@ -29,11 +31,10 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
       await expect(pages.onboarding.backButton).toBeDisabled();
       uploadSignature.approve();
 
-      await userOperationSignature.requested;
-      // A sponsored save: the wallet is asked for a signature, not a transaction.
-      await expect(finish).toHaveText("Waiting for your signature...");
+      await txPrompt.requested;
+      await expect(finish).toHaveText("Signing transaction...");
       await expect(finish).toBeDisabled();
-      userOperationSignature.approve();
+      txPrompt.approve();
 
       await expect(finish).toHaveText("Confirming transaction...", { timeout: 60_000 });
       expect(receiptRead.hits()).toBeGreaterThan(0);
@@ -54,24 +55,21 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
 
   test(
     "C8: declining the upload signature cancels the save, and Finish works when tried again",
-    { tag: ["@core", "@sponsored"] },
-    async ({ persona, pages, wallet, aa, chain, s3 }) => {
-      const me = await reachReview({ persona, pages });
+    { tag: ["@core", "@owner-tx"] },
+    async ({ persona, pages, wallet, chain, s3 }) => {
+      const me = await reachReview({ persona, pages, kind: "newFunded" });
       wallet.clearRequests();
-      aa.clear();
 
       wallet.rejectNextSignature();
       await pages.onboarding.submit();
       // One error toast, and only one (the assertion is strict about that).
       await expect(pages.shell.toast("error")).toHaveText("User rejected the request.");
 
-      // Nothing left the browser: no upload, no sponsorship request, no user operation.
+      // Nothing left the browser: no upload, no transaction.
       expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["rejected"]);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
       expect(uploads(await s3.requests())).toHaveLength(0);
-      expect(aa.calls).toHaveLength(0);
       expect(await chain.profileBadgeId(me.address)).toBe(BigInt(0));
-      expect(await chain.isContract(me.address)).toBe(false);
 
       // Still on the review step, with what was typed, and Finish is live again.
       await expect(pages.onboarding.review).toContainText("Onboarding Test");
@@ -79,65 +77,65 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
       await expect(pages.onboarding.submitButton).toBeEnabled();
       await expect(pages.onboarding.backButton).toBeEnabled();
 
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
       await pages.onboarding.submit();
       await expect(pages.shell.transactionToast("success")).toBeVisible({ timeout: 60_000 });
       await expect(pages.profile.details).toContainText("Onboarding Test");
-      await expectSponsoredThroughAccount(
-        { wallet, aa, chain },
-        { persona: me, ownerBalanceBefore: BigInt(0), signatures: 2 },
+      await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
       expect(await chain.profileBadgeId(me.address)).toBeGreaterThan(BigInt(0));
     },
   );
 
   test(
-    "C9: declining the user operation after the upload reports an error, and Finish works when tried again",
-    { tag: ["@core", "@sponsored"] },
-    async ({ persona, pages, wallet, aa, chain, s3 }) => {
-      const me = await reachReview({ persona, pages });
+    "C9: declining the transaction after the upload reports an error, and Finish works when tried again",
+    { tag: ["@core", "@owner-tx"] },
+    async ({ persona, pages, wallet, chain, s3 }) => {
+      const me = await reachReview({ persona, pages, kind: "newFunded" });
       wallet.clearRequests();
-      aa.clear();
 
-      // Approve the upload authentication, decline the user operation.
+      // Approve the upload authentication, decline the transaction.
       const uploadSignature = wallet.holdNext("signature");
-      const userOperationSignature = wallet.holdNext("signature");
+      const txPrompt = wallet.holdNext("transaction");
       await pages.onboarding.submit();
       await uploadSignature.requested;
       uploadSignature.approve();
-      await userOperationSignature.requested;
-      userOperationSignature.reject();
+      await txPrompt.requested;
+      txPrompt.reject();
 
       // One error toast, the transaction's, and only one (the assertion is strict about that).
       await expect(pages.shell.toast("error")).toHaveText("User rejected the request.");
       await expect(pages.shell.transactionToast("error")).toBeVisible();
       await expect(pages.shell.transactionToast("success")).toHaveCount(0);
 
-      // The metadata was pinned, sponsorship was granted, and then nothing
-      // was submitted: no user operation, no fallback to a wallet transaction.
-      expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["ok", "rejected"]);
-      expect(wallet.sendTransactionRequests()).toHaveLength(0);
+      // The metadata was pinned, and then the user declined the transaction.
+      expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["ok"]);
+      expect(wallet.sendTransactionRequests().map((request) => request.outcome)).toEqual(["rejected"]);
       expect(uploads(await s3.requests())).toHaveLength(1);
-      expect(aa.paymasterCalls().length).toBeGreaterThan(0);
-      expect(aa.userOperations()).toHaveLength(0);
       expect(await chain.profileBadgeId(me.address)).toBe(BigInt(0));
-      expect(await chain.isContract(me.address)).toBe(false);
 
       await expect(pages.onboarding.review).toContainText("Onboarding Test");
       await expect(pages.onboarding.submitButton).toHaveText("Finish");
       await expect(pages.onboarding.submitButton).toBeEnabled();
 
-      // Trying again asks for both signatures again and goes through.
+      // Trying again goes through.
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
-      aa.clear();
       await pages.onboarding.submit();
       await expect(pages.shell.transactionToast("success")).toBeVisible({ timeout: 60_000 });
       await expect(pages.profile.details).toContainText("Onboarding Test");
-      const userOperation = await expectSponsoredThroughAccount(
-        { wallet, aa, chain },
-        { persona: me, ownerBalanceBefore: BigInt(0), signatures: 2 },
+      await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
-      expect(badgesCallOf(userOperation).functionName).toBe("createProfile");
+      const call = decodeFunctionData({
+        abi: SocietyProtocolBadgesABI,
+        data: asked(wallet.sendTransactionRequests()[0]).data!,
+      });
+      expect(call.functionName).toBe("createProfile");
       expect(uploads(await s3.requests())).toHaveLength(2);
       expect(await chain.profileBadgeId(me.address)).toBeGreaterThan(BigInt(0));
     },
@@ -146,7 +144,7 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
   test(
     "C12: on the wrong network the wizard gives way to a prompt to switch, and comes back after the switch",
     { tag: ["@edge"] },
-    async ({ persona, pages, wallet, aa }) => {
+    async ({ persona, pages, wallet }) => {
       await openWizard({ persona, pages });
       await pages.onboarding.fill({ name: "Wrong Network", bio: "Typed before the wallet changed network." });
 
@@ -191,7 +189,6 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
       // None of this signed or sent anything.
       expect(wallet.signatureRequests()).toHaveLength(0);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect(aa.calls).toHaveLength(0);
 
       // What was typed before the network changed is still there: the guard
       // keeps the wizard mounted, hidden, under the switch prompt.
@@ -202,15 +199,14 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
 
   test(
     "C13: an expired upload signature is refused, nothing is sent, and Finish works once the clock is right",
-    { tag: ["@edge", "@sponsored"] },
-    async ({ persona, pages, page, wallet, aa, chain, s3 }) => {
+    { tag: ["@edge", "@owner-tx"] },
+    async ({ persona, pages, page, wallet, chain, s3 }) => {
       // The device clock is six minutes slow: the app stamps the upload
       // authentication with it, and the server takes signatures up to five
       // minutes old. This is the real route answering 401, not a stub.
       await page.clock.install({ time: new Date(Date.now() - 6 * 60_000) });
-      const me = await reachReview({ persona, pages });
+      const me = await reachReview({ persona, pages, kind: "newFunded" });
       wallet.clearRequests();
-      aa.clear();
 
       await pages.onboarding.submit();
       await expect(pages.shell.toast("error")).toHaveText("Message expired");
@@ -219,19 +215,19 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
       expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["ok"]);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
       expect(uploads(await s3.requests())).toHaveLength(0);
-      expect(aa.calls).toHaveLength(0);
       expect(await chain.profileBadgeId(me.address)).toBe(BigInt(0));
       await expect(pages.onboarding.submitButton).toHaveText("Finish");
       await expect(pages.onboarding.submitButton).toBeEnabled();
 
       // With the clock corrected the same click goes through.
       await page.clock.setSystemTime(new Date());
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
       await pages.onboarding.submit();
       await expect(pages.shell.transactionToast("success")).toBeVisible({ timeout: 60_000 });
-      await expectSponsoredThroughAccount(
-        { wallet, aa, chain },
-        { persona: me, ownerBalanceBefore: BigInt(0), signatures: 2 },
+      await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
       expect(await chain.profileBadgeId(me.address)).toBeGreaterThan(BigInt(0));
     },
@@ -239,11 +235,10 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
 
   test(
     "C13: when pinning the metadata fails the error is shown, nothing is sent, and Finish works once storage is back",
-    { tag: ["@edge", "@sponsored"] },
-    async ({ persona, pages, wallet, aa, chain, s3 }) => {
-      const me = await reachReview({ persona, pages });
+    { tag: ["@edge", "@owner-tx"] },
+    async ({ persona, pages, wallet, chain, s3 }) => {
+      const me = await reachReview({ persona, pages, kind: "newFunded" });
       wallet.clearRequests();
-      aa.clear();
 
       // The storage behind /api/profile is down (the AWS SDK retries a few
       // times; fail them all), so the route answers 500.
@@ -253,22 +248,21 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
 
       expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["ok"]);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect(aa.calls).toHaveLength(0);
       expect(await chain.profileBadgeId(me.address)).toBe(BigInt(0));
-      expect(await chain.isContract(me.address)).toBe(false);
       await expect(pages.onboarding.review).toContainText("Onboarding Test");
       await expect(pages.onboarding.submitButton).toHaveText("Finish");
       await expect(pages.onboarding.submitButton).toBeEnabled();
 
       // Storage is back.
       await s3.failNext(0);
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
       await pages.onboarding.submit();
       await expect(pages.shell.transactionToast("success")).toBeVisible({ timeout: 60_000 });
       await expect(pages.profile.details).toContainText("Onboarding Test");
-      await expectSponsoredThroughAccount(
-        { wallet, aa, chain },
-        { persona: me, ownerBalanceBefore: BigInt(0), signatures: 2 },
+      await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
       expect(await chain.profileBadgeId(me.address)).toBeGreaterThan(BigInt(0));
     },
@@ -276,22 +270,22 @@ test.describe("smart-account onboarding: waiting, declining and failing", () => 
 
   test(
     "C14: when the subgraph is more than two minutes behind, the save is still reported as done",
-    { tag: ["@edge", "@sponsored"] },
-    async ({ persona, pages, page, wallet, aa, subgraph, chain }) => {
+    { tag: ["@edge", "@owner-tx"] },
+    async ({ persona, pages, page, wallet, subgraph, chain }) => {
       // The page's clock is under the test's control, so the two minutes the
       // app waits for the subgraph pass without waiting for them.
       await page.clock.install();
-      const me = await reachReview({ persona, pages });
+      const me = await reachReview({ persona, pages, kind: "newFunded" });
       // The subgraph stops indexing: its entities and its _meta stay behind.
       await subgraph.setMeta({ stall: true });
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
-      aa.clear();
 
       await pages.onboarding.submit();
       await expect(pages.onboarding.submitButton).toHaveText("Syncing...", { timeout: 60_000 });
-      await expectSponsoredThroughAccount(
-        { wallet, aa, chain },
-        { persona: me, ownerBalanceBefore: BigInt(0), signatures: 2 },
+      await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
       const badgeId = await chain.profileBadgeId(me.address);
       expect(badgeId).toBeGreaterThan(BigInt(0));

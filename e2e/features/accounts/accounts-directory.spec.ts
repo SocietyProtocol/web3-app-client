@@ -3,12 +3,11 @@ import {
   FAR_FUTURE,
   directoryAddresses,
   directoryMember,
-  legacyPairsByState,
 } from "../../support/builders/accounts-directory";
 import { user, type ProtocolRole } from "../../support/builders/entities";
 import { PAGE_VIEW_BUDGET, watchGraphqlAnswers } from "../../support/graphql-limit";
 import { AccountsPage, ROLE_PARAM, type AccountRoleFilter } from "../../support/pages/accounts-directory";
-import { onlyShortAddress } from "../../support/pages/connect-wallet";
+import { onlyRainbowAddress } from "../../support/pages/connect-wallet";
 
 /**
  * /accounts: the directory of everyone with a profile. It needs no wallet.
@@ -153,24 +152,13 @@ test.describe("accounts directory", () => {
       await expect(accounts.cards).toHaveCount(1);
       await expect(accounts.card(someone.address)).toBeVisible();
 
-      // By the Society address, pasted with its checksum.
+      // By address, pasted with its checksum.
       await accounts.search(someone.address);
       await expect.poll(() => accounts.urlParam("search")).toBe(someone.address);
       await expect(accounts.cards).toHaveCount(1);
       await expect(accounts.card(someone.address)).toContainText(name);
 
-      // The profile is not on the owner wallet. Each "nobody" below follows
-      // a search with one card on screen: the page keeps the last result up
-      // until the next one is in, so an empty list after an empty list would
-      // prove nothing.
-      await accounts.search(someone.ownerAddress);
-      await expect(accounts.emptyState).toBeVisible();
-      await expect(accounts.cards).toHaveCount(0);
-
       // An address is matched as a whole.
-      await accounts.search(someone.address);
-      await expect(accounts.cards).toHaveCount(1);
-      await expect(accounts.emptyState).toBeHidden();
       await accounts.search(someone.address.slice(0, 22));
       await expect(accounts.emptyState).toBeVisible();
       await expect(accounts.cards).toHaveCount(0);
@@ -317,78 +305,6 @@ test.describe("accounts directory", () => {
   );
 
   test(
-    "F5: a migrated member is listed once: the old wallet is hidden once its Society address has a profile",
-    { tag: ["@core"] },
-    async ({ page, subgraph, nextAccount }) => {
-      const accounts = new AccountsPage(page);
-      const graphqlAnswers = watchGraphqlAnswers(page);
-      // The fork has members from before smart accounts in both states.
-      const { migrated, pending } = await legacyPairsByState(subgraph);
-      expect(migrated.length, "old wallets whose Society address has a profile").toBeGreaterThan(0);
-      expect(pending.length, "old wallets whose Society address has no profile yet").toBeGreaterThan(0);
-      // A directory of more than two pages, as a live one is, whatever else
-      // is on the chain: the old wallets are hidden across pages, not only on
-      // the first.
-      await subgraph.overlay(
-        ...Array.from({ length: 2 * PAGE_SIZE + 10 }, (_, index) =>
-          directoryMember({
-            address: nextAccount().address.toLowerCase(),
-            profileBadgeId: 9_510_000 + index,
-            name: `Filler ${index}`,
-            createdAt: FAR_FUTURE + index,
-          }),
-        ),
-      );
-      const listed = await directoryAddresses(subgraph);
-
-      await accounts.open();
-      await accounts.loaded();
-      await accounts.scrollUntilLoaded(listed.size);
-      const shown = await accounts.addresses();
-      expect(new Set(shown).size, "every account is listed once").toBe(shown.length);
-
-      // Migrated: only the Society address. Not migrated yet: only the old wallet.
-      for (const pair of migrated) {
-        expect(shown, `old wallet ${pair.wallet}`).not.toContain(pair.wallet);
-        expect(shown, `Society address ${pair.society}`).toContain(pair.society);
-      }
-      for (const pair of pending) {
-        expect(shown, `old wallet ${pair.wallet}`).toContain(pair.wallet);
-        expect(shown, `Society address ${pair.society}`).not.toContain(pair.society);
-      }
-
-      // A search for a hidden wallet finds nothing either.
-      await accounts.search(migrated[0].wallet);
-      await expect(accounts.emptyState).toBeVisible();
-      await expect(accounts.cards).toHaveCount(0);
-      await accounts.search(migrated[0].society);
-      await expect(accounts.cards).toHaveCount(1);
-      await expect(accounts.card(migrated[0].society)).toBeVisible();
-
-      // One of the others gets a profile on its Society address: from then on
-      // the directory lists that address and no longer the old wallet.
-      const [mover] = pending;
-      await accounts.search(mover.wallet);
-      await expect(accounts.card(mover.wallet)).toBeVisible();
-      await subgraph.overlay(
-        directoryMember({
-          address: mover.society,
-          profileBadgeId: 9_500_001,
-          name: "Moved Over",
-          createdAt: FAR_FUTURE,
-        }),
-      );
-      await page.reload();
-      await expect(accounts.searchInput).toHaveValue(mover.wallet);
-      await expect(accounts.emptyState).toBeVisible();
-      await accounts.search(mover.society);
-      await expect(accounts.cards).toHaveCount(1);
-      await expect(accounts.card(mover.society)).toContainText("Moved Over");
-      expectNoGraphqlRefused(graphqlAnswers);
-    },
-  );
-
-  test(
     "F6: a search that matches nobody says \"No accounts found\"",
     { tag: ["@edge"] },
     async ({ page, nextAccount }) => {
@@ -463,7 +379,7 @@ test.describe("accounts directory", () => {
       // connected. (That it goes away for a member is the next test.)
       await expect(accounts.setupAccountButton).toBeVisible();
       await pages.shell.connect();
-      await expect(pages.shell.accountButton).toHaveText(onlyShortAddress(me.address));
+      await expect(pages.shell.accountButton).toHaveText(onlyRainbowAddress(me.address));
       await expect(accounts.setupAccountButton).toBeVisible();
 
       await accounts.setupAccountButton.click();

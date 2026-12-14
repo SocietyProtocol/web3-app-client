@@ -12,7 +12,6 @@ import { approveAs, approveCall, tokenAllowance, tokenBalance } from "../../supp
 import { AuctionPage } from "../../support/pages/auction";
 import {
   asked,
-  expectNeverAskedToFundSocietyAccount,
   expectOwnerApprovedThenSent,
   expectOwnerSentDirectly,
 } from "../../support/write-route";
@@ -28,10 +27,8 @@ import {
  * Bidding in the auction: approve, place, cancel, and saying no in the
  * wallet.
  *
- * The auction is not an Outpost contract, so every write here goes the
- * "owner" route: the wallet itself sends an ordinary transaction to the
- * token or to the EasyAuction contract, pays its fee, and the Society
- * account plays no part. The bidding token sits on the wallet too.
+ * The auction is not an Outpost contract, so every write here goes directly
+ * from the wallet to the token or to the EasyAuction contract.
  *
  * "Appears in Your Bids" needs the subgraph, and the fake does not follow
  * the EasyAuction contract. So the tests hold the fake's `_meta` back while
@@ -48,15 +45,15 @@ test.describe("auction: bids", () => {
   test(
     "M6: a first bid approves the bidding token, places the bid by itself once the approval is confirmed, and appears in Your Bids",
     { tag: ["@core", "@owner-tx"] },
-    async ({ page, persona, pages, wallet, aa, chain, subgraph, seenText }) => {
+    async ({ page, persona, pages, wallet, chain, subgraph }) => {
       const auctionPage = new AuctionPage(page);
       const me = await persona("fundedMember");
       const auction = await runningAuction({ chain, subgraph });
       const token = auction.biddingToken.address;
       const bid = validBid(auction);
-      await chain.setErc20Balance(token, me.ownerAddress, bid.sellAmount * BigInt(2));
-      expect(await tokenAllowance(chain, token, me.ownerAddress, EASY_AUCTION_ADDRESS)).toBe(BigInt(0));
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      await chain.setErc20Balance(token, me.address, bid.sellAmount * BigInt(2));
+      expect(await tokenAllowance(chain, token, me.address, EASY_AUCTION_ADDRESS)).toBe(BigInt(0));
+      const balanceBefore = await chain.balance(me.address);
 
       await auctionPage.open();
       await expect(auctionPage.stat("Min Price")).toBeVisible();
@@ -74,7 +71,6 @@ test.describe("auction: bids", () => {
       void bidPrompt.requested.then(() => (bidAsked = true));
       await subgraph.setMeta({ freeze: true });
       wallet.clearRequests();
-      aa.clear();
       await auctionPage.submit.click();
 
       // Step one: the approval of exactly the bid's amount.
@@ -91,8 +87,8 @@ test.describe("auction: bids", () => {
       expect(asked(approval).to?.toLowerCase()).toBe(token.toLowerCase());
       expect(asked(approval).data?.toLowerCase()).toBe(approveCall(EASY_AUCTION_ADDRESS, bid.sellAmount).toLowerCase());
       await chain.receipt(approval.hash!);
-      expect(await tokenAllowance(chain, token, me.ownerAddress, EASY_AUCTION_ADDRESS)).toBe(bid.sellAmount);
-      expect(await tokenBalance(chain, token, me.ownerAddress), "nothing is spent yet").toBe(
+      expect(await tokenAllowance(chain, token, me.address, EASY_AUCTION_ADDRESS)).toBe(bid.sellAmount);
+      expect(await tokenBalance(chain, token, me.address), "nothing is spent yet").toBe(
         bid.sellAmount * BigInt(2),
       );
 
@@ -123,18 +119,17 @@ test.describe("auction: bids", () => {
           amount: bid.sellAmount,
           to: EASY_AUCTION_ADDRESS,
           data,
-          ownerBalanceBefore,
+          balanceBefore,
         },
       );
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
 
       // On chain: the order is in the auction's book under this wallet, and
       // the contract took the tokens.
-      const order = await indexPlacedBid({ chain, subgraph }, auction, action, me.ownerAddress);
+      const order = await indexPlacedBid({ chain, subgraph }, auction, action, me.address);
       expect(order.sellAmount).toBe(bid.sellAmount);
       expect(order.buyAmount).toBe(bid.buyAmount);
       expect(await orderExists(chain, auction, order)).toBe(true);
-      expect(await tokenBalance(chain, token, me.ownerAddress)).toBe(bid.sellAmount);
+      expect(await tokenBalance(chain, token, me.address)).toBe(bid.sellAmount);
 
       // The subgraph catches up: the page reports the bid and lists it.
       await subgraph.unfreeze();
@@ -143,24 +138,22 @@ test.describe("auction: bids", () => {
       await expect(pages.shell.toast("error")).toHaveCount(0);
       await expect(auctionPage.bidRows).toHaveCount(1);
       await expect(auctionPage.bidRow(bid.amountShown)).toContainText("Placed");
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Approval confirmed, placing bid..." });
     },
   );
 
   test(
     "M7: with an allowance in place a bid is one transaction of the wallet, and appears in Your Bids",
     { tag: ["@edge", "@owner-tx"] },
-    async ({ page, persona, pages, wallet, aa, chain, subgraph, seenText }) => {
+    async ({ page, persona, pages, wallet, chain, subgraph, seenText }) => {
       const auctionPage = new AuctionPage(page);
       const me = await persona("fundedMember");
       const auction = await runningAuction({ chain, subgraph });
       const token = auction.biddingToken.address;
       const bid = validBid(auction);
       // The wallet holds twice the bid and has approved the contract for it earlier.
-      await chain.setErc20Balance(token, me.ownerAddress, bid.sellAmount * BigInt(2));
-      await approveAs(chain, token, me.ownerAddress, EASY_AUCTION_ADDRESS, bid.sellAmount);
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      await chain.setErc20Balance(token, me.address, bid.sellAmount * BigInt(2));
+      await approveAs(chain, token, me.address, EASY_AUCTION_ADDRESS, bid.sellAmount);
+      const balanceBefore = await chain.balance(me.address);
 
       await auctionPage.open();
       await expect(auctionPage.stat("Min Price")).toBeVisible();
@@ -174,31 +167,24 @@ test.describe("auction: bids", () => {
 
       await subgraph.setMeta({ freeze: true });
       wallet.clearRequests();
-      aa.clear();
       await auctionPage.submit.click();
       // The transaction is mined, and the page waits for the subgraph.
       await expect(auctionPage.submit).toHaveText("Syncing...", { timeout: 60_000 });
       await expect(auctionPage.submit).toBeDisabled();
 
-      // One transaction and no signature: from the wallet straight to the
-      // auction contract, with exactly this bid as its data.
       const receipt = await expectOwnerSentDirectly(
         { wallet, chain },
-        { persona: me, to: EASY_AUCTION_ADDRESS, ownerBalanceBefore },
+        { persona: me, to: EASY_AUCTION_ADDRESS, balanceBefore, data: placeOrderCall(auction, bid) },
       );
-      expect(asked(wallet.sendTransactionRequests()[0]).data?.toLowerCase()).toBe(
-        placeOrderCall(auction, bid).toLowerCase(),
-      );
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
 
       // On chain: the order is in the auction's book, the tokens are with
       // the contract, and the allowance is used up.
-      const order = await indexPlacedBid({ chain, subgraph }, auction, receipt, me.ownerAddress);
+      const order = await indexPlacedBid({ chain, subgraph }, auction, receipt, me.address);
       expect(order.sellAmount).toBe(bid.sellAmount);
       expect(order.buyAmount).toBe(bid.buyAmount);
       expect(await orderExists(chain, auction, order)).toBe(true);
-      expect(await tokenBalance(chain, token, me.ownerAddress)).toBe(bid.sellAmount);
-      expect(await tokenAllowance(chain, token, me.ownerAddress, EASY_AUCTION_ADDRESS)).toBe(BigInt(0));
+      expect(await tokenBalance(chain, token, me.address)).toBe(bid.sellAmount);
+      expect(await tokenAllowance(chain, token, me.address, EASY_AUCTION_ADDRESS)).toBe(BigInt(0));
 
       // The subgraph catches up: success, an emptied form, and the bid in the list.
       await subgraph.unfreeze();
@@ -212,25 +198,23 @@ test.describe("auction: bids", () => {
       await expect(auctionPage.bidRows).toHaveCount(1);
       await expect(auctionPage.bidRow(bid.amountShown)).toContainText("Placed");
       expect(await seenText.matching(/Approval (confirmed|successful)|Step \d of 2/)).toEqual([]);
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Transaction successful!" });
     },
   );
 
   test(
     "M8: cancelling a bid is one transaction of the wallet; the bid leaves the list and the tokens come back",
     { tag: ["@core", "@owner-tx"] },
-    async ({ page, persona, pages, wallet, aa, chain, subgraph, seenText }) => {
+    async ({ page, persona, pages, wallet, chain, subgraph }) => {
       const auctionPage = new AuctionPage(page);
       const me = await persona("fundedMember");
       const auction = await runningAuction({ chain, subgraph });
       const token = auction.biddingToken.address;
       const bid = validBid(auction);
       // The wallet's bid from earlier: placed on chain, and indexed.
-      const placed = await placeOrderAs(chain, auction, me.ownerAddress, bid);
-      await subgraph.overlay(auctionOrder(auction, placed.order, { user: me.ownerAddress, timestamp: placed.timestamp }));
-      const tokensBefore = await tokenBalance(chain, token, me.ownerAddress);
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const placed = await placeOrderAs(chain, auction, me.address, bid);
+      await subgraph.overlay(auctionOrder(auction, placed.order, { user: me.address, timestamp: placed.timestamp }));
+      const tokensBefore = await tokenBalance(chain, token, me.address);
+      const balanceBefore = await chain.balance(me.address);
 
       await auctionPage.open();
       await expect(auctionPage.stat("Min Price")).toBeVisible();
@@ -243,27 +227,20 @@ test.describe("auction: bids", () => {
 
       await subgraph.setMeta({ freeze: true });
       wallet.clearRequests();
-      aa.clear();
       await cancel.click();
       await expect.poll(() => wallet.sendTransactionRequests().map((request) => request.outcome)).toEqual(["ok"]);
       await expect(cancel).toHaveText("Canceling...");
 
-      // One transaction and no signature, from the wallet straight to the
-      // auction contract: cancelSellOrders with this order.
       const receipt = await expectOwnerSentDirectly(
         { wallet, chain },
-        { persona: me, to: EASY_AUCTION_ADDRESS, ownerBalanceBefore },
+        { persona: me, to: EASY_AUCTION_ADDRESS, balanceBefore, data: cancelOrderCall(auction, placed.order) },
       );
-      expect(asked(wallet.sendTransactionRequests()[0]).data?.toLowerCase()).toBe(
-        cancelOrderCall(auction, placed.order).toLowerCase(),
-      );
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
 
       // On chain the order is gone and the wallet has its tokens back.
       const cancelled = await indexCancelledBid({ subgraph }, auction, receipt);
       expect(cancelled).toEqual(placed.order);
       expect(await orderExists(chain, auction, placed.order)).toBe(false);
-      expect(await tokenBalance(chain, token, me.ownerAddress)).toBe(tokensBefore + bid.sellAmount);
+      expect(await tokenBalance(chain, token, me.address)).toBe(tokensBefore + bid.sellAmount);
 
       // The subgraph catches up: success, and the list is empty again.
       await subgraph.unfreeze();
@@ -271,8 +248,6 @@ test.describe("auction: bids", () => {
       await expect(auctionPage.bidRows).toHaveCount(0);
       await expect(auctionPage.noBids).toBeVisible();
       await expect(pages.shell.toast("error")).toHaveCount(0);
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Bid canceled successfully" });
     },
   );
 
@@ -289,8 +264,8 @@ test.describe("auction: bids", () => {
         { orderCancellationEndDate: String(Math.floor(Date.now() / 1000) - 60) },
       );
       const bid = validBid(auction);
-      const placed = await placeOrderAs(chain, auction, me.ownerAddress, bid);
-      await subgraph.overlay(auctionOrder(auction, placed.order, { user: me.ownerAddress, timestamp: placed.timestamp }));
+      const placed = await placeOrderAs(chain, auction, me.address, bid);
+      await subgraph.overlay(auctionOrder(auction, placed.order, { user: me.address, timestamp: placed.timestamp }));
 
       await auctionPage.open();
       await expect(auctionPage.stat("Min Price")).toBeVisible();
@@ -317,8 +292,8 @@ test.describe("auction: bids", () => {
       const me = await persona("fundedMember");
       const auction = await runningAuction({ chain, subgraph });
       const bid = validBid(auction);
-      const placed = await placeOrderAs(chain, auction, me.ownerAddress, bid);
-      await subgraph.overlay(auctionOrder(auction, placed.order, { user: me.ownerAddress, timestamp: placed.timestamp }));
+      const placed = await placeOrderAs(chain, auction, me.address, bid);
+      await subgraph.overlay(auctionOrder(auction, placed.order, { user: me.address, timestamp: placed.timestamp }));
 
       await auctionPage.open();
       await expect(auctionPage.stat("Min Price")).toBeVisible();
@@ -343,14 +318,14 @@ test.describe("auction: bids", () => {
   test(
     "M9: declining the approval in the wallet approves nothing and leaves the form ready",
     { tag: ["@edge"] },
-    async ({ page, persona, pages, wallet, aa, chain, subgraph, seenText }) => {
+    async ({ page, persona, pages, wallet, chain, subgraph, seenText }) => {
       const auctionPage = new AuctionPage(page);
       const me = await persona("fundedMember");
       const auction = await runningAuction({ chain, subgraph });
       const token = auction.biddingToken.address;
       const bid = validBid(auction);
-      await chain.setErc20Balance(token, me.ownerAddress, bid.sellAmount);
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      await chain.setErc20Balance(token, me.address, bid.sellAmount);
+      const balanceBefore = await chain.balance(me.address);
 
       await auctionPage.open();
       await expect(auctionPage.stat("Min Price")).toBeVisible();
@@ -360,7 +335,6 @@ test.describe("auction: bids", () => {
       await expect(auctionPage.submit).toBeEnabled();
 
       wallet.clearRequests();
-      aa.clear();
       wallet.rejectNextTransaction();
       await auctionPage.submit.click();
       await expect(pages.shell.toast("error")).toContainText("User rejected the request");
@@ -369,10 +343,9 @@ test.describe("auction: bids", () => {
       // spent, and no bid was placed by other means.
       expect(wallet.sendTransactionRequests().map((request) => request.outcome)).toEqual(["rejected"]);
       expect(wallet.signatureRequests()).toHaveLength(0);
-      expect(aa.calls).toHaveLength(0);
-      expect(await tokenAllowance(chain, token, me.ownerAddress, EASY_AUCTION_ADDRESS)).toBe(BigInt(0));
-      expect(await tokenBalance(chain, token, me.ownerAddress)).toBe(bid.sellAmount);
-      expect(await chain.balance(me.ownerAddress)).toBe(ownerBalanceBefore);
+      expect(await tokenAllowance(chain, token, me.address, EASY_AUCTION_ADDRESS)).toBe(BigInt(0));
+      expect(await tokenBalance(chain, token, me.address)).toBe(bid.sellAmount);
+      expect(await chain.balance(me.address)).toBe(balanceBefore);
       expect(await seenText.matching(/Approval confirmed|Approval successful|Bid placed/)).toEqual([]);
 
       // The form keeps what was typed and offers the approval again.
@@ -386,15 +359,15 @@ test.describe("auction: bids", () => {
   test(
     "M9: declining the bid in the wallet places nothing and leaves the form ready",
     { tag: ["@edge"] },
-    async ({ page, persona, pages, wallet, aa, chain, subgraph, seenText }) => {
+    async ({ page, persona, pages, wallet, chain, subgraph, seenText }) => {
       const auctionPage = new AuctionPage(page);
       const me = await persona("fundedMember");
       const auction = await runningAuction({ chain, subgraph });
       const token = auction.biddingToken.address;
       const bid = validBid(auction);
-      await chain.setErc20Balance(token, me.ownerAddress, bid.sellAmount);
-      await approveAs(chain, token, me.ownerAddress, EASY_AUCTION_ADDRESS, bid.sellAmount);
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      await chain.setErc20Balance(token, me.address, bid.sellAmount);
+      await approveAs(chain, token, me.address, EASY_AUCTION_ADDRESS, bid.sellAmount);
+      const balanceBefore = await chain.balance(me.address);
 
       await auctionPage.open();
       await expect(auctionPage.stat("Min Price")).toBeVisible();
@@ -404,7 +377,6 @@ test.describe("auction: bids", () => {
       await expect(auctionPage.submit).toBeEnabled();
 
       wallet.clearRequests();
-      aa.clear();
       wallet.rejectNextTransaction();
       await auctionPage.submit.click();
       await expect(pages.shell.toast("error")).toContainText("User rejected the request");
@@ -413,10 +385,9 @@ test.describe("auction: bids", () => {
       // are where they were, and the auction has no order of this wallet.
       expect(wallet.sendTransactionRequests().map((request) => request.outcome)).toEqual(["rejected"]);
       expect(wallet.signatureRequests()).toHaveLength(0);
-      expect(aa.calls).toHaveLength(0);
-      expect(await tokenBalance(chain, token, me.ownerAddress)).toBe(bid.sellAmount);
-      expect(await tokenAllowance(chain, token, me.ownerAddress, EASY_AUCTION_ADDRESS)).toBe(bid.sellAmount);
-      expect(await chain.balance(me.ownerAddress)).toBe(ownerBalanceBefore);
+      expect(await tokenBalance(chain, token, me.address)).toBe(bid.sellAmount);
+      expect(await tokenAllowance(chain, token, me.address, EASY_AUCTION_ADDRESS)).toBe(bid.sellAmount);
+      expect(await chain.balance(me.address)).toBe(balanceBefore);
       expect(await seenText.matching(/Bid placed|Bid Placed|Transaction successful/)).toEqual([]);
 
       // The form keeps what was typed and offers the bid again.

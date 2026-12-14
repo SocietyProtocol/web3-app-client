@@ -1,18 +1,14 @@
 import { isAddressEqual, zeroAddress, type Address } from "viem";
+import { BADGES_ADDRESS } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
 import { BadgeActionsPanel } from "../../support/pages/badge-actions";
-import {
-  expectNeverAskedToFundSocietyAccount,
-  expectOwnerPaidThroughAccount,
-  lastTransactionAsked,
-} from "../../support/write-route";
-import { badgeMovementsIn, mintCall, throughAccount } from "./steps";
+import { expectOwnerSentDirectly } from "../../support/write-route";
+import { badgeMovementsIn, mintCall } from "./steps";
 
 /**
  * The Mint tab in Batch mode: one unit of the badge to each of several
  * recipients, typed one by one or read from a file of comma-separated
- * addresses. It is one call (mintToMultiple), so one transaction, sent by
- * the owner wallet through the member's Light Account like a single mint.
+ * addresses. It is one direct transaction (mintToMultiple) from the wallet.
  */
 
 const ALREADY_HOLDS = "already holds this badge. They will receive another one.";
@@ -21,7 +17,7 @@ test.describe("badge actions: batch mint", () => {
   test(
     "H3: several typed addresses are minted to in one transaction, one unit each",
     { tag: ["@core", "@owner-tx"] },
-    async ({ persona, actor, pages, page, wallet, aa, chain, seenText }) => {
+    async ({ persona, actor, pages, page, wallet, chain }) => {
       const [me, first, second] = await Promise.all([persona("badgeMinter"), actor("member"), actor("member")]);
       const badge = me.badge!;
       const holder = me.holder!;
@@ -65,25 +61,20 @@ test.describe("badge actions: batch mint", () => {
       await expect(pages.badge.simulationError).toHaveCount(0);
       await expect(pages.badge.gasEstimate).toBeVisible();
 
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
-      aa.clear();
       await pages.badge.mintSubmit.click();
       await expect(pages.shell.transactionToast("success")).toHaveText("Badge minted successfully", { timeout: 60_000 });
       await expect(pages.shell.toast("error")).toHaveCount(0);
 
-      // One transaction of the owner wallet through its Light Account,
-      // carrying one mintToMultiple for the three recipients in the order
-      // they are in the field. No signature, nothing through the bundler.
-      const receipt = await expectOwnerPaidThroughAccount({ wallet, chain }, { persona: me, ownerBalanceBefore });
-      expect(lastTransactionAsked(wallet).data.toLowerCase()).toBe(
-        throughAccount(mintCall(badge.id, recipients)).toLowerCase(),
+      const receipt = await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, data: mintCall(badge.id, recipients) },
       );
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
       const minted = badgeMovementsIn(receipt);
       expect(minted).toHaveLength(3);
       for (const [index, mint] of minted.entries()) {
-        expect(isAddressEqual(mint.operator, me.address), "minted by the Light Account").toBe(true);
+        expect(isAddressEqual(mint.operator, me.address)).toBe(true);
         expect(mint.from).toBe(zeroAddress);
         expect(isAddressEqual(mint.to, recipients[index])).toBe(true);
         expect(mint.badgeId).toBe(badge.id);
@@ -102,21 +93,17 @@ test.describe("badge actions: batch mint", () => {
       await expect(pages.badge.holders.section).toContainText("Holders (3)");
       await expect(pages.badge.holders.row(first.address)).toContainText(first.profile!.name);
       await expect(pages.badge.holders.row(second.address)).toContainText(second.profile!.name);
-      // The amounts, as the page shows them once it is loaded again
-      // (without the reload they are stale: the app bug of H2).
       await page.reload();
       await expect(pages.badge.holderAmountChip(pages.badge.holders.row(first.address))).toHaveText("1 / 4");
       await expect(pages.badge.holderAmountChip(pages.badge.holders.row(second.address))).toHaveText("1 / 4");
       await expect(pages.badge.holderAmountChip(pages.badge.holders.row(holder.address))).toHaveText("2 / 4");
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Badge minted successfully" });
     },
   );
 
   test(
     "H4: a file of addresses is read into valid and invalid entries, can be cleared, and its valid ones are minted to",
     { tag: ["@core", "@owner-tx"] },
-    async ({ persona, pages, page, wallet, aa, chain, nextAccount, seenText }) => {
+    async ({ persona, pages, page, wallet, chain, nextAccount }) => {
       const me = await persona("badgeMinter");
       const badge = me.badge!;
       const [first, second] = [nextAccount().address, nextAccount().address];
@@ -153,17 +140,15 @@ test.describe("badge actions: batch mint", () => {
       await actions.uploadRecipients(file);
       await expect(actions.validCount).toHaveText("Valid: 2");
       await expect(pages.badge.mintSubmit).toBeEnabled();
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
-      aa.clear();
       await pages.badge.mintSubmit.click();
       await expect(pages.shell.transactionToast("success")).toHaveText("Badge minted successfully", { timeout: 60_000 });
 
-      const receipt = await expectOwnerPaidThroughAccount({ wallet, chain }, { persona: me, ownerBalanceBefore });
-      expect(lastTransactionAsked(wallet).data.toLowerCase()).toBe(
-        throughAccount(mintCall(badge.id, [first, second])).toLowerCase(),
+      const receipt = await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, data: mintCall(badge.id, [first, second]) },
       );
-      expect(aa.calls).toHaveLength(0);
       const minted = badgeMovementsIn(receipt);
       expect(minted.map((mint) => mint.to.toLowerCase())).toEqual([first.toLowerCase(), second.toLowerCase()]);
       expect(minted.every((mint) => isAddressEqual(mint.operator, me.address) && mint.from === zeroAddress)).toBe(true);
@@ -171,8 +156,6 @@ test.describe("badge actions: batch mint", () => {
       expect(await chain.badgeBalance(second, badge.id)).toBe(BigInt(1));
       expect(await chain.badgeTotalSupply(badge.id)).toBe(BigInt(3));
       await expect(pages.badge.holders.section).toContainText("Holders (3)");
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Badge minted successfully" });
     },
   );
 

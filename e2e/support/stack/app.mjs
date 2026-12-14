@@ -1,5 +1,5 @@
 // Builds the app once (`next build`) with dummy public values and serves it
-// with `next start`, pointed at the local chain, bundler and fakes.
+// with `next start`, pointed at the local chain and fakes.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -96,7 +96,7 @@ export async function ensureBuild({ onChild, build = true } = {}) {
   return { stamp, built: true, ms: Date.now() - started };
 }
 
-/** Starts `next start` in `group` and waits until the AA proxy reports it is on. */
+/** Starts `next start` in `group` and waits until the app answers requests. */
 export async function startApp(group) {
   const nextCli = path.join(REPO_DIR, "node_modules", "next", "dist", "bin", "next");
   const entry = group.launch(
@@ -108,13 +108,8 @@ export async function startApp(group) {
   const { ms } = await waitFor(
     "the app (next start)",
     async () => {
-      const response = await fetch(`${URLS.app}/api/aa/rpc`, { signal: AbortSignal.timeout(3_000) });
-      if (!response.ok) return false;
-      const health = await response.json();
-      if (health.configured !== true) {
-        throw new Error("the AA proxy reports it is not configured");
-      }
-      return true;
+      const response = await fetch(`${URLS.app}/api/copywriting/governance`, { signal: AbortSignal.timeout(3_000) });
+      return response.ok;
     },
     { timeoutMs: 90_000, entry },
   );

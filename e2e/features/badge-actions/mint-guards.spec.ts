@@ -1,9 +1,9 @@
 import { isAddressEqual } from "viem";
-import { CHAIN_ID } from "../../env/hermetic";
+import { BADGES_ADDRESS, CHAIN_ID } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
 import { link } from "../../support/builders/entities";
 import { BadgeDetailPanel } from "../../support/pages/badges-detail";
-import { expectNeverAskedToFundSocietyAccount, expectOwnerPaidThroughAccount } from "../../support/write-route";
+import { expectOwnerSentDirectly } from "../../support/write-route";
 import { badgeMovementsIn } from "./steps";
 
 /**
@@ -16,7 +16,7 @@ test.describe("badge actions: mint guards", () => {
   test(
     "H12: declining the transaction in the wallet mints nothing, shows one error, and the mint works when tried again",
     { tag: ["@core", "@owner-tx"] },
-    async ({ persona, actor, pages, wallet, aa, chain, seenText }) => {
+    async ({ persona, actor, pages, wallet, chain, seenText }) => {
       const [me, recipient] = await Promise.all([persona("badgeMinter"), actor("member")]);
       const badge = me.badge!;
 
@@ -25,11 +25,10 @@ test.describe("badge actions: mint guards", () => {
       await pages.badge.openMintTab();
       await pages.badge.setMintRecipient(recipient.address);
       await expect(pages.badge.mintSubmit).toBeEnabled();
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
 
       // While the wallet is asking: the pending toast, and the button is busy.
       wallet.clearRequests();
-      aa.clear();
       const prompt = wallet.holdNext("transaction");
       await pages.badge.mintSubmit.click();
       await prompt.requested;
@@ -45,10 +44,9 @@ test.describe("badge actions: mint guards", () => {
       await expect(pages.shell.transactionToast("success")).toHaveCount(0);
       expect(wallet.sendTransactionRequests().map((request) => request.outcome)).toEqual(["rejected"]);
       expect(wallet.signatureRequests()).toHaveLength(0);
-      expect(aa.calls).toHaveLength(0);
       expect(await chain.badgeBalance(recipient.address, badge.id), "nothing was minted").toBe(BigInt(0));
       expect(await chain.badgeTotalSupply(badge.id)).toBe(BigInt(1));
-      expect(await chain.balance(me.ownerAddress), "the wallet paid nothing").toBe(ownerBalanceBefore);
+      expect(await chain.balance(me.address), "the wallet paid nothing").toBe(balanceBefore);
       // One error, the user's own answer: no second message about a failed transaction.
       expect(await seenText.matching(/Transaction failed|would fail|An unexpected error/)).toEqual([]);
 
@@ -61,39 +59,33 @@ test.describe("badge actions: mint guards", () => {
       // The earlier error is taken down when the action is tried again.
       await expect(pages.shell.toast("error")).toHaveCount(0);
 
-      const receipt = await expectOwnerPaidThroughAccount({ wallet, chain }, { persona: me, ownerBalanceBefore });
+      const receipt = await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore },
+      );
       const minted = badgeMovementsIn(receipt);
       expect(minted).toHaveLength(1);
       expect(isAddressEqual(minted[0].to, recipient.address)).toBe(true);
       expect(isAddressEqual(minted[0].operator, me.address)).toBe(true);
       expect(await chain.badgeBalance(recipient.address, badge.id)).toBe(BigInt(1));
       expect(await chain.badgeTotalSupply(badge.id)).toBe(BigInt(2));
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "User rejected the request." });
     },
   );
 
   test(
     "H13: a member the contract does not let mint is told so before anything is sent",
     { tag: ["@edge"] },
-    async ({ persona, actor, pages, wallet, aa, chain, subgraph }) => {
-      // The page decides from the subgraph who is offered the Mint tab; the
-      // contract decides who may mint. Here the subgraph says this member
-      // holds the badge that gives the right, and the chain says they do
-      // not (an overlay: the subgraph is ahead of, or wrong about, the chain).
+    async ({ persona, actor, pages, wallet, chain, subgraph }) => {
       const [me, issuer] = await Promise.all([persona("fundedMember"), actor("badgeMinter")]);
       const badge = issuer.badge!;
       const minterBadge = issuer.profile!.badgeId;
       await subgraph.overlay(link("User", me.address, "badges", [minterBadge.toString()]));
       expect(await chain.badgeBalance(me.address, minterBadge), "not a holder of the minter badge on chain").toBe(BigInt(0));
-      expect(await chain.badgeBalance(me.ownerAddress, minterBadge)).toBe(BigInt(0));
 
       await pages.badge.open(badge.id);
       await pages.shell.connect();
       await pages.badge.openMintTab();
       wallet.clearRequests();
-      aa.clear();
-      // To themself: their own Society address needs no hint.
       await pages.badge.setMintRecipient(me.address);
 
       await expect(pages.badge.simulationError).toHaveText("You are not authorized to mint this badge");
@@ -105,7 +97,6 @@ test.describe("badge actions: mint guards", () => {
       expect(wallet.signatureRequests()).toHaveLength(0);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
       expect(wallet.sendCallsRequests()).toHaveLength(0);
-      expect(aa.calls).toHaveLength(0);
       expect(await chain.badgeBalance(me.address, badge.id)).toBe(BigInt(0));
       expect(await chain.badgeTotalSupply(badge.id)).toBe(BigInt(1));
     },
@@ -114,7 +105,7 @@ test.describe("badge actions: mint guards", () => {
   test(
     "H14: when the wallet changes network in the middle of a mint the tabs give way to a prompt, and the mint can be made after switching back",
     { tag: ["@edge", "@owner-tx"] },
-    async ({ persona, actor, page, pages, wallet, aa, chain }) => {
+    async ({ persona, actor, page, pages, wallet, chain }) => {
       const [me, recipient] = await Promise.all([persona("badgeMinter"), actor("member")]);
       const badge = me.badge!;
       const detail = new BadgeDetailPanel(page);
@@ -127,7 +118,6 @@ test.describe("badge actions: mint guards", () => {
 
       // The user changes network in the wallet (mainnet; the app runs on Sepolia).
       wallet.clearRequests();
-      aa.clear();
       await wallet.setChainId(1);
       await expect(detail.actionsWrongNetworkPrompt).toBeVisible();
       await expect(detail.actionsWrongNetworkPrompt).toContainText(
@@ -151,19 +141,19 @@ test.describe("badge actions: mint guards", () => {
       expect(wallet.reportedChainId).toBe(CHAIN_ID);
       expect(await chain.badgeBalance(recipient.address, badge.id), "nothing was minted meanwhile").toBe(BigInt(0));
 
-      // The tabs are back and a mint goes through. (The recipient is
-      // entered again: this test does not say whether the form should have
-      // kept it.)
+      // The tabs are back and a mint goes through.
       await pages.badge.openMintTab();
       await pages.badge.setMintRecipient(recipient.address);
       await expect(pages.badge.mintSubmit).toBeEnabled();
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
       await pages.badge.mintSubmit.click();
       await expect(pages.shell.transactionToast("success")).toHaveText("Badge minted successfully", { timeout: 60_000 });
-      const receipt = await expectOwnerPaidThroughAccount({ wallet, chain }, { persona: me, ownerBalanceBefore });
+      const receipt = await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore },
+      );
       expect(isAddressEqual(badgeMovementsIn(receipt)[0].to, recipient.address)).toBe(true);
-      expect(aa.calls).toHaveLength(0);
       expect(await chain.badgeBalance(recipient.address, badge.id)).toBe(BigInt(1));
     },
   );

@@ -1,8 +1,8 @@
 // Starts and stops the whole hermetic stack:
-//   anvil -> alto -> mock paymaster -> fake subgraph + fake S3 -> the app.
+//   anvil -> fake subgraph + fake S3 -> the app.
 import fs from "node:fs";
 import http from "node:http";
-import { startChainStack } from "../chain/aa-stack.mjs";
+import { startChainStack } from "../chain/anvil.mjs";
 import { startBackends } from "../backends/server.mjs";
 import { ensureBuild, startApp } from "./app.mjs";
 import {
@@ -153,7 +153,7 @@ export async function startStack({ log = () => {}, exitWithParent = false, build
     state.timings.buildMs = built.ms;
     log(built.built ? `app built in ${Math.round(built.ms / 1000)}s` : "app build is up to date");
 
-    log(`starting anvil (fork of Sepolia at block ${FORK_BLOCK} via ${forkHost()}), alto and the paymaster`);
+    log(`starting anvil (fork of Sepolia at block ${FORK_BLOCK} via ${forkHost()})`);
     const chain = await startChainStack(group);
     Object.assign(state.timings, chain.timings);
     writeState();

@@ -1,7 +1,7 @@
 name: Browser tests
 
 # The hermetic browser suite (e2e/README.md): the production build against a
-# local chain, bundler, paymaster and fakes. It needs no secret, so it also
+# local chain and fakes. It needs no secret, so it also
 # runs for pull requests from forks. It never deploys anything.
 #
 #   pull request          the @smoke tests, plus every spec file the pull request changed
@@ -51,18 +51,6 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
-      # anvil, alto and the mock paymaster, from their own lockfile.
-      - name: Restore the local chain stack
-        id: aa-stack
-        uses: actions/cache@v4
-        with:
-          path: e2e/aa-stack/node_modules
-          key: e2e-aa-stack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('e2e/aa-stack/package-lock.json') }}
-
-      - name: Install the local chain stack
-        if: steps.aa-stack.outputs.cache-hit != 'true'
-        run: npm ci --prefix e2e/aa-stack --ignore-scripts
-
       - name: Restore Chromium
         id: browsers
         uses: actions/cache@v4
@@ -111,7 +99,7 @@ jobs:
           # Empty unless the run was started by hand with a number.
           E2E_WORKERS: ${{ github.event_name == 'workflow_dispatch' && inputs.workers || '' }}
         run: |
-          # Each worker is a chain, a bundler, a paymaster, an app server and
+          # Each worker is a chain, fakes, an app server and
           # a browser. More of them than cores shows up as timeouts and
           # killed processes that look like flaky tests, so refuse it here.
           if [ -n "$E2E_WORKERS" ]; then

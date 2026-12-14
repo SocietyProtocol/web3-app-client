@@ -6,19 +6,14 @@ import { cidOf } from "../../support/backends/s3";
 import { communityAsIndexed, readCommunityOnChain } from "../../support/builders/community-detail-seed";
 import { CommunityCreatePage } from "../../support/pages/communities-create";
 import { CommunityDetailPage } from "../../support/pages/community-detail";
-import {
-  amountNamed,
-  expectNeverAskedToFundSocietyAccount,
-  expectOwnerPaidThroughAccount,
-} from "../../support/write-route";
+import { expectOwnerSentDirectly } from "../../support/write-route";
 
 /**
  * /create-community: the wizard that creates a community.
  *
- * createCommunity is a call to the CommunityRegistry and is never
- * sponsored: the owner wallet pays, through the member's Light Account,
- * which becomes the community's manager. Before that the wallet signs once,
- * to authenticate the upload of the three badges' metadata.
+ * createCommunity is a direct call from the connected wallet to the
+ * CommunityRegistry, after one signature to authenticate the upload of the
+ * three badges' metadata.
  *
  * The subgraph fake does not follow the registry. Where a test goes on to
  * the new community's page, it first tells the fake what the real subgraph
@@ -79,16 +74,16 @@ test.describe("communities: creating one", () => {
   );
 
   test(
-    "J6: a member creates a community in three steps, the wallet pays through the Society account, and Community Created! links to it",
+    "J6: a member creates a community in three steps, the wallet calls the registry directly, and Community Created! links to it",
     { tag: ["@smoke", "@owner-tx"] },
-    async ({ page, persona, pages, wallet, aa, chain, s3, subgraph, seenText }) => {
+    async ({ page, persona, pages, wallet, chain, s3, subgraph }) => {
       const create = new CommunityCreatePage(page);
       const detail = new CommunityDetailPage(page);
       const me = await persona("fundedMember");
       const name = `E2E Founders ${me.address.slice(2, 8)}`;
       const description = "Founded by the browser test suite.";
       const memberMetadata = { attributes: [{ trait_type: "suite", value: "e2e" }] };
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
 
       await create.open();
       await pages.shell.connect();
@@ -115,7 +110,6 @@ test.describe("communities: creating one", () => {
       await expect(create.reviewNote).toBeVisible();
 
       wallet.clearRequests();
-      aa.clear();
       await create.finishButton.click();
 
       // (Not transactionToast("success"): the upload's own success toast has a key that ends the same way.)
@@ -125,18 +119,15 @@ test.describe("communities: creating one", () => {
       await expect(create.createdHeading).toBeVisible();
       await expect(pages.shell.toast("error")).toHaveCount(0);
 
-      // One signature (the upload) and one transaction, from the wallet to
-      // its Light Account. Nothing went to the sponsorship proxy.
-      const receipt = await expectOwnerPaidThroughAccount(
+      const receipt = await expectOwnerSentDirectly(
         { wallet, chain },
-        { persona: me, ownerBalanceBefore, signatures: 1 },
+        { persona: me, to: COMMUNITY_REGISTRY_ADDRESS, balanceBefore, signatures: 1 },
       );
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
 
-      // On chain: the community, created by the Light Account, which holds
+      // On chain: the community, created by the wallet, which holds
       // its manager badge (the community's id) and one member badge.
       const created = communityCreatedIn(receipt);
-      expect(isAddressEqual(created.creator, me.address), "created by the Light Account").toBe(true);
+      expect(isAddressEqual(created.creator, me.address)).toBe(true);
       const id = created.communityId;
       const details = await readCommunityOnChain(chain, id);
       expect(details.name).toBe(name);
@@ -146,10 +137,8 @@ test.describe("communities: creating one", () => {
       expect(await chain.badgeBalance(me.address, id)).toBe(BigInt(1));
       expect(await chain.badgeBalance(me.address, created.memberBadgeId)).toBe(BigInt(1));
       expect(await chain.badgeBalance(me.address, created.assistantBadgeId)).toBe(BigInt(0));
-      expect(await chain.badgeBalance(me.ownerAddress, id), "the wallet itself holds nothing").toBe(BigInt(0));
 
-      // The pinned metadata: three documents and the logo. The member badge
-      // carries what was typed; the manager badge points at the logo.
+      // The pinned metadata: three documents and the logo.
       const memberBadge = await s3.getJson<Record<string, unknown>>(
         cidOf(await chain.read("uri", [created.memberBadgeId])),
       );
@@ -168,7 +157,6 @@ test.describe("communities: creating one", () => {
       await expect(create.viewTransactionLink).toHaveAttribute("href", `${EXPLORER_TX}${receipt.transactionHash}`);
       await expect(create.viewTransactionLink).toHaveAttribute("target", "_blank");
       await expect(create.viewCommunityLink).toHaveAttribute("href", `/communities/${id}`);
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Community created successfully" });
 
       // View Community. The fake does not index the registry, so it is told
       // what the real subgraph would hold by now.
@@ -332,151 +320,6 @@ test.describe("communities: creating one", () => {
       await removePhoto.click();
       await expect(create.imagePreviews).toHaveAttribute("data-has-image", "false");
       await expect(removePhoto).toBeDisabled();
-    },
-  );
-
-  test(
-    "J8: a new user's community takes two wallet transactions, one to set up the Society account and one to create the community as it",
-    { tag: ["@core", "@owner-tx"] },
-    async ({ page, persona, pages, wallet, aa, chain, seenText }) => {
-      const create = new CommunityCreatePage(page);
-      const me = await persona("newFunded");
-      const name = `E2E New User Community ${me.address.slice(2, 8)}`;
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
-      expect(await chain.isContract(me.address), "the Light Account is not deployed").toBe(false);
-
-      await create.open();
-      await pages.shell.connect();
-      await create.fillToReview({ name, description: "Created by a wallet that had no Society account yet." });
-
-      const setUp = wallet.holdNext("transaction");
-      const action = wallet.holdNext("transaction");
-      wallet.clearRequests();
-      aa.clear();
-      await create.finishButton.click();
-
-      // The upload is signed and done first. Then step 1: the wallet deploys its Light Account.
-      await setUp.requested;
-      await expect(pages.shell.transactionStepNotice).toHaveText(
-        "Step 1 of 2: confirm setting up your Society account in your wallet",
-      );
-      expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["ok"]);
-      expect(wallet.sendTransactionRequests()).toHaveLength(1);
-      expect(await chain.isContract(me.address)).toBe(false);
-      setUp.approve();
-
-      // Step 2: createCommunity, by the account that now exists. (Its
-      // notice is never shown here, an app bug: the next test.)
-      await action.requested;
-      expect(await chain.isContract(me.address), "the Light Account is deployed").toBe(true);
-      action.approve();
-
-      // (Not transactionToast("success"): the upload's own success toast has a key that ends the same way.)
-      await expect(pages.shell.toast("success").filter({ hasText: "Community created successfully" })).toBeVisible({
-        timeout: 60_000,
-      });
-      await expect(create.createdHeading).toBeVisible();
-      await expect(pages.shell.transactionStepNotice).toHaveCount(0);
-      await expect(pages.shell.toast("error")).toHaveCount(0);
-
-      // One signature and two transactions, both paid by the wallet.
-      const receipt = await expectOwnerPaidThroughAccount(
-        { wallet, chain },
-        { persona: me, ownerBalanceBefore, signatures: 1, deploysAccount: true },
-      );
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
-      expect(await seenText.matching(/Free gas is unavailable/)).toEqual([]);
-
-      // The community's creator and manager is the Light Account.
-      const created = communityCreatedIn(receipt);
-      expect(isAddressEqual(created.creator, me.address), "created by the Light Account").toBe(true);
-      expect((await readCommunityOnChain(chain, created.communityId)).name).toBe(name);
-      expect(await chain.badgeBalance(me.address, created.communityId)).toBe(BigInt(1));
-      expect(await chain.badgeBalance(me.ownerAddress, created.communityId)).toBe(BigInt(0));
-      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-      await expect(create.viewCommunityLink).toHaveAttribute("href", `/communities/${created.communityId}`);
-      await expectNeverAskedToFundSocietyAccount(seenText, me, {
-        saw: "Step 1 of 2: confirm setting up your Society account",
-      });
-    },
-  );
-
-  test(
-    "J8: the notice of the second step is shown while its wallet prompt is open",
-    { tag: ["@edge", "@owner-tx"] },
-    async ({ page, persona, pages, wallet, chain }) => {
-      const create = new CommunityCreatePage(page);
-      const me = await persona("newFunded");
-
-      await create.open();
-      await pages.shell.connect();
-      await create.fillToReview({
-        name: `E2E Step Two Community ${me.address.slice(2, 8)}`,
-        description: "Created to read the notice of the second step.",
-      });
-
-      const setUp = wallet.holdNext("transaction");
-      const action = wallet.holdNext("transaction");
-      await create.finishButton.click();
-      await setUp.requested;
-      await expect(pages.shell.transactionStepNotice).toHaveText(
-        "Step 1 of 2: confirm setting up your Society account in your wallet",
-      );
-      setUp.approve();
-
-      // The second prompt is open and stays open: the test does not answer it.
-      await action.requested;
-      expect(await chain.isContract(me.address)).toBe(true);
-      expect(wallet.sendTransactionRequests()).toHaveLength(2);
-      await expect(pages.shell.transactionStepNotice.filter({ hasText: "Step 1 of 2" })).toHaveCount(0);
-      await expect(pages.shell.transactionStepNotice.filter({ hasText: "Step 2 of 2" })).toHaveText(
-        "Step 2 of 2: confirm the action in your wallet",
-      );
-    },
-  );
-
-  test(
-    "J8: a new user without ETH is told what the wallet needs after the upload, and nothing is sent",
-    { tag: ["@core", "@owner-tx"] },
-    async ({ page, persona, pages, wallet, aa, chain, s3, seenText }) => {
-      const create = new CommunityCreatePage(page);
-      const me = await persona("new");
-      expect(await chain.balance(me.ownerAddress)).toBe(BigInt(0));
-
-      await create.open();
-      await pages.shell.connect();
-      await create.fillToReview({
-        name: `E2E Unfunded Community ${me.address.slice(2, 8)}`,
-        description: "Its creator's wallet holds no ETH.",
-      });
-      wallet.clearRequests();
-      aa.clear();
-      await create.finishButton.click();
-
-      // The message names the wallet and an amount of ETH for the wallet.
-      const error = pages.shell.toast("error");
-      await expect(error).toHaveText(
-        new RegExp(`^Your wallet ${me.ownerAddress} needs about [\\d.]+ ETH to pay the network fee for this action$`),
-      );
-      expect(amountNamed(await error.innerText())).toBeGreaterThan(BigInt(0));
-      await expect(error).not.toContainText(me.address);
-
-      // The upload had been signed and made by then: three documents.
-      expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["ok"]);
-      expect((await s3.requests()).filter((request) => request.method === "PUT")).toHaveLength(3);
-
-      // Nothing else: no transaction, no user operation, no account.
-      expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect(wallet.sendCallsRequests()).toHaveLength(0);
-      expect(aa.calls).toHaveLength(0);
-      expect(await chain.isContract(me.address)).toBe(false);
-      expect(await chain.balance(me.address)).toBe(BigInt(0));
-
-      // Still on the review step, which can be used again.
-      await expect(page).toHaveURL(/\/create-community$/);
-      await expect(create.createdHeading).toHaveCount(0);
-      await expect(create.finishButton).toBeEnabled();
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "to pay the network fee for this action" });
     },
   );
 });

@@ -4,30 +4,24 @@ import { BADGES_ADDRESS } from "../../env/hermetic";
 import { expect, test, type Persona } from "../../fixtures";
 import type { Chain } from "../../support/chain/chain";
 import type { TestWallet } from "../../support/wallet/test-wallet";
-import { expectOwnerPaidThroughAccount } from "../../support/write-route";
+import { expectOwnerSentDirectly } from "../../support/write-route";
 
 /**
  * The Mint tab of /badges/<id>.
- *
- * Minting is not sponsored. The member's Light Account (the Society
- * address) is what the badges contract sees as the minter, and the owner
- * wallet pays: one ordinary transaction from the wallet to the Light
- * Account's execute. The Light Account holds no ETH and is never asked to.
+ * Minting sends a direct transaction from the connected wallet to the badges contract.
  */
 
 const ALREADY_HOLDS = "already holds this badge. They will receive another one.";
 
-/**
- * The mint the page just made: one transaction of the owner wallet through
- * its Light Account, paid by the wallet, in which the badges contract saw
- * the Light Account mint one unit to `recipient`.
- */
-async function expectMintPaidByOwnerThroughAccount(
+async function expectMintDirect(
   { wallet, chain }: { wallet: TestWallet; chain: Chain },
-  input: { minter: Persona; badgeId: bigint; recipient: Address; ownerBalanceBefore: bigint },
+  input: { minter: Persona; badgeId: bigint; recipient: Address; balanceBefore: bigint },
 ) {
-  const { minter, badgeId, recipient, ownerBalanceBefore } = input;
-  const receipt = await expectOwnerPaidThroughAccount({ wallet, chain }, { persona: minter, ownerBalanceBefore });
+  const { minter, badgeId, recipient, balanceBefore } = input;
+  const receipt = await expectOwnerSentDirectly(
+    { wallet, chain },
+    { persona: minter, to: BADGES_ADDRESS, balanceBefore },
+  );
 
   const mints = parseEventLogs({
     abi: SocietyProtocolBadgesABI,
@@ -35,7 +29,7 @@ async function expectMintPaidByOwnerThroughAccount(
     logs: receipt.logs.filter((log) => isAddressEqual(log.address, BADGES_ADDRESS)),
   });
   expect(mints).toHaveLength(1);
-  expect(isAddressEqual(mints[0].args.operator, minter.address), "minted by the Light Account").toBe(true);
+  expect(isAddressEqual(mints[0].args.operator, minter.address)).toBe(true);
   expect(mints[0].args.from).toBe(zeroAddress);
   expect(isAddressEqual(mints[0].args.to, recipient)).toBe(true);
   expect(mints[0].args.id).toBe(badgeId);
@@ -52,8 +46,7 @@ test.describe("badge actions: mint", () => {
       const holder = me.holder!;
       expect(await chain.badgeBalance(holder.address, badge.id)).toBe(BigInt(1));
       expect(await chain.badgeTotalSupply(badge.id)).toBe(BigInt(1));
-      expect(await chain.balance(me.address), "the Light Account holds no ETH").toBe(BigInt(0));
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
 
       await pages.badge.open(badge.id);
       await pages.shell.connect();
@@ -78,9 +71,9 @@ test.describe("badge actions: mint", () => {
       await expect(pages.shell.transactionToast("success")).toContainText("Badge minted successfully");
       await expect(pages.shell.transactionToast("error")).toHaveCount(0);
 
-      await expectMintPaidByOwnerThroughAccount(
+      await expectMintDirect(
         { wallet, chain },
-        { minter: me, badgeId: badge.id, recipient: holder.address, ownerBalanceBefore },
+        { minter: me, badgeId: badge.id, recipient: holder.address, balanceBefore },
       );
 
       // On chain the holder has two units of a supply of two.
@@ -102,7 +95,7 @@ test.describe("badge actions: mint", () => {
       const me = await persona("badgeMinter");
       const badge = me.badge!;
       const holder = me.holder!;
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
 
       await pages.badge.open(badge.id);
       await pages.shell.connect();
@@ -118,19 +111,13 @@ test.describe("badge actions: mint", () => {
       wallet.clearRequests();
       await pages.badge.mintSubmit.click();
       await expect(pages.shell.transactionToast("success")).toBeVisible({ timeout: 60_000 });
-      await expectMintPaidByOwnerThroughAccount(
+      await expectMintDirect(
         { wallet, chain },
-        { minter: me, badgeId: badge.id, recipient: holder.address, ownerBalanceBefore },
+        { minter: me, badgeId: badge.id, recipient: holder.address, balanceBefore },
       );
       expect(await chain.badgeBalance(holder.address, badge.id)).toBe(BigInt(2));
       expect(await chain.badgeTotalSupply(badge.id)).toBe(BigInt(2));
 
-      // The page shows the new amount without a reload. The amounts come
-      // from the chain reads of useBadgeQuantities (balanceOf / totalSupply
-      // through wagmi's useReadContracts), whose query keys do not change
-      // when the holder list stays the same, so this holds only because the
-      // mint invalidates the badge contract's chain reads (it once
-      // invalidated the subgraph queries only, and the card kept "1 / 1").
       await expect(holderChip).toHaveText("2 / 2");
     },
   );

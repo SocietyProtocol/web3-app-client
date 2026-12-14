@@ -8,7 +8,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const E2E_DIR = path.resolve(HERE, "..", "..");
 export const REPO_DIR = path.resolve(E2E_DIR, "..");
-export const AA_STACK_DIR = path.join(E2E_DIR, "aa-stack");
 
 export const settings = JSON.parse(
   fs.readFileSync(path.join(E2E_DIR, "env", "hermetic.json"), "utf8"),
@@ -18,7 +17,7 @@ export const CHAIN_ID = settings.chainId;
 export const HOST = "127.0.0.1";
 
 // A run with several workers has one whole stack per worker: its own chain,
-// bundler, paymaster, fakes and app server, all reading the one app build.
+// fakes and app server, all reading the one app build.
 // Stack 0 is the only one in a run with one worker. Stack i uses every port
 // of stack 0 plus i * portStep, and its own directory for logs and state.
 /** The highest number of stacks, and so of workers. */
@@ -114,9 +113,6 @@ export const APP_BUILD_ENV = {
   // The app's fixed polling and retry waits, shortened for a chain that
   // mines at once (src/lib/e2e-timing.ts). Ignored by any build without the marker above.
   NEXT_PUBLIC_E2E_POLL_MS: "200",
-  // Test wallets that the app treats as members from before smart accounts
-  // (src/lib/e2e-legacy-accounts.ts). Ignored by any build without the marker.
-  NEXT_PUBLIC_E2E_LEGACY_ACCOUNTS: JSON.stringify(settings.legacyAccounts.pairs),
   NEXT_TELEMETRY_DISABLED: "1",
 };
 
@@ -125,27 +121,15 @@ export const APP_RUNTIME_ENV = {
   ...APP_BUILD_ENV,
   E2E_HERMETIC: "1",
   E2E_RPC_URL: URLS.anvil,
-  E2E_PIMLICO_UPSTREAM_URL: URLS.paymaster,
   E2E_FILEBASE_ENDPOINT: URLS.s3,
   // Where the app's /ipfs/<cid> image route fetches pictures: the fake S3's gateway path.
   E2E_IPFS_GATEWAY_URL: `${URLS.s3}/ipfs`,
-  // Any non-empty value turns the proxy on; with the override it is not sent.
-  PIMLICO_API_KEY: "e2e-hermetic-not-a-real-key",
-  PIMLICO_SPONSORSHIP_POLICY_ID: "",
   GRAPH_QUERY_GATEWAY_URL: `${URLS.subgraph}/graphql`,
   GRAPH_QUERY_GATEWAY_TOKEN: "e2e-hermetic-not-a-real-token",
   FILEBASE_KEY: "e2e-hermetic-key",
   FILEBASE_SECRET: "e2e-hermetic-secret",
   FILEBASE_BUCKET: "e2e-hermetic-bucket",
   KUBO_API_URL: "",
-  // The limits on sponsored profile creation (src/lib/aa/rate-limit.ts) are
-  // off in the suite's app: their defaults (one per visitor IP a day, one
-  // every five minutes app-wide) would refuse most of the tests that create
-  // a profile, and the wallet would pay or the test fail. The tests of the
-  // limits themselves start a second app server with real values
-  // (e2e/support/app-variant.ts, `appEnv` in e2e/fixtures.ts).
-  SPONSORED_PROFILES_PER_IP_PER_DAY: "0",
-  SPONSORED_PROFILE_INTERVAL_SECONDS: "0",
   // The /api/graphql budget is the production default (600 at once, ten a
   // second). Empty values keep it (src/lib/graphql-rate-limit-budget.ts) and,
   // being set, stop `next start` from taking a developer's .env.local value

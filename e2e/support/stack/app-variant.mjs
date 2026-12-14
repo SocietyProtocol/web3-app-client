@@ -5,7 +5,7 @@
 //
 // It serves the build in .next on the stack's `appVariant` port, with the
 // same runtime environment as the stack's own app (APP_RUNTIME_ENV) plus the
-// given values, so it talks to the same chain, bundler, paymaster and fakes.
+// given values, so it talks to the same chain and fakes.
 // Only server-side values can be given: anything compiled into the bundle
 // (NEXT_PUBLIC_*) is fixed by the build, and the E2E_* overrides are the
 // stack's. It stops on SIGTERM or SIGINT, and by itself within a second

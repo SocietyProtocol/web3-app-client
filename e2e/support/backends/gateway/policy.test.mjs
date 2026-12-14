@@ -120,13 +120,12 @@ describe("the gateway checks, as the gateway's own tests have them", () => {
 
 describe("the app's own filters", () => {
   it("the accounts directory search passes", async () => {
-    // Two queries: the old wallets to hide (an id_in lookup), then the search.
     const sent = await variablesOf(() => fetchUsers({ searchText: "ada lovelace" }));
     expect(JSON.stringify(sent.at(-1).where)).toContain("metadata_");
     for (const variables of sent) expect(answer("Users", variables)).toBeUndefined();
   });
 
-  it("the old-wallet lookup's id_in chunk is as long as the gateway allows, and no longer", () => {
+  it("the Users id_in chunk is as long as the gateway allows, and no longer", () => {
     const lookup = (length) => ({
       first: MAX_ID_IN,
       skip: 0,
@@ -138,7 +137,7 @@ describe("the app's own filters", () => {
     expect(answer("Users", lookup(MAX_ID_IN + 1))).toEqual(LIMITS);
   });
 
-  it("the recipient hints' one Users lookup for their Light Accounts passes", async () => {
+  it("batched Users id_in lookup passes", async () => {
     const sent = await variablesOf(() => fetchExistingUserIds([1, 2, 3, 4, 5].map(address)));
     expect(sent).toHaveLength(1);
     expect(answer("Users", sent[0])).toBeUndefined();

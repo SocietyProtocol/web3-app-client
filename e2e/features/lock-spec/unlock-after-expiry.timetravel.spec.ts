@@ -12,7 +12,7 @@ import {
   unlocksIn,
 } from "../../support/builders/lock-spec";
 import { LockSpecPage } from "../../support/pages/lock-spec";
-import { asked, expectNeverAskedToFundSocietyAccount, expectOwnerSentDirectly } from "../../support/write-route";
+import { expectOwnerSentDirectly } from "../../support/write-route";
 import { compactSpecAmount, shortDate } from "./steps";
 
 /**
@@ -23,13 +23,8 @@ import { compactSpecAmount, shortDate } from "./steps";
  * block after it is that far in the future: for the rest of this run on the
  * same stack, and for later runs against a stack that was left running. So
  * it is a `*.timetravel.spec.ts` file: the `hermetic-timetravel` project
- * runs those after every other project. After it, sponsored writes on that
- * stack no longer work: the mock paymaster dates its sponsorship by the wall
- * clock (validUntil = now + its window), the chain's blocks are later than
- * that, so the bundle reverts and alto resubmits it for ever. That includes
- * this test's own persona seeding, so it cannot run twice on one stack
- * (--repeat-each, a retry): restart a stack that was left running after
- * this file ran on it.
+ * runs those after every other project. Restart a stack that was left
+ * running after this file ran on it.
  *
  * The page decides between "Locked" and "Claimable" by the BROWSER's clock
  * (useCurrentLock compares the unlock time with Date.now()), the contract
@@ -40,17 +35,17 @@ test.describe("lock SPEC: after the lock has ended", () => {
   test(
     "N6: once the lock period is over the wallet claims its SPEC back with one transaction",
     { tag: ["@edge", "@owner-tx"] },
-    async ({ page, persona, pages, wallet, aa, chain, subgraph, seenText }) => {
+    async ({ page, persona, pages, wallet, chain, subgraph }) => {
       const lockSpec = new LockSpecPage(page);
       const me = await persona("fundedMember");
       const tiers = await lockParameters(chain);
       // The wallet's lock: the bronze amount for the shortest time the contract takes.
-      const lock = await lockAs(chain, me.ownerAddress, { amount: tiers.bronze, durationSeconds: tiers.minDuration });
-      const specBefore = await specBalance(chain, me.ownerAddress);
+      const lock = await lockAs(chain, me.address, { amount: tiers.bronze, durationSeconds: tiers.minDuration });
+      const specBefore = await specBalance(chain, me.address);
       const lockedBefore = await specBalance(chain, VIP_MANAGER_ADDRESS);
       const unlockAsWallet = () =>
         chain.public.simulateContract({
-          account: me.ownerAddress,
+          account: me.address,
           address: VIP_MANAGER_ADDRESS,
           abi: SocietyVipManagerABI,
           functionName: "unlock",
@@ -63,7 +58,7 @@ test.describe("lock SPEC: after the lock has ended", () => {
       await subgraph.sync();
       await unlockAsWallet();
       await page.clock.install({ time: new Date(Number(chainTime) * 1000) });
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
 
       await lockSpec.open("claim");
       await pages.shell.connect();
@@ -75,7 +70,6 @@ test.describe("lock SPEC: after the lock has ended", () => {
       await expect(lockSpec.simulationError).toHaveCount(0);
 
       wallet.clearRequests();
-      aa.clear();
       await lockSpec.claimSubmit.click();
       await expect(pages.shell.transactionToast("success")).toHaveText("Transaction successful!", { timeout: 60_000 });
       await expect(pages.shell.toast("error")).toHaveCount(0);
@@ -84,18 +78,16 @@ test.describe("lock SPEC: after the lock has ended", () => {
       // VIP manager: unlock().
       const receipt = await expectOwnerSentDirectly(
         { wallet, chain },
-        { persona: me, to: VIP_MANAGER_ADDRESS, ownerBalanceBefore },
+        { persona: me, to: VIP_MANAGER_ADDRESS, balanceBefore, data: unlockCall() },
       );
-      expect(asked(wallet.sendTransactionRequests()[0]).data?.toLowerCase()).toBe(unlockCall().toLowerCase());
-      expect(aa.calls, "nothing was sent to the sponsorship proxy").toHaveLength(0);
 
       // On chain: the lock is gone and the SPEC is back on the wallet.
       const unlocked = unlocksIn(receipt);
       expect(unlocked).toHaveLength(1);
-      expect(isAddressEqual(unlocked[0].user, me.ownerAddress), "unlocked for the wallet").toBe(true);
+      expect(isAddressEqual(unlocked[0].user, me.address), "unlocked for the wallet").toBe(true);
       expect(unlocked[0].amount).toBe(lock.amount);
-      expect((await currentLock(chain, me.ownerAddress)).amount).toBe(BigInt(0));
-      expect(await specBalance(chain, me.ownerAddress)).toBe(specBefore + lock.amount);
+      expect((await currentLock(chain, me.address)).amount).toBe(BigInt(0));
+      expect(await specBalance(chain, me.address)).toBe(specBefore + lock.amount);
       expect(await specBalance(chain, VIP_MANAGER_ADDRESS)).toBe(lockedBefore - lock.amount);
 
       // The page: nothing is locked any more, and nothing is left to claim.
@@ -103,8 +95,6 @@ test.describe("lock SPEC: after the lock has ended", () => {
       await expect(lockSpec.claimSubmit).toBeDisabled();
       await expect(lockSpec.claim).not.toContainText("Claimable");
       await expect(lockSpec.claim).toContainText("0 SPEC");
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Transaction successful!" });
     },
   );
 });

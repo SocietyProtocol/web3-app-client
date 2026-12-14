@@ -21,21 +21,20 @@ export const Profile = () => {
   );
 
   const wagmiReady = useWagmiReady();
-  const { address, isConnected } = useAccount();
+  const { address } = useAccount();
   const user = useUserQuery(address);
-  const isInitialMount = useRef(true);
+  const shownAddress = useRef(address);
 
-  // reset accountSetupOpen when user connects/disconnects or address changes
+  // Close the setup when the connected account goes away (disconnect or
+  // switching accounts). address is undefined while wagmi reconnects, so
+  // restoring the connection preserves setupOpen from the URL.
   useEffect(() => {
-    // Skip the initial mount to preserve setupOpen from URL
-    if (isInitialMount.current) {
-      isInitialMount.current = false;
-      return;
+    const previous = shownAddress.current;
+    shownAddress.current = address;
+    if (previous && previous.toLowerCase() !== address?.toLowerCase()) {
+      setAccountSetupOpen(false);
     }
-    // Close the setup whenever connection or address changes
-    // (covers connect, disconnect, and switching accounts)
-    setAccountSetupOpen(false);
-  }, [isConnected, address, setAccountSetupOpen]);
+  }, [address, setAccountSetupOpen]);
 
   const view = profileView({
     wagmiReady,

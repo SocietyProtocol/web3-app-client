@@ -5,11 +5,11 @@ import path from "node:path";
 import { PORTS, STACK_INDEX, STACK_LOG_DIR, URLS } from "../env/hermetic";
 
 /**
- * A second app server for one test: the suite's build, the stack's chain,
- * bundler, paymaster and fakes, and server settings of the test's own
+ * A second app server for one test: the suite's build, the stack's chain
+ * and fakes, and server settings of the test's own
  * (`test.use({ appEnv: { ... } })`, see e2e/fixtures.ts). For behaviour that
- * the stack's app has turned off because it would get in the way of the
- * other tests, such as the limits on sponsored profile creation.
+ * the stack's app has turned off or configured differently, such as tighter
+ * rate limits.
  *
  * It listens on the stack's `appVariant` port, so the workers of a run do
  * not collide, and it starts with empty in-memory counts: every test that
@@ -97,8 +97,8 @@ export async function startAppVariant(env: Record<string, string>): Promise<AppV
       throw new Error(`The second app server exited before it was ready.\n${variant.log()}`);
     }
     try {
-      const response = await fetch(`${URLS.appVariant}/api/aa/rpc`, { signal: AbortSignal.timeout(3_000) });
-      if (response.ok && ((await response.json()) as { configured?: boolean }).configured === true) break;
+      const response = await fetch(`${URLS.appVariant}/api/copywriting/governance`, { signal: AbortSignal.timeout(3_000) });
+      if (response.ok) break;
     } catch {
       // not listening yet
     }

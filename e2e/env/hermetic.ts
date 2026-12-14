@@ -1,12 +1,11 @@
 import { getAddress, isAddressEqual, type Address } from "viem";
 import { contracts } from "../../src/consts/contracts";
 import { GOVERNOR_BADGE_ID } from "../../src/consts/badges";
-import { ENTRY_POINT_V07 } from "../../src/lib/smart-account";
 import path from "node:path";
 import settings from "./hermetic.json";
 
 /**
- * Public settings of the hermetic layer (local chain, bundler, fakes and the
+ * Public settings of the hermetic layer (local chain, fakes and the
  * app, all on fixed local ports). The values live in hermetic.json so that
  * the stack launcher, which is plain Node, reads the same file.
  *
@@ -36,12 +35,10 @@ export function workersFromEnv(): number {
 
 export function stackPorts(index: number) {
   const offset = index * settings.stacks.portStep;
-  const { app, anvil, alto, paymaster, subgraph, s3, control, appVariant } = settings.ports;
+  const { app, anvil, subgraph, s3, control, appVariant } = settings.ports;
   return {
     app: app + offset,
     anvil: anvil + offset,
-    alto: alto + offset,
-    paymaster: paymaster + offset,
     subgraph: subgraph + offset,
     s3: s3 + offset,
     control: control + offset,
@@ -55,8 +52,6 @@ export function stackUrls(index: number) {
   return {
     app: url(ports.app),
     anvil: url(ports.anvil),
-    alto: url(ports.alto),
-    paymaster: url(ports.paymaster),
     subgraph: url(ports.subgraph),
     s3: url(ports.s3),
     control: url(ports.control),
@@ -97,24 +92,9 @@ export const STACK_LOG_DIR = stackLogDir(STACK_INDEX);
 export const TEST_ONLY_MNEMONIC = settings.TEST_ONLY_MNEMONIC.phrase;
 export const KEY_INDEX = settings.TEST_ONLY_MNEMONIC.indexes;
 
-/**
- * The test wallets the tested build treats as members from before smart
- * accounts: compiled into its legacy account map (NEXT_PUBLIC_E2E_LEGACY_ACCOUNTS,
- * see support/stack/config.mjs). `index` is the wallet's key index; both
- * addresses are lowercase. The `legacy` persona takes its wallets from here.
- */
-export const LEGACY_POOL: { index: number; wallet: Address; society: Address }[] = Object.entries(
-  settings.legacyAccounts.pairs,
-).map(([wallet, society], position) => ({
-  index: KEY_INDEX.legacyStart + position,
-  wallet: wallet.toLowerCase() as Address,
-  society: society.toLowerCase() as Address,
-}));
-
 export const BADGES_ADDRESS: Address = getAddress(settings.contracts.badges);
 /** The block the badges contract was deployed in. */
 export const BADGES_START_BLOCK = settings.contracts.badgesStartBlock;
-export const ENTRY_POINT_ADDRESS: Address = getAddress(settings.contracts.entryPointV07);
 export const COMMUNITY_REGISTRY_ADDRESS: Address = contracts.communityRegistry.sepolia;
 export const GOVERNOR_BADGE = GOVERNOR_BADGE_ID.sepolia;
 
@@ -134,7 +114,4 @@ export const BROWSER_RPC_HOST = settings.browserRpcHost;
 // repeated in hermetic.json. Fail loudly if they drift apart.
 if (!isAddressEqual(BADGES_ADDRESS, contracts.badges.sepolia)) {
   throw new Error("e2e/env/hermetic.json: contracts.badges differs from src/consts/contracts.ts");
-}
-if (!isAddressEqual(ENTRY_POINT_ADDRESS, ENTRY_POINT_V07)) {
-  throw new Error("e2e/env/hermetic.json: contracts.entryPointV07 differs from src/lib/smart-account.ts");
 }

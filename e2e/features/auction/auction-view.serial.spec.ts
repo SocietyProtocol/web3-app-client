@@ -303,7 +303,7 @@ test.describe("auction: the configured auction", () => {
       const { address: token, decimals, symbol } = auction.biddingToken;
       // The wallet holds five times the minimum bid of the bidding token.
       const balance = auction.minBid * BigInt(5);
-      await chain.setErc20Balance(token, me.ownerAddress, balance);
+      await chain.setErc20Balance(token, me.address, balance);
 
       await auctionPage.open();
       await expect(auctionPage.stat("Min Price")).toBeVisible();
@@ -354,7 +354,7 @@ test.describe("auction: the configured auction", () => {
       await expect(auctionPage.submit).toBeEnabled();
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
       expect(wallet.signatureRequests()).toHaveLength(0);
-      expect(await tokenBalance(chain, token, me.ownerAddress)).toBe(balance);
+      expect(await tokenBalance(chain, token, me.address)).toBe(balance);
     },
   );
 
@@ -378,11 +378,11 @@ test.describe("auction: the configured auction", () => {
       // reload (the page keeps what it read until something changes it).
       const bid = validBid(auction);
       const larger = { sellAmount: bid.sellAmount * BigInt(2), price: bid.price * BigInt(2) };
-      const first = await placeOrderAs(chain, auction, me.ownerAddress, bid);
-      const second = await placeOrderAs(chain, auction, me.ownerAddress, larger);
+      const first = await placeOrderAs(chain, auction, me.address, bid);
+      const second = await placeOrderAs(chain, auction, me.address, larger);
       await subgraph.overlay(
-        auctionOrder(auction, first.order, { user: me.ownerAddress, timestamp: first.timestamp }),
-        auctionOrder(auction, second.order, { user: me.ownerAddress, timestamp: second.timestamp }),
+        auctionOrder(auction, first.order, { user: me.address, timestamp: first.timestamp }),
+        auctionOrder(auction, second.order, { user: me.address, timestamp: second.timestamp }),
         auctionOrder(
           auction,
           { userId: BigInt(900_100), sellAmount: bid.sellAmount * BigInt(3), buyAmount: bid.buyAmount },

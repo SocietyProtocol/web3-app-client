@@ -21,10 +21,7 @@ import type { Persona } from "../personas";
  * (expired, signed for someone else).
  *
  * An invitation is an EIP-712 `Invite` message signed by the inviter's
- * WALLET key: the badges contract recovers the inviter with ECDSA, so the
- * inviter is always the owner wallet, never the Society address. The invitee
- * is whoever calls `acceptInvite`, which for a member is the Society address
- * (the Light Account).
+ * wallet key, and accepted by the invitee calling `acceptInvite`.
  *
  * The code is laid out the way the app parses it (src/utils/referralCode.ts),
  * but written here independently, so that a test of the app's generator does
@@ -135,31 +132,28 @@ export function acceptInviteCall(invite: InviteParts) {
 }
 
 /**
- * Seeds "the invitee accepted this invitation": `acceptInvite` from the
- * invitee's Society address, as a sponsored user operation sent straight to
- * the local paymaster (it spends none of a test's rate limit and deploys the
- * Light Account if needed). The subgraph fake has applied it on return.
+ * Seeds "the invitee accepted this invitation": `acceptInvite` sent directly
+ * from the invitee's wallet key. The subgraph fake has applied it on return.
  */
 export async function acceptInviteOnChain(
   deps: { chain: Chain; subgraph: SubgraphFake },
   input: { invite: InviteParts; invitee: Persona },
 ) {
-  const receipt = await deps.chain.sendSponsored(input.invitee.owner, [acceptInviteCall(input.invite)]);
+  const receipt = await deps.chain.sendFromAccount(input.invitee.account, acceptInviteCall(input.invite));
   await deps.subgraph.sync();
   return receipt;
 }
 
 /**
  * Seeds "inviter invited invitee": the inviter's wallet signs an invitation
- * for the invitee's Society address and the invitee accepts it. On chain
- * that is hasInvited[inviter.ownerAddress][invitee.address]. Returns the
- * invitation.
+ * for the invitee and the invitee accepts it. On chain that is
+ * hasInvited[inviter.address][invitee.address]. Returns the invitation.
  */
 export async function seedInvitation(
   deps: { chain: Chain; subgraph: SubgraphFake },
   input: { inviter: Persona; invitee: Persona },
 ): Promise<Invite> {
-  const invite = await signInvite(deps.chain, { inviter: input.inviter.owner, invitee: input.invitee.address });
+  const invite = await signInvite(deps.chain, { inviter: input.inviter.account, invitee: input.invitee.address });
   await acceptInviteOnChain(deps, { invite, invitee: input.invitee });
   return invite;
 }

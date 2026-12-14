@@ -1,6 +1,5 @@
 import { encodeFunctionData, isAddressEqual, parseEventLogs, type Address, type Hex, type TransactionReceipt } from "viem";
 import { SocietyProtocolBadgesABI } from "../../../src/abis/SocietyProtocolBadges";
-import { encodeExecute } from "../../../src/lib/smart-account";
 import { BADGES_ADDRESS } from "../../env/hermetic";
 
 /**
@@ -32,14 +31,6 @@ export function badgeMovementsIn(receipt: TransactionReceipt): BadgeMovement[] {
     badgeId: log.args.id,
     amount: log.args.value,
   }));
-}
-
-/**
- * The data of the transaction the owner wallet sends to its Light Account
- * for one call of the badges contract: execute(badges, 0, call).
- */
-export function throughAccount(call: Hex): Hex {
-  return encodeExecute({ to: BADGES_ADDRESS, value: BigInt(0), data: call });
 }
 
 /** mintToMultiple(recipients, badgeId, 1, "0x"): the call the Mint tab makes, in Single and in Batch mode. */

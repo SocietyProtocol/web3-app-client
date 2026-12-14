@@ -51,7 +51,7 @@ test.describe("referrals page", () => {
     async ({ persona, pages, page, context, chain, wallet, nextAccount }) => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       const me = await persona("member");
-      const invitee = chain.societyAddress(nextAccount().address);
+      const invitee = nextAccount().address;
       // A real invitation for this member from a wallet nobody knows. Signing it writes nothing.
       const invite = await signInvite(chain, { inviter: nextAccount(), invitee: me.address });
 

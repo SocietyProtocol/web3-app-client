@@ -1,6 +1,7 @@
+import { BADGES_ADDRESS } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
 import { BadgeCreateForm } from "../../support/pages/badge-create-form";
-import { expectNeverAskedToFundSocietyAccount, expectOwnerPaidThroughAccount } from "../../support/write-route";
+import { expectOwnerSentDirectly } from "../../support/write-route";
 import { IMAGE_REFUSED, PNG, TWO_MEGABYTES, badgeCreatedIn, uploads } from "./steps";
 
 /**
@@ -200,7 +201,7 @@ test.describe("badge creation: the form", () => {
   test(
     "I10: an expired upload signature is refused with its reason, and no transaction is asked for",
     { tag: ["@edge"] },
-    async ({ persona, pages, page, wallet, aa, chain, s3 }) => {
+    async ({ persona, pages, page, wallet, chain, s3 }) => {
       // The device clock is six minutes slow: the app stamps the upload
       // authentication with it, and the server takes signatures up to five
       // minutes old. This is the real /api/upload-metadata answering 401.
@@ -217,7 +218,6 @@ test.describe("badge creation: the form", () => {
       const nextBadgeId = await chain.read("nextTokenId");
       const uploadsBefore = uploads(await s3.requests()).length;
       wallet.clearRequests();
-      aa.clear();
       await form.finishButton.click();
       await expect(pages.shell.toast("error")).toHaveText("Message expired");
 
@@ -225,7 +225,6 @@ test.describe("badge creation: the form", () => {
       expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["ok"]);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
       expect(wallet.sendCallsRequests()).toHaveLength(0);
-      expect(aa.userOperations()).toHaveLength(0);
       expect(uploads(await s3.requests()).length, "nothing was pinned").toBe(uploadsBefore);
       expect(await chain.read("nextTokenId"), "no badge was created").toBe(nextBadgeId);
 
@@ -241,7 +240,7 @@ test.describe("badge creation: the form", () => {
   test(
     "I10: when pinning the metadata fails the error is shown, no transaction is asked for, and Finish works once storage is back",
     { tag: ["@edge", "@owner-tx"] },
-    async ({ persona, pages, page, wallet, aa, chain, s3, seenText }) => {
+    async ({ persona, pages, page, wallet, chain, s3 }) => {
       const me = await persona("fundedMember");
       const name = `E2E Second Try ${me.address.slice(2, 8)}`;
       const form = new BadgeCreateForm(page);
@@ -257,14 +256,12 @@ test.describe("badge creation: the form", () => {
       const nextBadgeId = await chain.read("nextTokenId");
       await s3.failNext(10, 500);
       wallet.clearRequests();
-      aa.clear();
       await form.finishButton.click();
       await expect(pages.shell.toast("error")).toHaveText("Server error occurred. Please try again later.");
 
       expect(wallet.signatureRequests().map((request) => request.outcome)).toEqual(["ok"]);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
       expect(wallet.sendCallsRequests()).toHaveLength(0);
-      expect(aa.userOperations()).toHaveLength(0);
       expect(await chain.read("nextTokenId"), "no badge was created").toBe(nextBadgeId);
       await expect(page.getByText(UPLOADING)).toBeHidden();
       await expect(pages.shell.toast("success")).toHaveCount(0);
@@ -273,20 +270,19 @@ test.describe("badge creation: the form", () => {
 
       // Storage is back: the same click now pins the metadata and creates the badge.
       await s3.failNext(0);
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
       await form.finishButton.click();
       await expect(pages.shell.toast("success").filter({ hasText: "Badge created successfully" })).toBeVisible({
         timeout: 60_000,
       });
-      const receipt = await expectOwnerPaidThroughAccount(
+      const receipt = await expectOwnerSentDirectly(
         { wallet, chain },
-        { persona: me, ownerBalanceBefore, signatures: 1 },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
       const created = badgeCreatedIn(receipt);
       expect(created.name).toBe(name);
       expect(await chain.read("nextTokenId"), "one badge was created").toBeGreaterThan(nextBadgeId);
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Badge created successfully" });
     },
   );
 });

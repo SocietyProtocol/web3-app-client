@@ -1,6 +1,8 @@
+import { decodeFunctionData } from "viem";
+import { SocietyProtocolBadgesABI } from "../../../src/abis/SocietyProtocolBadges";
+import { BADGES_ADDRESS } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
-import { badgesCallOf } from "../../support/aa/traffic";
-import { expectSponsoredThroughAccount } from "../../support/write-route";
+import { asked, expectOwnerSentDirectly } from "../../support/write-route";
 import { reachProfileSave } from "./steps";
 
 /**
@@ -13,11 +15,11 @@ import { reachProfileSave } from "./steps";
 test.describe("the wait for the subgraph", () => {
   test(
     "O20: while /api/graphql refuses the Status poll with 429, the wait honours Retry-After and gives up after two minutes; the write still ends in success",
-    { tag: ["@edge", "@sponsored"] },
-    async ({ page, persona, pages, wallet, aa, chain }) => {
+    { tag: ["@edge", "@owner-tx"] },
+    async ({ page, persona, pages, wallet, chain }) => {
       // The page's clock is ours from the start; until it is moved, time runs as usual.
       await page.clock.install();
-      const { me, newName } = await reachProfileSave({ persona, pages }, "member");
+      const { me, newName } = await reachProfileSave({ persona, pages }, "fundedMember");
 
       // The visitor's budget is used up for Status, as the route answers
       // then. Every other query goes through.
@@ -39,8 +41,8 @@ test.describe("the wait for the subgraph", () => {
         });
       });
 
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
-      aa.clear();
       await pages.profile.saveButton.click();
 
       // The wait starts once the transaction has its receipt. The second poll
@@ -65,12 +67,16 @@ test.describe("the wait for the subgraph", () => {
       await page.evaluate(() => fetch("/api/graphql", { method: "POST" }).then(() => undefined));
       expect(statusPolls).toHaveLength(pollsWhenDone);
 
-      // The write itself: sponsored, signatures only, and on chain.
-      const userOperation = await expectSponsoredThroughAccount(
-        { wallet, aa, chain },
-        { persona: me, ownerBalanceBefore: BigInt(0), signatures: 2 },
+      // The write itself: direct updateProfileURI from the wallet, and on chain.
+      await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
-      expect(badgesCallOf(userOperation).functionName).toBe("updateProfileURI");
+      const call = decodeFunctionData({
+        abi: SocietyProtocolBadgesABI,
+        data: asked(wallet.sendTransactionRequests()[0]).data!,
+      });
+      expect(call.functionName).toBe("updateProfileURI");
       expect(await chain.read("uri", [me.profile!.badgeId])).not.toBe(me.profile!.uri);
     },
   );

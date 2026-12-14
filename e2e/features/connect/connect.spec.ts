@@ -1,11 +1,12 @@
-import { isAddressEqual, type Address } from "viem";
 import { expect, test } from "../../fixtures";
+import { ConnectWalletPage, onlyRainbowAddress } from "../../support/pages/connect-wallet";
 
 test.describe("wallet connection", () => {
   test(
-    "B-1: connect through the picker; the account menu shows the Society address and the owner wallet",
+    "B-1: connect through the picker; the header shows the connected wallet address",
     { tag: ["@smoke"] },
-    async ({ pages, wallet, chain }) => {
+    async ({ page, pages, wallet }) => {
+      const connect = new ConnectWalletPage(page);
       await pages.shell.goto("/");
       await expect(pages.shell.connectButton).toBeVisible();
       expect(wallet.isConnected).toBe(false);
@@ -18,15 +19,14 @@ test.describe("wallet connection", () => {
       await expect(pages.shell.connectButton).toBeHidden();
       expect(wallet.isConnected).toBe(true);
       expect(wallet.requestsOf("eth_requestAccounts")).toHaveLength(1);
+      await expect(connect.accountButton).toHaveText(onlyRainbowAddress(wallet.address));
 
-      // An EOA's identity is its Light Account, not the wallet address.
-      const menu = await pages.shell.readAccountMenu();
-      const society = chain.societyAddress(wallet.address);
-      expect(menu.society, "Society address in the account menu").not.toBeNull();
-      expect(menu.owner, "owner wallet in the account menu").not.toBeNull();
-      expect(isAddressEqual(menu.society as Address, society)).toBe(true);
-      expect(isAddressEqual(menu.owner as Address, wallet.address)).toBe(true);
-      expect(isAddressEqual(society, wallet.address)).toBe(false);
+      // Clicking the header button opens RainbowKit's account dialog for this wallet.
+      await connect.accountButton.click();
+      await expect(connect.dialog).toBeVisible();
+      await expect(connect.disconnectButton).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(connect.dialog).toBeHidden();
 
       // Connecting asks for no signature and sends nothing.
       expect(wallet.signatureRequests()).toHaveLength(0);
@@ -40,7 +40,8 @@ test.describe("wallet connection", () => {
     test(
       "B-1: an EIP-6963 wallet is discovered, listed in the picker and connects",
       { tag: ["@core"] },
-      async ({ pages, wallet, chain }) => {
+      async ({ page, pages, wallet }) => {
+        const connect = new ConnectWalletPage(page);
         await pages.shell.goto("/");
         await pages.shell.connectButton.click();
         // Listed only because the page announced it through EIP-6963.
@@ -49,9 +50,7 @@ test.describe("wallet connection", () => {
         await pages.shell.walletOption.click();
 
         await expect(pages.shell.accountButton).toBeVisible();
-        const menu = await pages.shell.readAccountMenu();
-        expect(isAddressEqual(menu.society as Address, chain.societyAddress(wallet.address))).toBe(true);
-        expect(isAddressEqual(menu.owner as Address, wallet.address)).toBe(true);
+        await expect(connect.accountButton).toHaveText(onlyRainbowAddress(wallet.address));
         expect(wallet.requestsOf("eth_requestAccounts")).toHaveLength(1);
       },
     );

@@ -1,19 +1,15 @@
-import { isAddressEqual } from "viem";
+import { decodeFunctionData } from "viem";
+import { SocietyProtocolBadgesABI } from "../../../src/abis/SocietyProtocolBadges";
 import { BADGES_ADDRESS } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
-import { badgesCallOf, deploysSender } from "../../support/aa/traffic";
 import { cidOf } from "../../support/backends/s3";
 import { ProfileDetails } from "../../support/pages/profile-details";
-import { expectNeverAskedToFundSocietyAccount, expectSponsoredThroughAccount } from "../../support/write-route";
+import { asked, expectOwnerSentDirectly } from "../../support/write-route";
 
 /**
  * Editing one's own profile: /profile?edit=true swaps the profile for a
  * form with the avatar, the name and the bio. Saving pins the new metadata
- * and sends updateProfileURI, which Society sponsors: the wallet signs
- * twice and pays nothing.
- *
- * The update that is refused because the day's sponsored updates are used
- * up (D6) is in features/tx-failures/sponsorship-refused.spec.ts.
+ * and sends updateProfileURI directly from the wallet.
  */
 
 type UserQuery = {
@@ -29,10 +25,10 @@ const uploads = (requests: { method: string }[]) => requests.filter((request) =>
 
 test.describe("profile edit", () => {
   test(
-    "D3: a member changes name and bio, and the update is sponsored: two signatures, no transaction",
-    { tag: ["@smoke", "@sponsored"] },
-    async ({ persona, pages, page, wallet, aa, chain, s3, graphql, seenText }) => {
-      const me = await persona("member", { name: "Edith Before", bio: "The bio before the edit." });
+    "D3: a member changes name and bio, and the wallet sends updateProfileURI directly",
+    { tag: ["@smoke", "@owner-tx"] },
+    async ({ persona, pages, page, wallet, chain, s3, graphql }) => {
+      const me = await persona("fundedMember", { name: "Edith Before", bio: "The bio before the edit." });
       const badgeId = me.profile!.badgeId;
       const uriBefore = await chain.read("uri", [badgeId]);
       const newName = `Edith After ${me.address.slice(2, 8)}`;
@@ -55,9 +51,8 @@ test.describe("profile edit", () => {
       await pages.profile.editBioInput.fill(newBio);
       await expect(pages.profile.saveButton).toBeEnabled();
 
-      const ownerBalanceBefore = await chain.balance(me.ownerAddress);
+      const balanceBefore = await chain.balance(me.address);
       wallet.clearRequests();
-      aa.clear();
       await pages.profile.saveButton.click();
 
       // The app reports success, leaves the form and shows the new profile.
@@ -69,25 +64,21 @@ test.describe("profile edit", () => {
       await expect(new ProfileDetails(page).heading(newName)).toBeVisible();
       await expect(pages.shell.toast("error")).toHaveCount(0);
 
-      // Who paid: the wallet signed the upload authentication and the user
-      // operation, and was never asked for a transaction. Society paid.
-      const userOperation = await expectSponsoredThroughAccount(
-        { wallet, aa, chain },
-        { persona: me, ownerBalanceBefore, signatures: 2 },
+      // The wallet signed the upload authentication and sent updateProfileURI directly.
+      await expectOwnerSentDirectly(
+        { wallet, chain },
+        { persona: me, to: BADGES_ADDRESS, balanceBefore, signatures: 1 },
       );
-      // The Light Account exists since the profile was created: nothing is deployed.
-      expect(deploysSender(userOperation), "the update does not deploy the account").toBe(false);
-      const call = badgesCallOf(userOperation);
-      expect(isAddressEqual(call.to, BADGES_ADDRESS)).toBe(true);
-      expect(call.functionName).toBe("updateProfileURI");
-      expect(call.value).toBe(BigInt(0));
+      const sent = asked(wallet.sendTransactionRequests()[0]);
+      const decoded = decodeFunctionData({ abi: SocietyProtocolBadgesABI, data: sent.data! });
+      expect(decoded.functionName).toBe("updateProfileURI");
 
       // On chain the same profile badge points at the new metadata, which
-      // is what the app pinned and what the user operation carried.
+      // is what the app pinned and what the transaction carried.
       expect(await chain.profileBadgeId(me.address)).toBe(badgeId);
       const uriAfter = await chain.read("uri", [badgeId]);
       expect(uriAfter).not.toBe(uriBefore);
-      expect(call.args).toEqual([badgeId, uriAfter]);
+      expect(decoded.args).toEqual([badgeId, uriAfter]);
       expect(await s3.getJson(cidOf(uriAfter))).toMatchObject({ name: newName, bio: newBio });
 
       // The subgraph has the new values, and so has the page after a reload.
@@ -97,15 +88,13 @@ test.describe("profile edit", () => {
       await page.reload();
       await expect(pages.profile.details).toContainText(newName);
       await expect(pages.profile.details).toContainText(newBio);
-
-      await expectNeverAskedToFundSocietyAccount(seenText, me, { saw: "Transaction successful!" });
     },
   );
 
   test(
     "D4: Cancel leaves the edit form without saving, and the next edit starts from the saved values",
     { tag: ["@edge"] },
-    async ({ persona, pages, page, wallet, aa, chain, s3 }) => {
+    async ({ persona, pages, page, wallet, chain, s3 }) => {
       const me = await persona("member", { name: "Cara Cancel", bio: "Stays as it is." });
       const uriBefore = await chain.read("uri", [me.profile!.badgeId]);
 
@@ -115,7 +104,6 @@ test.describe("profile edit", () => {
       await expect(pages.profile.editNameInput).toHaveValue("Cara Cancel");
 
       wallet.clearRequests();
-      aa.clear();
       const uploadsBefore = uploads(await s3.requests()).length;
       await pages.profile.editNameInput.fill("Changed my mind");
       await pages.profile.editBioInput.fill("Never saved.");
@@ -138,7 +126,6 @@ test.describe("profile edit", () => {
       // Nothing was signed, uploaded or sent, and the chain is as before.
       expect(wallet.signatureRequests()).toHaveLength(0);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect(aa.userOperations()).toHaveLength(0);
       expect(uploads(await s3.requests())).toHaveLength(uploadsBefore);
       expect(await chain.read("uri", [me.profile!.badgeId])).toBe(uriBefore);
     },
@@ -147,7 +134,7 @@ test.describe("profile edit", () => {
   test(
     "D4: the browser's Back leaves the edit form, Forward returns to it, and a reload stays in it",
     { tag: ["@edge"] },
-    async ({ persona, pages, page, wallet, aa, chain }) => {
+    async ({ persona, pages, page, wallet, chain }) => {
       const me = await persona("member", { name: "Bella Back", bio: "Uses the browser's buttons." });
       const uriBefore = await chain.read("uri", [me.profile!.badgeId]);
 
@@ -156,7 +143,6 @@ test.describe("profile edit", () => {
       await pages.profile.startEditing();
       await expect(page).toHaveURL(/[?&]edit=true/);
       wallet.clearRequests();
-      aa.clear();
       await pages.profile.editNameInput.fill("Typed, then left");
 
       // Back: the profile, unchanged.
@@ -182,7 +168,6 @@ test.describe("profile edit", () => {
 
       expect(wallet.signatureRequests()).toHaveLength(0);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect(aa.userOperations()).toHaveLength(0);
       expect(await chain.read("uri", [me.profile!.badgeId])).toBe(uriBefore);
     },
   );
@@ -190,7 +175,7 @@ test.describe("profile edit", () => {
   test(
     "D7: on the wrong network the edit form gives way to a prompt to switch, with a way back to the profile",
     { tag: ["@edge"] },
-    async ({ persona, pages, page, wallet, aa, chain }) => {
+    async ({ persona, pages, page, wallet, chain }) => {
       const me = await persona("member", { name: "Nora Network", bio: "Changes network while editing." });
       const profile = new ProfileDetails(page);
       const uriBefore = await chain.read("uri", [me.profile!.badgeId]);
@@ -200,7 +185,6 @@ test.describe("profile edit", () => {
       await pages.profile.startEditing();
       await pages.profile.editNameInput.fill("Typed on Sepolia");
       wallet.clearRequests();
-      aa.clear();
 
       // The user changes network in the wallet (mainnet; the app runs on Sepolia).
       await wallet.setChainId(1);
@@ -236,7 +220,6 @@ test.describe("profile edit", () => {
       // Nothing was signed or sent on the way.
       expect(wallet.signatureRequests()).toHaveLength(0);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect(aa.userOperations()).toHaveLength(0);
       expect(await chain.read("uri", [me.profile!.badgeId])).toBe(uriBefore);
     },
   );

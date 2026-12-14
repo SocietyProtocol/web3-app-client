@@ -70,17 +70,14 @@ test.describe("communities: the list", () => {
     async ({ page, persona, pages, subgraph }) => {
       const list = new CommunitiesPage(page);
       const me = await persona("member");
-      const [managed, joined, foreign, fromWallet] = [9_000_201, 9_000_202, 9_000_203, 9_000_204];
+      const [managed, joined, foreign] = [9_000_201, 9_000_202, 9_000_203];
       await subgraph.overlay(
-        // Managed by the member's Society address, which is also a member of it.
+        // Managed by the member, who is also a member of it.
         listedCommunity({ id: managed, name: "J2 Mine To Manage", manager: me.address, tier: "gold", memberCount: 1 }),
         // The member belongs to it; somebody else manages it.
         listedCommunity({ id: joined, name: "J2 Just A Member", tier: "silver", memberCount: 2 }),
         // Nothing to do with the member.
         listedCommunity({ id: foreign, name: "J2 Somebody Else's", tier: "bronze", memberCount: 3 }),
-        // Managed by the member's wallet, as a community made before the
-        // move to Society addresses is. The member is not a member of it.
-        listedCommunity({ id: fromWallet, name: "J2 From My Wallet", manager: me.ownerAddress, tier: "gold" }),
         link("User", me.address, "communities", [String(managed), String(joined)]),
       );
 
@@ -88,7 +85,7 @@ test.describe("communities: the list", () => {
       await pages.shell.connect();
 
       // All Communities: every one of them, whoever they belong to.
-      for (const id of [managed, joined, foreign, fromWallet]) await expect(list.card(id)).toBeVisible();
+      for (const id of [managed, joined, foreign]) await expect(list.card(id)).toBeVisible();
       await expect(list.myTab).toBeEnabled();
 
       // My Communities: the two the member is a member of.
@@ -96,24 +93,21 @@ test.describe("communities: the list", () => {
       await expect(list.myTab).toHaveAttribute("aria-selected", "true");
       await expect(page).toHaveURL(/[?&]tab=my-communities(&|$)/);
       await expect(list.card(foreign)).toHaveCount(0);
-      await expect(list.card(fromWallet)).toHaveCount(0);
       await expect(list.card(managed)).toBeVisible();
       await expect(list.card(joined)).toBeVisible();
       await expect(list.managedOnlySwitch).not.toBeChecked();
 
-      // "Only communities that I manage": the ones managed by the Society
-      // address or by the wallet behind it.
+      // "Only communities that I manage": the one managed by the member.
       await list.managedOnlySwitch.check();
       await expect(page).toHaveURL(/[?&]managed=true(&|$)/);
       await expect(list.card(joined)).toHaveCount(0);
       await expect(list.card(foreign)).toHaveCount(0);
       await expect(list.card(managed)).toBeVisible();
-      await expect(list.card(fromWallet)).toBeVisible();
 
       // Back to All: the switch is gone and its choice forgotten.
       await list.allTab.click();
       await expect(list.managedOnlySwitch).toHaveCount(0);
-      for (const id of [managed, joined, foreign, fromWallet]) await expect(list.card(id)).toBeVisible();
+      for (const id of [managed, joined, foreign]) await expect(list.card(id)).toBeVisible();
       await list.myTab.click();
       await expect(list.managedOnlySwitch).not.toBeChecked();
       await expect(list.card(joined)).toBeVisible();

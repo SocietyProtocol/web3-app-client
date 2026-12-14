@@ -42,11 +42,11 @@ test.describe("wrong network", () => {
       await expect(pages.badgeCreate.heading).toBeHidden();
       await expect(pages.shell.connectPrompt).toBeHidden();
 
-      // In this state the header button opens the list of networks, not the account menu.
+      // In this state the header button opens the list of networks, not the account dialog.
       await connect.accountButton.click();
       await expect(connect.dialog).toBeVisible();
       await expect(connect.chainOption(CHAIN_ID)).toBeVisible();
-      await expect(connect.accountMenu).toBeHidden();
+      await expect(connect.disconnectButton).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(connect.dialog).toBeHidden();
 
@@ -97,9 +97,10 @@ test.describe("wrong network", () => {
       expect(wallet.signatureRequests()).toHaveLength(0);
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
 
-      // With the network right again, the header button is the account menu.
+      // With the network right again, the header button opens the account dialog.
       await connect.accountButton.click();
-      await expect(connect.accountMenu).toBeVisible();
+      await expect(connect.dialog).toBeVisible();
+      await expect(connect.disconnectButton).toBeVisible();
     },
   );
 

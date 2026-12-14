@@ -1,3 +1,5 @@
+import { encodeFunctionData } from "viem";
+import { SocietyProtocolBadgesABI } from "../../../src/abis/SocietyProtocolBadges";
 import { URLS as APP_URLS } from "../../../src/consts/urls";
 import { expect, test } from "../../fixtures";
 import { ShellNavigationPage, readCopy } from "../../support/pages/shell-navigation";
@@ -262,27 +264,34 @@ test.describe("home", () => {
   );
 
   test(
-    "A9: a member is not offered \"Claim your account\" while the wallet is still being read",
+    "A9: a member is not offered \"Claim your account\" while the profile is still being read",
     { tag: ["@edge"] },
     async ({ page, persona, pages, network }) => {
       const nav = new ShellNavigationPage(page);
       const me = await persona("member");
-      // The app reads the wallet's code to decide which identity applies.
-      // Keep that read open: this is the moment right after connecting.
-      const codeRead = network.holdRpc({ method: "eth_getCode" });
+      // The home page reads profileBadgeId(address) on chain to decide whether
+      // the connected wallet already has a profile. Keep that read open right
+      // after connecting.
+      const profileRead = network.holdRpc({
+        method: "eth_call",
+        dataIncludes: encodeFunctionData({
+          abi: SocietyProtocolBadgesABI,
+          functionName: "profileBadgeId",
+          args: [me.address],
+        }),
+      });
 
       await page.goto("/");
       await pages.shell.connectButton.click();
       await pages.shell.walletOption.click();
-      await expect.poll(() => codeRead.hits()).toBeGreaterThan(0);
+      await expect.poll(() => profileRead.hits()).toBeGreaterThan(0);
       await expect(nav.homeConnectButton).toHaveCount(0);
 
-      // While the code is read, useOutpostAccount reports a connected wallet
-      // without an address. That is not "no profile": the card must not
-      // offer "Claim your account" to a member before the read returns.
+      // While profileBadgeId is still loading, the card must not offer
+      // "Claim your account" to a member before the read returns.
       await expect(nav.claimAccountButton).toHaveCount(0);
 
-      codeRead.release();
+      profileRead.release();
       await expect(pages.shell.accountButton).toContainText(me.profile!.name);
       await expect(nav.checkProfileButton).toBeVisible();
     },

@@ -27,6 +27,7 @@
     "test:e2e:gateway-snapshot": "node e2e/support/backends/gateway/refresh.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-kms": "^3.1189.0",
     "@aws-sdk/client-s3": "^3.1127.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",

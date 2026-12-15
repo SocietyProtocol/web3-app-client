@@ -18,12 +18,14 @@ interface UseAcceptInvitationMutationParams {
   onSuccess?: (receipt: TransactionReceipt) => void;
   onError?: (error: unknown) => void;
   args?: AcceptInvitationData;
+  enabled?: boolean;
 }
 
 export const useAcceptInvitationMutation = ({
   onSuccess,
   onError,
   args,
+  enabled = true,
 }: UseAcceptInvitationMutationParams) => {
   const { address } = useAccount();
   return useTransaction({
@@ -33,6 +35,7 @@ export const useAcceptInvitationMutation = ({
     args: args
       ? [args.inviter, args.nonce, args.expiry, args.signature]
       : undefined,
+    enabled,
     successMessage: "Invitation accepted successfully",
     errorMessage: "Failed to accept invitation",
     queryKeysToInvalidateOnSuccess: [

@@ -1,7 +1,7 @@
 "use client";
 
 import { AccountSetupWizard } from "@/components/AccountSetup/AccountSetupWizard";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import { useWagmiReady } from "@/atoms/wagmiReady";
 import { AccountDetails } from "@/components/AccountSetup/AccountDetails";
@@ -19,6 +19,11 @@ export const Profile = () => {
     "setupOpen",
     parseAsBoolean.withDefault(false),
   );
+  // Keeps the setup wizard mounted across profile creation when a post-profile
+  // step (e.g. referral invitation acceptance) is still running for this address.
+  const [wizardMountedForAddress, setWizardMountedForAddress] = useState<
+    string | null
+  >(null);
 
   const wagmiReady = useWagmiReady();
   const { address } = useAccount();
@@ -35,6 +40,17 @@ export const Profile = () => {
       setAccountSetupOpen(false);
     }
   }, [address, setAccountSetupOpen]);
+
+  const handleWizardStayMounted = useCallback(() => {
+    if (address) {
+      setWizardMountedForAddress(address.toLowerCase());
+    }
+  }, [address]);
+
+  const handleWizardComplete = useCallback(() => {
+    setWizardMountedForAddress(null);
+    void setAccountSetupOpen(false);
+  }, [setAccountSetupOpen]);
 
   const view = profileView({
     wagmiReady,
@@ -60,10 +76,18 @@ export const Profile = () => {
     );
   }
 
+  const keepWizardMounted = Boolean(
+    accountSetupOpen &&
+      address &&
+      wizardMountedForAddress === address.toLowerCase(),
+  );
+  const showWizard =
+    keepWizardMounted || (!user.data?.profile && accountSetupOpen);
+
   return (
     <ErrorBoundary>
       <ContentGuard
-        requireNetwork={!user.data?.profile}
+        requireNetwork={!user.data?.profile || showWizard}
         keepMountedOnWrongNetwork
         requireAccount={!accountSetupOpen}
         sx={{
@@ -72,13 +96,14 @@ export const Profile = () => {
           overflow: "hidden",
         }}
       >
-        {user.data?.profile ? (
+        {showWizard ? (
+          <AccountSetupWizard
+            onStayMounted={handleWizardStayMounted}
+            onComplete={handleWizardComplete}
+          />
+        ) : user.data?.profile ? (
           <AccountDetails />
-        ) : (
-          accountSetupOpen && (
-            <AccountSetupWizard onComplete={() => setAccountSetupOpen(false)} />
-          )
-        )}
+        ) : null}
       </ContentGuard>
     </ErrorBoundary>
   );

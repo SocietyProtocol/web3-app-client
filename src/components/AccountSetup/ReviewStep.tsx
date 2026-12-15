@@ -1,11 +1,12 @@
-import { Stack, Typography } from "@mui/material";
+import { Chip, Stack, Typography } from "@mui/material";
 import { useAccount } from "wagmi";
 import { UserCard } from "../User/UserCard";
 import { useAccountSetup } from "./AccountSetupContext";
 import { useWatch } from "react-hook-form";
+import { truncateAddress } from "@/utils/string";
 
 export const ReviewStep = () => {
-  const { form, username } = useAccountSetup();
+  const { form, username, parsedReferral } = useAccountSetup();
   const { address } = useAccount();
 
   const formValues = useWatch({ control: form.control });
@@ -34,6 +35,16 @@ export const ReviewStep = () => {
         bio={formValues.bio || "Your bio goes here."}
         showAddress
       />
+
+      {parsedReferral && (
+        <Chip
+          size="small"
+          color="primary"
+          variant="outlined"
+          label={`Referral code attached (invited by ${truncateAddress(parsedReferral.inviter)})`}
+          data-testid="onboarding-referral-summary"
+        />
+      )}
     </Stack>
   );
 };

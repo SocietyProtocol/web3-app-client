@@ -3,6 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { bytesToHex } from "viem";
+import { mnemonicToAccount } from "viem/accounts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -110,6 +112,7 @@ export const APP_BUILD_ENV = {
   NEXT_PUBLIC_HERO_VIDEO_URL: "",
   NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "",
   NEXT_PUBLIC_POSTHOG_HOST: "",
+  NEXT_PUBLIC_SPONSORSHIP_ENABLED: "",
   // The app's fixed polling and retry waits, shortened for a chain that
   // mines at once (src/lib/e2e-timing.ts). Ignored by any build without the marker above.
   NEXT_PUBLIC_E2E_POLL_MS: "200",
@@ -137,6 +140,19 @@ export const APP_RUNTIME_ENV = {
   // app server (graphqlBudgetEnv in e2e/support/graphql-limit.ts).
   GRAPHQL_RATE_LIMIT_BURST: "",
   GRAPHQL_RATE_LIMIT_PER_SECOND: "",
+  SPONSORSHIP_ENABLED: "",
+  RELAY_KMS_KEY_ID: "",
+  RELAY_AWS_REGION: "",
+  RELAY_AWS_ACCESS_KEY_ID: "",
+  RELAY_AWS_SECRET_ACCESS_KEY: "",
+  RELAY_AWS_SESSION_TOKEN: "",
+  RELAY_REQUIRE_INVITE: "",
+  RELAY_INVITER_MIN_AGE_DAYS: "",
+  RELAY_INVITER_DAILY_CAP: "",
+  RELAY_DAILY_BUDGET_WEI: "",
+  // Deterministic Anvil test account #0 key (from the public test-only mnemonic
+  // in hermetic.json). Sponsorship remains disabled unless SPONSORSHIP_ENABLED=true.
+  E2E_RELAYER_PRIVATE_KEY: bytesToHex(mnemonicToAccount(settings.TEST_ONLY_MNEMONIC.phrase, { addressIndex: 0 }).getHdKey().privateKey),
   PORT: String(PORTS.app),
   HOSTNAME: HOST,
 };

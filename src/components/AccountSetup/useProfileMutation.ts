@@ -15,8 +15,17 @@ import { useProfileId } from "@/data/users/useProfileId";
 import { capturePostHogEvent } from "@/lib/posthog";
 import { PREVIEW_METADATA_URI } from "@/lib/payment-label";
 import { NAME_MATCH_QUERY_KEY_PREFIX } from "@/data/community-members/queryKeys";
+import { type RelayInvitePayload } from "@/lib/relay-typed-data";
 
-export const useProfileMutation = (overrideAddress?: Address) => {
+export interface UseProfileMutationOptions {
+  relayInvite?: RelayInvitePayload;
+}
+
+export const useProfileMutation = (
+  overrideAddress?: Address,
+  options?: UseProfileMutationOptions,
+) => {
+  const relayInvite = options?.relayInvite;
   const contractAddress = useChainVar(contracts.badges);
   const { address } = useAccount();
   const userAddress = overrideAddress || address;
@@ -86,6 +95,7 @@ export const useProfileMutation = (overrideAddress?: Address) => {
 
   const transaction = useTransaction({
     preview,
+    relayInvite: profileId === undefined ? relayInvite : undefined,
     queryKeysToInvalidateOnSuccess: [
       ["user", userAddress?.toLowerCase()],
       ["users"],
@@ -135,6 +145,7 @@ export const useProfileMutation = (overrideAddress?: Address) => {
         ...data,
       });
 
+      const trimmedName = data.name?.trim();
       await transaction.execute({
         address: contractAddress,
         abi: SocietyProtocolBadgesABI,
@@ -143,9 +154,15 @@ export const useProfileMutation = (overrideAddress?: Address) => {
           user.data?.profile?.id !== undefined
             ? [BigInt(user.data?.profile?.id), ipfsData.uri]
             : [ipfsData.uri],
+        relayInvite: profileExists ? undefined : relayInvite,
+        previewLabel: profileExists
+          ? "Update profile"
+          : trimmedName
+            ? `Create profile '${trimmedName}'`
+            : "Create profile",
       });
     },
-    [user, uploadIpfsResult, transaction, contractAddress],
+    [user, uploadIpfsResult, transaction, contractAddress, relayInvite],
   );
 
   const reset = useCallback(() => {

@@ -3,6 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { bytesToHex } from "viem";
+import { mnemonicToAccount } from "viem/accounts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -140,7 +142,17 @@ export const APP_RUNTIME_ENV = {
   GRAPHQL_RATE_LIMIT_PER_SECOND: "",
   SPONSORSHIP_ENABLED: "",
   RELAY_KMS_KEY_ID: "",
-  E2E_RELAYER_PRIVATE_KEY: "",
+  RELAY_AWS_REGION: "",
+  RELAY_AWS_ACCESS_KEY_ID: "",
+  RELAY_AWS_SECRET_ACCESS_KEY: "",
+  RELAY_AWS_SESSION_TOKEN: "",
+  RELAY_REQUIRE_INVITE: "",
+  RELAY_INVITER_MIN_AGE_DAYS: "",
+  RELAY_INVITER_DAILY_CAP: "",
+  RELAY_DAILY_BUDGET_WEI: "",
+  // Deterministic Anvil test account #0 key (from the public test-only mnemonic
+  // in hermetic.json). Sponsorship remains disabled unless SPONSORSHIP_ENABLED=true.
+  E2E_RELAYER_PRIVATE_KEY: bytesToHex(mnemonicToAccount(settings.TEST_ONLY_MNEMONIC.phrase, { addressIndex: 0 }).getHdKey().privateKey),
   PORT: String(PORTS.app),
   HOSTNAME: HOST,
 };

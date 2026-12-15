@@ -4,6 +4,7 @@ import {
   handleRelayHealth,
   handleRelayPost,
 } from "@/lib/relay";
+import { getRelayLimitStore } from "@/lib/relay-limits";
 
 export const runtime = "nodejs";
 
@@ -77,6 +78,17 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const ip = clientIp(request.headers);
+  const ipRateCheck = getRelayLimitStore().takeIpRequest(ip);
+  if (!ipRateCheck.ok) {
+    return jsonError(
+      ipRateCheck.status,
+      ipRateCheck.code,
+      ipRateCheck.message,
+      { "retry-after": String(ipRateCheck.retryAfterSeconds) },
+    );
+  }
+
   const contentType = request.headers.get("content-type") || "";
   if (!contentType.toLowerCase().startsWith("application/json")) {
     return jsonError(415, -32600, "Relay requests must use application/json");
@@ -99,7 +111,7 @@ export async function POST(request: Request) {
   const result = await handleRelayPost({
     body: parsedJson,
     dryRun,
-    ip: clientIp(request.headers),
+    ip,
   });
 
   return jsonResponse(

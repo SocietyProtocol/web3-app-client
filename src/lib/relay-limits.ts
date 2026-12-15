@@ -7,16 +7,22 @@ import { type RelayAction } from "@/lib/relay-typed-data";
 export const RELAY_RATE_LIMITED_CODE = -32005;
 export const RELAY_BUDGET_EXHAUSTED_CODE = -32000;
 
+const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const APP_CREATE_KEY = "app:createProfile";
+const APP_ACCEPT_INVITE_KEY = "app:acceptInvite";
 
 export type RelayLimitConfig = {
+  requestsPerIpPerMinute: number;
   createPerIpDaily: number;
   createAppCapacity: number;
   createAppWindowMs: number;
   inviterDailyCap: number;
   updatePerUserDaily: number;
   acceptInvitePerUserDaily: number;
+  acceptInvitePerIpDaily: number;
+  acceptInviteAppCapacity: number;
+  acceptInviteAppWindowMs: number;
   dailyBudgetWei: bigint;
 };
 
@@ -54,6 +60,10 @@ export function readRelayLimitConfig(
   env: Record<string, string | undefined> = process.env,
 ): RelayLimitConfig {
   return {
+    requestsPerIpPerMinute: parsePositiveInt(
+      env.RELAY_IP_REQUESTS_PER_MINUTE,
+      60,
+    ),
     createPerIpDaily: parsePositiveInt(env.RELAY_CREATE_PER_IP_DAILY, 3),
     createAppCapacity: parsePositiveInt(env.RELAY_CREATE_APP_CAPACITY, 3),
     createAppWindowMs: parsePositiveInt(
@@ -66,6 +76,19 @@ export function readRelayLimitConfig(
     acceptInvitePerUserDaily: parsePositiveInt(
       env.RELAY_ACCEPT_INVITE_PER_USER_DAILY,
       5,
+    ),
+    acceptInvitePerIpDaily: parsePositiveInt(
+      env.RELAY_ACCEPT_INVITE_PER_IP_DAILY,
+      5,
+    ),
+    acceptInviteAppCapacity: parsePositiveInt(
+      env.RELAY_ACCEPT_INVITE_APP_CAPACITY,
+      5,
+    ),
+    acceptInviteAppWindowMs: parsePositiveInt(
+      env.RELAY_ACCEPT_INVITE_APP_WINDOW_MS,
+      15 * 60 * 1000,
+      { min: 1_000, max: DAY_MS },
     ),
     dailyBudgetWei: parseNonNegativeBigInt(
       env.RELAY_DAILY_BUDGET_WEI,
@@ -85,7 +108,7 @@ export type LimitRefusal = {
 export type LimitCheckResult = { ok: true } | LimitRefusal;
 
 export type LimitConsumeResult =
-  | { ok: true; release: () => void }
+  | { ok: true; release: (releaseAt?: number) => void }
   | LimitRefusal;
 
 export type BudgetReserveResult =
@@ -107,15 +130,23 @@ type BudgetEntry = {
 };
 
 export class RelayLimitStore {
+  private readonly requestsByIp: TokenBucketLimiter;
   private readonly createByIp: TokenBucketLimiter;
   private readonly createAppWide: TokenBucketLimiter;
   private readonly createByInviter: TokenBucketLimiter;
   private readonly updateByUser: TokenBucketLimiter;
   private readonly acceptInviteByUser: TokenBucketLimiter;
+  private readonly acceptInviteByIp: TokenBucketLimiter;
+  private readonly acceptInviteByInviter: TokenBucketLimiter;
+  private readonly acceptInviteAppWide: TokenBucketLimiter;
   private readonly budgetEntries: BudgetEntry[] = [];
   private nextBudgetId = 1;
 
   constructor(private readonly config: RelayLimitConfig) {
+    this.requestsByIp = new TokenBucketLimiter(
+      config.requestsPerIpPerMinute,
+      MINUTE_MS,
+    );
     this.createByIp = new TokenBucketLimiter(config.createPerIpDaily, DAY_MS);
     this.createAppWide = new TokenBucketLimiter(
       config.createAppCapacity,
@@ -133,6 +164,39 @@ export class RelayLimitStore {
       config.acceptInvitePerUserDaily,
       DAY_MS,
     );
+    this.acceptInviteByIp = new TokenBucketLimiter(
+      config.acceptInvitePerIpDaily,
+      DAY_MS,
+    );
+    this.acceptInviteByInviter = new TokenBucketLimiter(
+      config.inviterDailyCap,
+      DAY_MS,
+    );
+    this.acceptInviteAppWide = new TokenBucketLimiter(
+      config.acceptInviteAppCapacity,
+      config.acceptInviteAppWindowMs,
+    );
+  }
+
+  /**
+   * Lightweight per-IP HTTP request rate limit applied at the top of
+   * `POST /api/relay` (both dryRun and submit) to bound RPC/GraphQL amplification.
+   */
+  takeIpRequest(ip: string, now = Date.now()): LimitCheckResult {
+    const key = ipSubnetKey(ip);
+    if (!key) return { ok: true };
+    if (this.requestsByIp.take(key, now)) return { ok: true };
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil(this.requestsByIp.msUntilToken(key, now) / 1000),
+    );
+    return {
+      ok: false,
+      status: 429,
+      code: RELAY_RATE_LIMITED_CODE,
+      message: "Too many requests",
+      retryAfterSeconds,
+    };
   }
 
   private bucketPlan(input: RelayLimitInput): Array<{
@@ -182,17 +246,44 @@ export class RelayLimitStore {
       ];
     }
 
-    return [
+    // acceptInvite: layered per-user, per-IP /64, per-inviter, and app-wide protection
+    const plan: Array<{
+      limiter: TokenBucketLimiter;
+      key: string;
+      message: string;
+    }> = [
       {
         limiter: this.acceptInviteByUser,
         key: userKey,
         message: "Daily sponsored invitation limit reached",
       },
     ];
+    if (subnet) {
+      plan.push({
+        limiter: this.acceptInviteByIp,
+        key: subnet,
+        message: "Daily sponsored invitation limit reached",
+      });
+    }
+    if (input.inviter) {
+      plan.push({
+        limiter: this.acceptInviteByInviter,
+        key: input.inviter.toLowerCase(),
+        message: "Daily sponsored referral limit reached for this inviter",
+      });
+    }
+    plan.push({
+      limiter: this.acceptInviteAppWide,
+      key: APP_ACCEPT_INVITE_KEY,
+      message:
+        "Sponsored invitation limit reached, try again in a few minutes",
+    });
+    return plan;
   }
 
   /**
-   * Read-only availability check (used by `?dryRun=1`). Never spends tokens.
+   * Read-only availability check (used by `?dryRun=1` and pre-simulation check).
+   * Never spends tokens.
    */
   checkActionLimits(input: RelayLimitInput): LimitCheckResult {
     const now = input.now ?? Date.now();
@@ -216,7 +307,7 @@ export class RelayLimitStore {
 
   /**
    * Atomically consumes one token from every bucket required for `input`.
-   * Must ONLY be called after the user's EIP-712 signature has been verified!
+   * Must ONLY be called after the user's EIP-712 signature AND simulation pass!
    * If any bucket refuses, tokens taken earlier in this call are returned.
    */
   consumeActionLimits(input: RelayLimitInput): LimitConsumeResult {
@@ -334,11 +425,15 @@ export class RelayLimitStore {
   }
 
   reset(): void {
+    this.requestsByIp.reset();
     this.createByIp.reset();
     this.createAppWide.reset();
     this.createByInviter.reset();
     this.updateByUser.reset();
     this.acceptInviteByUser.reset();
+    this.acceptInviteByIp.reset();
+    this.acceptInviteByInviter.reset();
+    this.acceptInviteAppWide.reset();
     this.budgetEntries.length = 0;
   }
 }
@@ -348,12 +443,16 @@ let defaultStoreSignature: string | null = null;
 
 function configSignature(config: RelayLimitConfig): string {
   return [
+    config.requestsPerIpPerMinute,
     config.createPerIpDaily,
     config.createAppCapacity,
     config.createAppWindowMs,
     config.inviterDailyCap,
     config.updatePerUserDaily,
     config.acceptInvitePerUserDaily,
+    config.acceptInvitePerIpDaily,
+    config.acceptInviteAppCapacity,
+    config.acceptInviteAppWindowMs,
     config.dailyBudgetWei.toString(),
   ].join(":");
 }

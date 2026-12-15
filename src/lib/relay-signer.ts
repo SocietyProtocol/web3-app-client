@@ -12,6 +12,7 @@ import {
   type LocalAccount,
   bytesToHex,
   getAddress,
+  getTransactionType,
   hashMessage,
   hashTypedData,
   hexToBytes,
@@ -31,12 +32,23 @@ export const SECP256K1_N = BigInt(
 );
 export const SECP256K1_HALF_N = SECP256K1_N / BigInt(2);
 
+// ASN.1 DER OID bytes for id-ecPublicKey (1.2.840.10045.2.1): 2a 86 48 ce 3d 02 01
+const EC_PUBLIC_KEY_OID_BYTES = new Uint8Array([
+  0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
+]);
 // ASN.1 DER OID bytes for secp256k1 (1.3.132.0.10): 2b 81 04 00 0a
 const SECP256K1_OID_BYTES = new Uint8Array([0x2b, 0x81, 0x04, 0x00, 0x0a]);
+const KMS_CALL_TIMEOUT_MS = 10_000;
 
 export type KmsSignerClient = {
-  send(command: GetPublicKeyCommand): Promise<{ PublicKey?: Uint8Array }>;
-  send(command: SignCommand): Promise<{ Signature?: Uint8Array }>;
+  send(
+    command: GetPublicKeyCommand,
+    options?: { abortSignal?: AbortSignal },
+  ): Promise<{ PublicKey?: Uint8Array }>;
+  send(
+    command: SignCommand,
+    options?: { abortSignal?: AbortSignal },
+  ): Promise<{ Signature?: Uint8Array }>;
 };
 
 function readDerElement(
@@ -136,11 +148,17 @@ export function publicKeyDerToAddress(spkiDer: Uint8Array): Address {
   }
 
   const algId = readDerElement(outer.value, 0, 0x30);
-  // Verify the curve OID is secp256k1 (1.3.132.0.10)
+  // Verify id-ecPublicKey (1.2.840.10045.2.1) and secp256k1 (1.3.132.0.10) with no trailing elements
   const keyOid = readDerElement(algId.value, 0, 0x06);
+  if (!bytesEqual(keyOid.value, EC_PUBLIC_KEY_OID_BYTES)) {
+    throw new Error("KMS public key is not an EC public key (id-ecPublicKey)");
+  }
   const curveOid = readDerElement(algId.value, keyOid.nextOffset, 0x06);
   if (!bytesEqual(curveOid.value, SECP256K1_OID_BYTES)) {
     throw new Error("KMS public key is not on secp256k1 (ECC_SECG_P256K1)");
+  }
+  if (curveOid.nextOffset !== algId.value.length) {
+    throw new Error("Trailing elements in SPKI AlgorithmIdentifier");
   }
 
   const bitString = readDerElement(outer.value, algId.nextOffset, 0x03);
@@ -253,6 +271,7 @@ export async function createKmsAccount(options: {
   const { keyId, kmsClient } = options;
   const pubKeyResponse = await kmsClient.send(
     new GetPublicKeyCommand({ KeyId: keyId }),
+    { abortSignal: AbortSignal.timeout(KMS_CALL_TIMEOUT_MS) },
   );
   if (!pubKeyResponse.PublicKey) {
     throw new Error("AWS KMS GetPublicKey returned no PublicKey bytes");
@@ -275,6 +294,7 @@ export async function createKmsAccount(options: {
         MessageType: "DIGEST",
         SigningAlgorithm: "ECDSA_SHA_256",
       }),
+      { abortSignal: AbortSignal.timeout(KMS_CALL_TIMEOUT_MS) },
     );
 
     if (!signResponse.Signature) {
@@ -326,11 +346,7 @@ export async function createKmsAccount(options: {
       const hash = keccak256(unsigned);
       const sig = await signDigest(hash);
 
-      const isLegacy =
-        transaction.type === "legacy" ||
-        (transaction.type === undefined &&
-          transaction.maxFeePerGas === undefined &&
-          transaction.accessList === undefined);
+      const isLegacy = getTransactionType(transaction) === "legacy";
 
       if (isLegacy) {
         const v =
@@ -387,7 +403,7 @@ let cachedSignerKey: string | null = null;
 function currentSignerCacheKey(): string {
   const e2eKey = e2eOverride("E2E_RELAYER_PRIVATE_KEY");
   if (e2eKey) {
-    return `e2e:${keccak256(e2eKey as Hex)}`;
+    return isHex(e2eKey) ? `e2e:${keccak256(e2eKey)}` : "e2e:invalid";
   }
   const keyId = process.env.RELAY_KMS_KEY_ID?.trim() || "";
   const region = process.env.RELAY_AWS_REGION?.trim() || "us-east-1";

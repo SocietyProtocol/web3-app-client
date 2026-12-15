@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
 const { handleRelayHealthMock, handleRelayPostMock } = vi.hoisted(() => ({
   handleRelayHealthMock: vi.fn(),
   handleRelayPostMock: vi.fn(),
@@ -12,9 +14,12 @@ vi.mock("@/lib/relay", () => ({
 }));
 
 import { DELETE, GET, PATCH, POST, PUT } from "@/app/api/relay/route";
+import { resetRelayLimitStore } from "@/lib/relay-limits";
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
+  resetRelayLimitStore();
 });
 
 describe("/api/relay HTTP route", () => {
@@ -41,6 +46,35 @@ describe("/api/relay HTTP route", () => {
       balanceWei: null,
       lowBalance: false,
     });
+  });
+
+  it("enforces per-IP HTTP request rate limit before JSON parsing or RPC/GraphQL calls", async () => {
+    vi.stubEnv("RELAY_IP_REQUESTS_PER_MINUTE", "2");
+    resetRelayLimitStore();
+
+    handleRelayPostMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: { ok: true, chainId: 11155111, nonce: "0", deadlineMaxSeconds: 600, isContractSigner: false },
+    });
+
+    const makeReq = () =>
+      new Request("http://localhost/api/relay?dryRun=1", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "cf-connecting-ip": "203.0.113.99",
+        },
+        body: JSON.stringify({ action: "createProfile", args: {} }),
+      });
+
+    expect((await POST(makeReq())).status).toBe(200);
+    expect((await POST(makeReq())).status).toBe(200);
+
+    const third = await POST(makeReq());
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBeTruthy();
+    expect(handleRelayPostMock).toHaveBeenCalledTimes(2);
   });
 
   it("rejects non-JSON content-type with 415", async () => {

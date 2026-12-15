@@ -57,7 +57,6 @@ test.describe("/api/relay (enabled in isolated app variant)", () => {
   test.use({
     appEnv: {
       SPONSORSHIP_ENABLED: "true",
-      E2E_RELAYER_PRIVATE_KEY: RELAYER_TEST_PRIVATE_KEY,
       RELAY_REQUIRE_INVITE: "true",
       RELAY_INVITER_MIN_AGE_DAYS: "0",
     },

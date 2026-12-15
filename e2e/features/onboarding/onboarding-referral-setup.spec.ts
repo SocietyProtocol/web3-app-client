@@ -3,9 +3,9 @@ import { signInvite } from "../../support/builders/referrals";
 
 test.describe("onboarding optional referral code", () => {
   test(
-    "R5: malformed or wrong-wallet referral code blocks Next; valid referral code carries into Review",
-    { tag: ["@core"] },
-    async ({ persona, actor, pages, chain }) => {
+    "R5: malformed or wrong-wallet referral code blocks Next; valid referral code creates profile and completes post-profile invite acceptance",
+    { tag: ["@core", "@owner-tx"] },
+    async ({ persona, actor, pages, page, chain }) => {
       const [me, inviter, stranger] = await Promise.all([
         persona("newFunded"),
         actor("member"),
@@ -15,7 +15,10 @@ test.describe("onboarding optional referral code", () => {
       await pages.onboarding.open();
       await pages.shell.connect();
       await pages.onboarding.start();
-      await pages.onboarding.fill({ name: "Referral Tester", bio: "Testing invite setup." });
+      await pages.onboarding.fill({
+        name: `Ref ${me.address.slice(2, 8)}`,
+        bio: "Testing invite setup.",
+      });
       await expect(pages.onboarding.nextButton).toBeEnabled();
 
       // Malformed referral code shows an error and disables Next.
@@ -44,6 +47,20 @@ test.describe("onboarding optional referral code", () => {
 
       await pages.onboarding.toReview();
       await expect(pages.onboarding.referralSummary).toBeVisible();
+
+      // Submit Finish: creates profile, stays mounted for the post-profile acceptInvite
+      // step, completes acceptInvite on-chain, and then transitions to the profile page!
+      await pages.onboarding.submit();
+
+      // Once both createProfile and acceptInvite confirm, onboarding closes into profile details.
+      await expect(pages.onboarding.profileDetails).toBeVisible({ timeout: 90_000 });
+      await expect(pages.onboarding.profileDetails).toContainText(`Ref ${me.address.slice(2, 8)}`);
+      await expect(page.getByTestId("onboarding-accept-invite")).toBeHidden();
+      await expect(pages.shell.toast("error")).toHaveCount(0);
+
+      // Verify both on-chain state transitions succeeded:
+      expect(await chain.profileBadgeId(me.address)).toBeGreaterThan(BigInt(0));
+      expect(await chain.read("hasInvited", [inviter.address, me.address])).toBe(true);
     },
   );
 });

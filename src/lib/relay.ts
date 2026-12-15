@@ -5,8 +5,10 @@ import {
   type Hex,
   type LocalAccount,
   type PublicClient,
+  decodeFunctionResult,
   encodeFunctionData,
   getAddress,
+  hashTypedData,
   isAddress,
   isAddressEqual,
   isHex,
@@ -15,6 +17,10 @@ import {
 } from "viem";
 import { mainnet, sepolia } from "wagmi/chains";
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
+import {
+  EIP1271_MAGIC,
+  isValidSignatureAbi,
+} from "@/lib/contract-signature";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
 import {
   type RelayLimitStore,
@@ -60,12 +66,16 @@ export function defaultRelayChainId(
 }
 
 export const RELAY_MAX_BODY_BYTES = 256 * 1024;
+export const RELAY_MIN_DEADLINE_MARGIN_SECONDS = 15;
 export const RELAY_EOA_MAX_DEADLINE_SECONDS = 10 * 60; // 10 minutes
 export const RELAY_CONTRACT_MAX_DEADLINE_SECONDS = 72 * 60 * 60; // 72 hours
 export const DEFAULT_LOW_BALANCE_WEI = BigInt("5000000000000000"); // 0.005 ETH
 export const DEFAULT_INVITER_MIN_AGE_DAYS = 7;
+export const ERC1271_VERIFY_GAS_CAP = BigInt(100_000);
+export const IN_FLIGHT_NONCE_TTL_MS = 60_000;
 
 const MAX_SIGNATURE_HEX_LENGTH = 2 + 4096 * 2;
+const MAX_IN_FLIGHT_ENTRIES = 10_000;
 const ERC6492_MAGIC_SUFFIX =
   "6492649264926492649264926492649264926492649264926492649264926492";
 const EIP7702_PREFIX = "0xef0100";
@@ -86,6 +96,48 @@ const GAS_CAP_ENV_KEYS: Record<RelayAction, string> = {
 
 const MAX_UINT256 = (BigInt(1) << BigInt(256)) - BigInt(1);
 
+// Process-wide in-flight / recently-broadcast (chainId, signer, userNonce) guard
+// to prevent concurrent same-nonce submissions from broadcasting reverting duplicates.
+const inFlightUserNonces = new Map<string, number>();
+
+function pruneInFlightUserNonces(now: number): void {
+  for (const [key, expiresAt] of inFlightUserNonces) {
+    if (expiresAt <= now) {
+      inFlightUserNonces.delete(key);
+    }
+  }
+}
+
+function acquireInFlightUserNonce(
+  chainId: number,
+  signer: Address,
+  userNonce: bigint,
+  now: number,
+): { ok: true; release: () => void } | { ok: false } {
+  const key = `${chainId}:${signer.toLowerCase()}:${userNonce.toString()}`;
+  const existing = inFlightUserNonces.get(key);
+  if (existing !== undefined && existing > now) {
+    return { ok: false };
+  }
+  if (inFlightUserNonces.size >= MAX_IN_FLIGHT_ENTRIES) {
+    pruneInFlightUserNonces(now);
+  }
+  inFlightUserNonces.set(key, now + IN_FLIGHT_NONCE_TTL_MS);
+  let released = false;
+  return {
+    ok: true,
+    release: () => {
+      if (released) return;
+      released = true;
+      inFlightUserNonces.delete(key);
+    },
+  };
+}
+
+export function resetInFlightUserNonces(): void {
+  inFlightUserNonces.clear();
+}
+
 export type RelayFailure = {
   ok: false;
   status: number;
@@ -101,7 +153,6 @@ export type RelayPublicClient = Pick<
   PublicClient,
   | "getCode"
   | "readContract"
-  | "verifyTypedData"
   | "call"
   | "estimateGas"
   | "estimateFeesPerGas"
@@ -119,9 +170,7 @@ export type RelayDeps = {
   isSignerConfigured?: () => boolean;
   getPublicClient?: (chainId: number) => RelayPublicClient;
   limitStore?: RelayLimitStore;
-  fetchInviterCreatedAt?: (
-    badgeId: bigint,
-  ) => Promise<number | null>;
+  fetchInviterCreatedAt?: (badgeId: bigint) => Promise<number | null>;
   rebroadcast?: RebroadcastOptions;
 };
 
@@ -444,14 +493,34 @@ function parseRelayBody(
 }
 
 /**
- * Mirrors SocietyProtocolBadges._isValidSig:
+ * Pure local ECDSA typed-data check (zero RPC calls).
+ */
+async function matchesEcdsaTypedData(
+  signer: Address,
+  typedData: Omit<Parameters<typeof recoverTypedDataAddress>[0], "signature">,
+  signature: Hex,
+): Promise<boolean> {
+  if (hasErc6492MagicSuffix(signature)) return false;
+  try {
+    const recovered = await recoverTypedDataAddress({
+      ...typedData,
+      signature,
+    });
+    return isAddressEqual(recovered, signer);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Mirrors SocietyProtocolBadges._isValidSig 1-for-1:
  * 1. Rejects ERC-6492 counterfactual signatures (not supported on-chain).
  * 2. Tries ECDSA recovery first (supports EOAs and EIP-7702 delegated EOAs).
- * 3. Falls back to ERC-1271 via publicClient.verifyTypedData when signer has
- *    deployed contract bytecode.
+ * 3. Falls back to direct gas-capped ERC-1271 `isValidSignature(digest, sig)`
+ *    on deployed contract bytecode (blocks ERC-8010 and unbounded-gas 1271).
  */
 async function verifyContractCompatibleTypedData(params: {
-  publicClient: Pick<RelayPublicClient, "getCode" | "verifyTypedData">;
+  publicClient: Pick<RelayPublicClient, "getCode" | "call">;
   signer: Address;
   signerCode?: Hex;
   typedData: Omit<Parameters<typeof recoverTypedDataAddress>[0], "signature">;
@@ -462,19 +531,17 @@ async function verifyContractCompatibleTypedData(params: {
   }
 
   // Step A: ECDSA recovery (matches ECDSA.tryRecover in _isValidSig)
-  try {
-    const recovered = await recoverTypedDataAddress({
-      ...params.typedData,
-      signature: params.signature,
-    });
-    if (isAddressEqual(recovered, params.signer)) {
-      return true;
-    }
-  } catch {
-    // Non-65-byte or non-ECDSA signature; try ERC-1271 below if deployed code.
+  if (
+    await matchesEcdsaTypedData(
+      params.signer,
+      params.typedData,
+      params.signature,
+    )
+  ) {
+    return true;
   }
 
-  // Step B: ERC-1271 only for deployed contracts
+  // Step B: Direct gas-capped ERC-1271 call only on deployed contract code
   const code =
     params.signerCode !== undefined
       ? params.signerCode
@@ -484,14 +551,28 @@ async function verifyContractCompatibleTypedData(params: {
   }
 
   try {
-    return await params.publicClient.verifyTypedData({
-      address: params.signer,
-      domain: params.typedData.domain,
-      types: params.typedData.types,
-      primaryType: params.typedData.primaryType,
-      message: params.typedData.message,
-      signature: params.signature,
-    } as Parameters<PublicClient["verifyTypedData"]>[0]);
+    const digest = hashTypedData(
+      params.typedData as Parameters<typeof hashTypedData>[0],
+    );
+    const data = encodeFunctionData({
+      abi: isValidSignatureAbi,
+      functionName: "isValidSignature",
+      args: [digest, params.signature],
+    });
+    const result = await params.publicClient.call({
+      to: params.signer,
+      data,
+      gas: ERC1271_VERIFY_GAS_CAP,
+    });
+    if (!result.data || result.data === "0x") {
+      return false;
+    }
+    const magic = decodeFunctionResult({
+      abi: isValidSignatureAbi,
+      functionName: "isValidSignature",
+      data: result.data,
+    });
+    return magic.toLowerCase() === EIP1271_MAGIC;
   } catch {
     return false;
   }
@@ -500,7 +581,8 @@ async function verifyContractCompatibleTypedData(params: {
 /**
  * Queries the approved persisted `Badge($id: ID!)` document via the server
  * GraphQL query gateway to read `badge.createdAt` (Unix seconds) for an
- * inviter's profile badge.
+ * inviter's profile badge. Throws on HTTP or GraphQL errors so callers fail
+ * closed with 503.
  */
 export async function defaultFetchInviterCreatedAt(
   profileBadgeId: bigint,
@@ -533,7 +615,11 @@ export async function defaultFetchInviterCreatedAt(
     }
     const json = (await response.json()) as {
       data?: { badge?: { createdAt?: string | number | null } | null };
+      errors?: unknown[];
     };
+    if (Array.isArray(json?.errors) && json.errors.length > 0) {
+      throw new Error("Graph gateway returned GraphQL errors");
+    }
     const raw = json?.data?.badge?.createdAt;
     if (raw === null || raw === undefined) return null;
     const parsed = Number(raw);
@@ -581,6 +667,28 @@ async function verifyInviteEligibility(params: {
     );
   }
 
+  const inviteTypedData = buildInviteTypedData({
+    chainId,
+    verifyingContract: badgesAddr,
+    inviter: invite.inviter,
+    invitee,
+    nonce: invite.inviteNonce,
+    expiry: invite.inviteExpiry,
+  });
+
+  // Verify inviter signature BEFORE expensive on-chain / GraphQL eligibility reads.
+  // EOAs pass purely locally with zero RPC calls; non-ECDSA requires deployed contract code.
+  const validInviterSig = await verifyContractCompatibleTypedData({
+    publicClient,
+    signer: invite.inviter,
+    typedData: inviteTypedData,
+    signature: invite.inviterSig,
+  });
+
+  if (!validInviterSig) {
+    return fail(403, -32000, "Invalid invitation signature");
+  }
+
   const [inviterHasInvited, inviteeHasInvited, nonceUsed, inviterProfileId] =
     await Promise.all([
       publicClient.readContract({
@@ -626,7 +734,7 @@ async function verifyInviteEligibility(params: {
       return fail(
         403,
         -32000,
-        "Inviter must hold an existing profile to sponsor onboarding",
+        "Inviter must hold an existing profile for sponsored invitations",
       );
     }
 
@@ -654,26 +762,6 @@ async function verifyInviteEligibility(params: {
         );
       }
     }
-  }
-
-  const inviteTypedData = buildInviteTypedData({
-    chainId,
-    verifyingContract: badgesAddr,
-    inviter: invite.inviter,
-    invitee,
-    nonce: invite.inviteNonce,
-    expiry: invite.inviteExpiry,
-  });
-
-  const validInviterSig = await verifyContractCompatibleTypedData({
-    publicClient,
-    signer: invite.inviter,
-    typedData: inviteTypedData,
-    signature: invite.inviterSig,
-  });
-
-  if (!validInviterSig) {
-    return fail(403, -32000, "Invalid invitation signature");
   }
 
   return { ok: true };
@@ -819,8 +907,12 @@ export async function handleRelayPost(params: {
   const nowSeconds = BigInt(Math.floor(currentMs / 1000));
 
   if (!dryRun && deadline !== undefined) {
-    if (deadline <= nowSeconds) {
-      return fail(400, -32602, "Signature deadline has expired");
+    if (deadline < nowSeconds + BigInt(RELAY_MIN_DEADLINE_MARGIN_SECONDS)) {
+      return fail(
+        400,
+        -32602,
+        "Signature deadline has expired or is too close",
+      );
     }
     if (deadline > nowSeconds + BigInt(deadlineMaxSeconds)) {
       return fail(
@@ -831,7 +923,7 @@ export async function handleRelayPost(params: {
     }
   }
 
-  // Step 3: On-chain state & eligibility
+  // Read on-chain nonce (needed for both dryRun response and user signature digest)
   let nonce: bigint;
   try {
     nonce = (await publicClient.readContract({
@@ -848,6 +940,62 @@ export async function handleRelayPost(params: {
     );
   }
 
+  // For non-dryRun submits: verify user's EIP-712 signature BEFORE running
+  // invite/subgraph eligibility RPC calls or spending any rate-limit allowance!
+  if (!dryRun) {
+    if (deadline === undefined || !signature) {
+      return fail(400, -32602, "Missing deadline or signature");
+    }
+
+    const typedData =
+      parsed.action === "createProfile"
+        ? buildCreateProfileTypedData({
+            chainId,
+            verifyingContract: badgesAddr,
+            user: parsed.signer,
+            metadataURI: parsed.metadataURI,
+            nonce,
+            deadline,
+          })
+        : parsed.action === "updateProfileURI"
+          ? buildUpdateProfileURITypedData({
+              chainId,
+              verifyingContract: badgesAddr,
+              user: parsed.signer,
+              id: parsed.id,
+              newUri: parsed.newUri,
+              nonce,
+              deadline,
+            })
+          : buildAcceptInviteTypedData({
+              chainId,
+              verifyingContract: badgesAddr,
+              invitee: parsed.signer,
+              inviter: parsed.inviter,
+              inviteNonce: parsed.inviteNonce,
+              inviteExpiry: parsed.inviteExpiry,
+              nonce,
+              deadline,
+            });
+
+    const validUserSig = await verifyContractCompatibleTypedData({
+      publicClient,
+      signer: parsed.signer,
+      signerCode,
+      typedData,
+      signature,
+    });
+
+    if (!validUserSig) {
+      return fail(403, -32000, "Invalid signature");
+    }
+  }
+
+  // Step 3: On-chain state & eligibility
+  const inviterMinAgeDays = readNonNegativeIntEnv(
+    env.RELAY_INVITER_MIN_AGE_DAYS,
+    DEFAULT_INVITER_MIN_AGE_DAYS,
+  );
   let inviterForLimits: Address | undefined;
 
   try {
@@ -873,10 +1021,6 @@ export async function handleRelayPost(params: {
       }
 
       if (parsed.invite) {
-        const inviterMinAgeDays = readNonNegativeIntEnv(
-          env.RELAY_INVITER_MIN_AGE_DAYS,
-          DEFAULT_INVITER_MIN_AGE_DAYS,
-        );
         const inviteCheck = await verifyInviteEligibility({
           publicClient,
           chainId,
@@ -906,6 +1050,23 @@ export async function handleRelayPost(params: {
         return fail(403, -32000, "Not the owner of this profile badge");
       }
     } else {
+      // acceptInvite: invitee must already hold a profile, and inviter must satisfy
+      // the same profile + age + daily-cap rules as invite-gated createProfile.
+      const inviteeProfileId = (await publicClient.readContract({
+        address: badgesAddr,
+        abi: SocietyProtocolBadgesABI,
+        functionName: "profileBadgeId",
+        args: [parsed.signer],
+      })) as bigint;
+
+      if (inviteeProfileId === BigInt(0)) {
+        return fail(
+          403,
+          -32000,
+          "You must have a profile to accept a sponsored invitation",
+        );
+      }
+
       const inviteCheck = await verifyInviteEligibility({
         publicClient,
         chainId,
@@ -918,11 +1079,12 @@ export async function handleRelayPost(params: {
           inviterSig: parsed.inviterSig,
         },
         nowSeconds,
-        requireInviterProfile: false,
-        inviterMinAgeDays: 0,
+        requireInviterProfile: true,
+        inviterMinAgeDays,
         fetchInviterCreatedAt,
       });
       if (!inviteCheck.ok) return inviteCheck;
+      inviterForLimits = parsed.inviter;
     }
   } catch {
     return fail(503, -32603, "Unable to verify on-chain eligibility right now");
@@ -930,7 +1092,7 @@ export async function handleRelayPost(params: {
 
   const gasCap = actionGasCap(parsed.action, env);
 
-  // Dry-run stops after step 3 + read-only limit, fee-cap, budget, and balance checks
+  // Dry-run stops after eligibility + read-only limit, fee-cap, budget, and balance checks
   if (dryRun) {
     const limitCheck = limitStore.checkActionLimits({
       action: parsed.action,
@@ -1000,68 +1162,41 @@ export async function handleRelayPost(params: {
     };
   }
 
-  // Step 4: Verify user's EIP-712 signature BEFORE spending any rate-limit allowance!
   if (deadline === undefined || !signature) {
     return fail(400, -32602, "Missing deadline or signature");
   }
 
-  const typedData =
-    parsed.action === "createProfile"
-      ? buildCreateProfileTypedData({
-          chainId,
-          verifyingContract: badgesAddr,
-          user: parsed.signer,
-          metadataURI: parsed.metadataURI,
-          nonce,
-          deadline,
-        })
-      : parsed.action === "updateProfileURI"
-        ? buildUpdateProfileURITypedData({
-            chainId,
-            verifyingContract: badgesAddr,
-            user: parsed.signer,
-            id: parsed.id,
-            newUri: parsed.newUri,
-            nonce,
-            deadline,
-          })
-        : buildAcceptInviteTypedData({
-            chainId,
-            verifyingContract: badgesAddr,
-            invitee: parsed.signer,
-            inviter: parsed.inviter,
-            inviteNonce: parsed.inviteNonce,
-            inviteExpiry: parsed.inviteExpiry,
-            nonce,
-            deadline,
-          });
-
-  const validUserSig = await verifyContractCompatibleTypedData({
-    publicClient,
-    signer: parsed.signer,
-    signerCode,
-    typedData,
-    signature,
-  });
-
-  if (!validUserSig) {
-    return fail(403, -32000, "Invalid signature");
-  }
-
-  // Step 5: Spend rate-limit allowances ONLY AFTER signature passes
-  const limitConsume = limitStore.consumeActionLimits({
+  // Step 5 (pre-simulation read-only check): fail fast with 429 before wasting
+  // simulation RPC calls, WITHOUT consuming app-wide/inviter tokens yet.
+  const preSimLimitCheck = limitStore.checkActionLimits({
     action: parsed.action,
     ip,
     user: parsed.signer,
     inviter: inviterForLimits,
     now: currentMs,
   });
-  if (!limitConsume.ok) {
+  if (!preSimLimitCheck.ok) {
     return fail(
-      limitConsume.status,
-      limitConsume.code,
-      limitConsume.message,
-      { "retry-after": String(limitConsume.retryAfterSeconds) },
+      preSimLimitCheck.status,
+      preSimLimitCheck.code,
+      preSimLimitCheck.message,
+      { "retry-after": String(preSimLimitCheck.retryAfterSeconds) },
+    );
+  }
+
+  // Acquire synchronous per-(chainId, signer, userNonce) in-flight lock to block
+  // concurrent duplicate/same-nonce broadcasts.
+  const inFlightLock = acquireInFlightUserNonce(
+    chainId,
+    parsed.signer,
+    nonce,
+    currentMs,
+  );
+  if (!inFlightLock.ok) {
+    return fail(
+      409,
+      -32000,
+      "A sponsored request with this nonce is already in flight",
     );
   }
 
@@ -1107,6 +1242,7 @@ export async function handleRelayPost(params: {
       data,
     });
   } catch (error) {
+    inFlightLock.release();
     const decoded = withDecodedRevert(error, {
       abi: SocietyProtocolBadgesABI,
       functionName: withSigFunctionName,
@@ -1133,12 +1269,12 @@ export async function handleRelayPost(params: {
     maxFeePerGas = fees.maxFeePerGas ?? BigInt(0);
     maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? BigInt(0);
   } catch {
-    limitConsume.release();
+    inFlightLock.release();
     return fail(503, -32603, "Unable to estimate gas or network fees");
   }
 
   if (gasEstimate > gasCap) {
-    limitConsume.release();
+    inFlightLock.release();
     return fail(503, -32603, "Estimated gas exceeds sponsorship cap");
   }
 
@@ -1147,7 +1283,7 @@ export async function handleRelayPost(params: {
     chainId,
   );
   if (!feeCheck.ok) {
-    limitConsume.release();
+    inFlightLock.release();
     return fail(503, -32603, feeCheck.reason);
   }
 
@@ -1156,12 +1292,32 @@ export async function handleRelayPost(params: {
   const gasLimit = bufferedGas > gasCap ? gasCap : bufferedGas;
   const estimatedCostWei = gasLimit * maxFeePerGas;
 
+  // Consume action rate-limit allowances ONLY AFTER signature, simulation, gas cap,
+  // and fee ceiling ALL pass (prevents zero-gas bucket exhaustion via reverting simulations).
+  const limitConsume = limitStore.consumeActionLimits({
+    action: parsed.action,
+    ip,
+    user: parsed.signer,
+    inviter: inviterForLimits,
+    now: currentMs,
+  });
+  if (!limitConsume.ok) {
+    inFlightLock.release();
+    return fail(
+      limitConsume.status,
+      limitConsume.code,
+      limitConsume.message,
+      { "retry-after": String(limitConsume.retryAfterSeconds) },
+    );
+  }
+
   const budgetReserve = limitStore.reserveDailyBudget(
     estimatedCostWei,
     currentMs,
   );
   if (!budgetReserve.ok) {
     limitConsume.release();
+    inFlightLock.release();
     return fail(
       budgetReserve.status,
       budgetReserve.code,
@@ -1170,7 +1326,7 @@ export async function handleRelayPost(params: {
     );
   }
 
-  // Step 7: Send with process-wide nonce mutex + rebroadcast watcher
+  // Step 7: Send with process-wide nonce mutex + fee- and budget-capped rebroadcast watcher
   try {
     const { hash } = await sendRelayedTransaction({
       chainId,
@@ -1181,7 +1337,16 @@ export async function handleRelayPost(params: {
       gas: gasLimit,
       maxFeePerGas,
       maxPriorityFeePerGas,
-      rebroadcast: deps.rebroadcast,
+      nowMs,
+      rebroadcast: {
+        ...deps.rebroadcast,
+        reserveBumpBudget:
+          deps.rebroadcast?.reserveBumpBudget ??
+          ((extraWei) => {
+            const extra = limitStore.reserveDailyBudget(extraWei);
+            return extra.ok ? extra.release : null;
+          }),
+      },
     });
 
     return {
@@ -1192,6 +1357,7 @@ export async function handleRelayPost(params: {
   } catch {
     budgetReserve.release();
     limitConsume.release();
+    inFlightLock.release();
     return fail(503, -32603, "Failed to broadcast sponsored transaction");
   }
 }

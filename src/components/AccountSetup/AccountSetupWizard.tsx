@@ -21,8 +21,10 @@ const steps: WizardStep[] = [
 
 const AccountSetupWizardContent = ({
   onComplete,
+  onStayMounted,
 }: {
   onComplete?: () => void;
+  onStayMounted?: () => void;
 }) => {
   const [activeStep, setActiveStep] = useState(0);
   const { enqueueSnackbar } = useSnackbar();
@@ -56,8 +58,13 @@ const AccountSetupWizardContent = ({
     onComplete?.();
   }, [form, resetReferralCode, reset, onComplete]);
 
+  const awaitingInviteAccept = Boolean(isSuccess && parsedReferral);
+
+  // Only enable/price acceptInvite once the profile has been created so Step 0/1
+  // never fires premature simulation or /api/relay?dryRun=1 requests.
   const acceptInvitation = useAcceptInvitationMutation({
-    args: parsedReferral,
+    args: awaitingInviteAccept ? parsedReferral : undefined,
+    enabled: awaitingInviteAccept,
     onSuccess: finishOnboarding,
   });
 
@@ -76,8 +83,6 @@ const AccountSetupWizardContent = ({
       void acceptInvitation.execute();
     }
   }, [isSuccess, parsedReferral, finishOnboarding, acceptInvitation]);
-
-  const awaitingInviteAccept = Boolean(isSuccess && parsedReferral);
 
   const handleNext = async () => {
     // Validate account info step before moving forward
@@ -116,6 +121,9 @@ const AccountSetupWizardContent = ({
     }
 
     try {
+      if (parsedReferral) {
+        onStayMounted?.();
+      }
       // The submit function already handles calling mutateProfile with the form data
       await onSubmit();
 
@@ -259,8 +267,10 @@ const AccountSetupWizardContent = ({
 
 export const AccountSetupWizard = ({
   onComplete,
+  onStayMounted,
 }: {
   onComplete?: () => void;
+  onStayMounted?: () => void;
 }) => {
   const { isConnected } = useAccount();
 
@@ -270,7 +280,10 @@ export const AccountSetupWizard = ({
 
   return (
     <AccountSetupProvider>
-      <AccountSetupWizardContent onComplete={onComplete} />
+      <AccountSetupWizardContent
+        onComplete={onComplete}
+        onStayMounted={onStayMounted}
+      />
     </AccountSetupProvider>
   );
 };

@@ -5,6 +5,7 @@ import {
   CallExecutionError,
   ExecutionRevertedError,
   RpcRequestError,
+  encodeAbiParameters,
   getAddress,
   toFunctionSelector,
 } from "viem";
@@ -12,13 +13,18 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 vi.mock("server-only", () => ({}));
 
+import { EIP1271_MAGIC } from "@/lib/contract-signature";
 import {
+  ERC1271_VERIFY_GAS_CAP,
   RELAY_CONTRACT_MAX_DEADLINE_SECONDS,
   RELAY_EOA_MAX_DEADLINE_SECONDS,
+  RELAY_MIN_DEADLINE_MARGIN_SECONDS,
   type RelayDeps,
   type RelayPublicClient,
+  defaultFetchInviterCreatedAt,
   handleRelayHealth,
   handleRelayPost,
+  resetInFlightUserNonces,
 } from "@/lib/relay";
 import { RelayLimitStore } from "@/lib/relay-limits";
 import { resetRelayerNonceState } from "@/lib/relay-sender";
@@ -38,28 +44,60 @@ const NOW_SECONDS = 1_800_000_000;
 const NOW_MS = NOW_SECONDS * 1000;
 const ERC6492_MAGIC =
   "6492649264926492649264926492649264926492649264926492649264926492";
+const ENCODED_EIP1271_MAGIC = encodeAbiParameters(
+  [{ type: "bytes4" }],
+  [EIP1271_MAGIC],
+);
 
 const relayerAccount = privateKeyToAccount(generatePrivateKey());
 const userAccount = privateKeyToAccount(generatePrivateKey());
 const inviterAccount = privateKeyToAccount(generatePrivateKey());
 const otherAccount = privateKeyToAccount(generatePrivateKey());
 
-function makeMockPublicClient(overrides?: Partial<RelayPublicClient>): RelayPublicClient {
+function makeLimitStore(
+  overrides?: Partial<ConstructorParameters<typeof RelayLimitStore>[0]>,
+) {
+  return new RelayLimitStore({
+    requestsPerIpPerMinute: 60,
+    createPerIpDaily: 5,
+    createAppCapacity: 10,
+    createAppWindowMs: 60_000,
+    inviterDailyCap: 5,
+    updatePerUserDaily: 10,
+    acceptInvitePerUserDaily: 5,
+    acceptInvitePerIpDaily: 5,
+    acceptInviteAppCapacity: 10,
+    acceptInviteAppWindowMs: 60_000,
+    dailyBudgetWei: BigInt("50000000000000000"),
+    ...overrides,
+  });
+}
+
+function makeMockPublicClient(
+  overrides?: Partial<RelayPublicClient>,
+): RelayPublicClient {
   let nonceCounter = 10;
   return {
     getCode: vi.fn(async () => "0x" as Hex),
-    readContract: vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
-      if (functionName === "nonces") return BigInt(0);
-      if (functionName === "profileBadgeId") {
-        const who = getAddress(args?.[0] as Address);
-        if (who === inviterAccount.address) return BigInt(71);
-        return BigInt(0);
-      }
-      if (functionName === "hasInvited") return false;
-      if (functionName === "usedNonces") return false;
-      throw new Error(`Unexpected readContract: ${functionName}`);
-    }) as RelayPublicClient["readContract"],
-    verifyTypedData: vi.fn(async () => false),
+    readContract: vi.fn(
+      async ({
+        functionName,
+        args,
+      }: {
+        functionName: string;
+        args?: readonly unknown[];
+      }) => {
+        if (functionName === "nonces") return BigInt(0);
+        if (functionName === "profileBadgeId") {
+          const who = getAddress(args?.[0] as Address);
+          if (who === inviterAccount.address) return BigInt(71);
+          return BigInt(0);
+        }
+        if (functionName === "hasInvited") return false;
+        if (functionName === "usedNonces") return false;
+        throw new Error(`Unexpected readContract: ${functionName}`);
+      },
+    ) as RelayPublicClient["readContract"],
     call: vi.fn(async () => ({ data: "0x" as Hex })),
     estimateGas: vi.fn(async () => BigInt(300_000)),
     estimateFeesPerGas: vi.fn(async () => ({
@@ -98,17 +136,7 @@ function makeDeps(options?: {
     isSignerConfigured: () => true,
     getSigner: async () => relayerAccount,
     getPublicClient: () => client,
-    limitStore:
-      options?.limitStore ??
-      new RelayLimitStore({
-        createPerIpDaily: 5,
-        createAppCapacity: 10,
-        createAppWindowMs: 60_000,
-        inviterDailyCap: 5,
-        updatePerUserDaily: 10,
-        acceptInvitePerUserDaily: 5,
-        dailyBudgetWei: BigInt("50000000000000000"),
-      }),
+    limitStore: options?.limitStore ?? makeLimitStore(),
     fetchInviterCreatedAt:
       options?.fetchInviterCreatedAt ??
       (async () => NOW_SECONDS - 10 * 86_400),
@@ -146,6 +174,9 @@ async function makeSignedInvite(overrides?: {
 
 afterEach(() => {
   resetRelayerNonceState();
+  resetInFlightUserNonces();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("handleRelayHealth", () => {
@@ -183,10 +214,13 @@ describe("handleRelayHealth", () => {
   });
 });
 
-describe("handleRelayPost 7-step pipeline", () => {
+describe("handleRelayPost 7-step pipeline & audit security invariants", () => {
   it("step 1: rejects when kill switch is off, chainId mismatches, or to/data is supplied", async () => {
     const off = await handleRelayPost({
-      body: { action: "createProfile", args: { user: userAccount.address, metadataURI: VALID_URI } },
+      body: {
+        action: "createProfile",
+        args: { user: userAccount.address, metadataURI: VALID_URI },
+      },
       dryRun: true,
       ip: "198.51.100.1",
       deps: makeDeps({ env: { SPONSORSHIP_ENABLED: "false" } }),
@@ -222,11 +256,14 @@ describe("handleRelayPost 7-step pipeline", () => {
     expect(rawCalldata.status).toBe(400);
   });
 
-  it("step 2: enforces metadata URI allowlist, EOA 10m vs contract 72h deadline, and rejects ERC-6492", async () => {
+  it("step 2: enforces metadata URI allowlist, min deadline margin, EOA 10m vs gas-capped ERC-1271 72h, and rejects ERC-6492", async () => {
     const badUri = await handleRelayPost({
       body: {
         action: "createProfile",
-        args: { user: userAccount.address, metadataURI: "https://evil.example/p.json" },
+        args: {
+          user: userAccount.address,
+          metadataURI: "https://evil.example/p.json",
+        },
       },
       dryRun: true,
       ip: "198.51.100.1",
@@ -251,6 +288,21 @@ describe("handleRelayPost 7-step pipeline", () => {
     expect(res6492.ok).toBe(false);
     expect(res6492.status).toBe(403);
 
+    // Deadline within minimum 15s margin is rejected with 400
+    const tooClose = await handleRelayPost({
+      body: {
+        action: "createProfile",
+        args: { user: userAccount.address, metadataURI: VALID_URI },
+        deadline: String(NOW_SECONDS + RELAY_MIN_DEADLINE_MARGIN_SECONDS - 1),
+        signature: `0x${"11".repeat(65)}`,
+      },
+      dryRun: false,
+      ip: "198.51.100.1",
+      deps: makeDeps({ env: { RELAY_REQUIRE_INVITE: "false" } }),
+    });
+    expect(tooClose.ok).toBe(false);
+    expect(tooClose.status).toBe(400);
+
     // EOA deadline > 10 min rejected
     const eoaDeadlineTooFar = await handleRelayPost({
       body: {
@@ -266,10 +318,19 @@ describe("handleRelayPost 7-step pipeline", () => {
     expect(eoaDeadlineTooFar.ok).toBe(false);
     expect(eoaDeadlineTooFar.status).toBe(400);
 
-    // Deployed contract signer gets 72h deadline window in dryRun and submit
+    // Deployed contract signer gets 72h deadline window and direct gas-capped ERC-1271 verification
+    const callMock = vi.fn(
+      async (args: { to?: Address; gas?: bigint; data?: Hex }) => {
+        if (args.to && getAddress(args.to) === userAccount.address) {
+          expect(args.gas).toBe(ERC1271_VERIFY_GAS_CAP);
+          return { data: ENCODED_EIP1271_MAGIC };
+        }
+        return { data: "0x" as Hex };
+      },
+    );
     const contractClient = makeMockPublicClient({
       getCode: vi.fn(async () => "0x6080604052" as Hex),
-      verifyTypedData: vi.fn(async () => true),
+      call: callMock as RelayPublicClient["call"],
     });
     const dryContract = await handleRelayPost({
       body: {
@@ -306,13 +367,24 @@ describe("handleRelayPost 7-step pipeline", () => {
       }),
     });
     expect(submitContract.ok).toBe(true);
+    expect(callMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: userAccount.address,
+        gas: ERC1271_VERIFY_GAS_CAP,
+      }),
+    );
   });
 
-  it("step 2/4: supports EIP-7702 delegated EOAs (10m deadline, ECDSA passes even when 1271 fails)", async () => {
+  it("step 2/4: supports EIP-7702 delegated EOAs (10m deadline, ECDSA passes even when delegate rejects 1271)", async () => {
     const code7702 = `0xef0100${"22".repeat(20)}` as Hex;
     const client7702 = makeMockPublicClient({
       getCode: vi.fn(async () => code7702),
-      verifyTypedData: vi.fn(async () => false), // delegate does NOT implement 1271!
+      call: vi.fn(async (args: { to?: Address }) => {
+        if (args.to && getAddress(args.to) === userAccount.address) {
+          return { data: "0xffffffff00000000000000000000000000000000000000000000000000000000" as Hex };
+        }
+        return { data: "0x" as Hex };
+      }) as RelayPublicClient["call"],
     });
     const deadline = BigInt(NOW_SECONDS + 300);
     const sig = await userAccount.signTypedData(
@@ -343,8 +415,131 @@ describe("handleRelayPost 7-step pipeline", () => {
     expect(res.ok).toBe(true);
   });
 
-  it("step 3: enforces invite gate (missing invite, young inviter, subgraph failure, and valid aged inviter)", async () => {
-    // Missing invite when RELAY_REQUIRE_INVITE=true
+  it("step 3 (CRITICAL): rejects unauthenticated acceptInvite for fresh (inviter, invitee) pairs without profiles or aged inviter", async () => {
+    const freshInviter = privateKeyToAccount(generatePrivateKey());
+    const freshInvitee = privateKeyToAccount(generatePrivateKey());
+    const deadline = BigInt(NOW_SECONDS + 300);
+
+    // Case A: fresh random (inviter, invitee) neither holds a profile -> 403!
+    const freshInvite = await makeSignedInvite({
+      inviter: freshInviter,
+      invitee: freshInvitee.address,
+    });
+    const freshAcceptSig = await freshInvitee.signTypedData(
+      buildAcceptInviteTypedData({
+        chainId: SEPOLIA,
+        verifyingContract: BADGES,
+        invitee: freshInvitee.address,
+        inviter: freshInviter.address,
+        inviteNonce: BigInt(freshInvite.inviteNonce),
+        inviteExpiry: BigInt(freshInvite.inviteExpiry),
+        nonce: BigInt(0),
+        deadline,
+      }),
+    );
+    const noProfilesRes = await handleRelayPost({
+      body: {
+        action: "acceptInvite",
+        args: { invitee: freshInvitee.address, ...freshInvite },
+        deadline: deadline.toString(),
+        signature: freshAcceptSig,
+      },
+      dryRun: false,
+      ip: "198.51.100.1",
+      deps: makeDeps(),
+    });
+    expect(noProfilesRes.ok).toBe(false);
+    expect(noProfilesRes.status).toBe(403);
+
+    // Case B: invitee has profile, but inviter has NO profile -> 403!
+    const inviteeHasProfileClient = makeMockPublicClient({
+      readContract: vi.fn(
+        async ({
+          functionName,
+          args,
+        }: {
+          functionName: string;
+          args?: readonly unknown[];
+        }) => {
+          if (functionName === "nonces") return BigInt(0);
+          if (functionName === "profileBadgeId") {
+            const who = getAddress(args?.[0] as Address);
+            return who === freshInvitee.address ? BigInt(90) : BigInt(0);
+          }
+          return false;
+        },
+      ) as RelayPublicClient["readContract"],
+    });
+    const noInviterProfileRes = await handleRelayPost({
+      body: {
+        action: "acceptInvite",
+        args: { invitee: freshInvitee.address, ...freshInvite },
+        deadline: deadline.toString(),
+        signature: freshAcceptSig,
+      },
+      dryRun: false,
+      ip: "198.51.100.1",
+      deps: makeDeps({ client: inviteeHasProfileClient }),
+    });
+    expect(noInviterProfileRes.ok).toBe(false);
+    expect(noInviterProfileRes.status).toBe(403);
+
+    // Case C: both have profiles, but inviter's profile is too young (< 7 days) -> 403!
+    const bothHaveProfileClient = makeMockPublicClient({
+      readContract: vi.fn(
+        async ({
+          functionName,
+          args,
+        }: {
+          functionName: string;
+          args?: readonly unknown[];
+        }) => {
+          if (functionName === "nonces") return BigInt(0);
+          if (functionName === "profileBadgeId") {
+            const who = getAddress(args?.[0] as Address);
+            if (who === freshInvitee.address) return BigInt(90);
+            if (who === inviterAccount.address) return BigInt(71);
+            return BigInt(0);
+          }
+          return false;
+        },
+      ) as RelayPublicClient["readContract"],
+    });
+    const agedInviterInvite = await makeSignedInvite({
+      inviter: inviterAccount,
+      invitee: freshInvitee.address,
+    });
+    const acceptAgedSig = await freshInvitee.signTypedData(
+      buildAcceptInviteTypedData({
+        chainId: SEPOLIA,
+        verifyingContract: BADGES,
+        invitee: freshInvitee.address,
+        inviter: inviterAccount.address,
+        inviteNonce: BigInt(agedInviterInvite.inviteNonce),
+        inviteExpiry: BigInt(agedInviterInvite.inviteExpiry),
+        nonce: BigInt(0),
+        deadline,
+      }),
+    );
+    const youngInviterRes = await handleRelayPost({
+      body: {
+        action: "acceptInvite",
+        args: { invitee: freshInvitee.address, ...agedInviterInvite },
+        deadline: deadline.toString(),
+        signature: acceptAgedSig,
+      },
+      dryRun: false,
+      ip: "198.51.100.1",
+      deps: makeDeps({
+        client: bothHaveProfileClient,
+        fetchInviterCreatedAt: async () => NOW_SECONDS - 2 * 86_400,
+      }),
+    });
+    expect(youngInviterRes.ok).toBe(false);
+    expect(youngInviterRes.status).toBe(403);
+  });
+
+  it("step 3: enforces invite gate on createProfile (missing invite, young inviter, subgraph failure, and valid aged inviter)", async () => {
     const noInvite = await handleRelayPost({
       body: {
         action: "createProfile",
@@ -359,7 +554,6 @@ describe("handleRelayPost 7-step pipeline", () => {
 
     const invite = await makeSignedInvite();
 
-    // Inviter profile too new (2 days < 7 days)
     const tooNew = await handleRelayPost({
       body: {
         action: "createProfile",
@@ -375,7 +569,6 @@ describe("handleRelayPost 7-step pipeline", () => {
     expect(tooNew.ok).toBe(false);
     expect(tooNew.status).toBe(403);
 
-    // Subgraph gateway error fails closed with 503
     const gatewayDown = await handleRelayPost({
       body: {
         action: "createProfile",
@@ -393,7 +586,6 @@ describe("handleRelayPost 7-step pipeline", () => {
     expect(gatewayDown.ok).toBe(false);
     expect(gatewayDown.status).toBe(503);
 
-    // Valid aged inviter succeeds in dryRun
     const ok = await handleRelayPost({
       body: {
         action: "createProfile",
@@ -411,20 +603,16 @@ describe("handleRelayPost 7-step pipeline", () => {
     }
   });
 
-  it("step 4/5: never spends rate-limit tokens when signature verification fails", async () => {
-    const limitStore = new RelayLimitStore({
+  it("step 4/5: rejects invalid signature BEFORE subgraph/invite RPC reads and spends ZERO rate-limit tokens", async () => {
+    const fetchInviterCreatedAt = vi.fn(async () => NOW_SECONDS - 10 * 86_400);
+    const limitStore = makeLimitStore({
       createPerIpDaily: 1,
       createAppCapacity: 1,
-      createAppWindowMs: 60_000,
       inviterDailyCap: 1,
-      updatePerUserDaily: 1,
-      acceptInvitePerUserDaily: 1,
-      dailyBudgetWei: BigInt("50000000000000000"),
     });
     const invite = await makeSignedInvite();
     const deadline = BigInt(NOW_SECONDS + 300);
 
-    // Wrong signer signs the CreateProfile payload
     const badSig = await otherAccount.signTypedData(
       buildCreateProfileTypedData({
         chainId: SEPOLIA,
@@ -446,12 +634,13 @@ describe("handleRelayPost 7-step pipeline", () => {
       },
       dryRun: false,
       ip: "198.51.100.1",
-      deps: makeDeps({ limitStore }),
+      deps: makeDeps({ limitStore, fetchInviterCreatedAt }),
     });
     expect(rejected.ok).toBe(false);
     expect(rejected.status).toBe(403);
+    // Invalid user signature never triggered GraphQL inviter age check!
+    expect(fetchInviterCreatedAt).not.toHaveBeenCalled();
 
-    // Real user signs and STILL gets the 1 available slot (badSig spent nothing!)
     const goodSig = await userAccount.signTypedData(
       buildCreateProfileTypedData({
         chainId: SEPOLIA,
@@ -472,15 +661,19 @@ describe("handleRelayPost 7-step pipeline", () => {
       },
       dryRun: false,
       ip: "198.51.100.1",
-      deps: makeDeps({ limitStore }),
+      deps: makeDeps({ limitStore, fetchInviterCreatedAt }),
     });
     expect(accepted.ok).toBe(true);
-    if (accepted.ok && "hash" in accepted.body) {
-      expect(accepted.body.hash).toMatch(/^0x[0-9a-f]{64}$/i);
-    }
+    expect(fetchInviterCreatedAt).toHaveBeenCalledTimes(1);
   });
 
-  it("step 6: decodes simulation reverts, enforces gas caps & fee ceilings, and refunds limits on 503", async () => {
+  it("step 6 (HIGH #2): simulation revert does NOT consume createAppWide or createByInviter buckets", async () => {
+    const limitStore = makeLimitStore({
+      createPerIpDaily: 1,
+      createAppCapacity: 1,
+      inviterDailyCap: 1,
+    });
+    const invite = await makeSignedInvite();
     const deadline = BigInt(NOW_SECONDS + 300);
     const sig = await userAccount.signTypedData(
       buildCreateProfileTypedData({
@@ -493,11 +686,14 @@ describe("handleRelayPost 7-step pipeline", () => {
       }),
     );
 
-    // 1. Decoded revert from eth_call
     const revertData = toFunctionSelector("ProfileAlreadyExists()");
     const rpcErr = new RpcRequestError({
       body: { method: "eth_call" },
-      error: { code: 3, message: `execution reverted: custom error ${revertData}`, data: revertData },
+      error: {
+        code: 3,
+        message: `execution reverted: custom error ${revertData}`,
+        data: revertData,
+      },
       url: "http://localhost",
     });
     const revertingClient = makeMockPublicClient({
@@ -508,19 +704,18 @@ describe("handleRelayPost 7-step pipeline", () => {
         );
       }),
     });
+
     const revRes = await handleRelayPost({
       body: {
         action: "createProfile",
         args: { user: userAccount.address, metadataURI: VALID_URI },
         deadline: deadline.toString(),
         signature: sig,
+        invite,
       },
       dryRun: false,
       ip: "198.51.100.1",
-      deps: makeDeps({
-        env: { RELAY_REQUIRE_INVITE: "false" },
-        client: revertingClient,
-      }),
+      deps: makeDeps({ client: revertingClient, limitStore }),
     });
     expect(revRes.ok).toBe(false);
     expect(revRes.status).toBe(400);
@@ -528,18 +723,20 @@ describe("handleRelayPost 7-step pipeline", () => {
       expect(revRes.body.error.message).toBe("Profile already exists");
     }
 
-    // 2. Gas above cap -> 503 and refunds limit bucket!
-    const limitStore = new RelayLimitStore({
-      createPerIpDaily: 1,
-      createAppCapacity: 1,
-      createAppWindowMs: 60_000,
-      inviterDailyCap: 1,
-      updatePerUserDaily: 1,
-      acceptInvitePerUserDaily: 1,
-      dailyBudgetWei: BigInt("50000000000000000"),
-    });
+    // All three create buckets (IP, inviter, app-wide) are STILL completely intact!
+    expect(
+      limitStore.checkActionLimits({
+        action: "createProfile",
+        ip: "198.51.100.1",
+        user: userAccount.address,
+        inviter: inviterAccount.address,
+        now: NOW_MS,
+      }).ok,
+    ).toBe(true);
+
+    // High gas and high fee also return 503 without consuming limits
     const highGasClient = makeMockPublicClient({
-      estimateGas: vi.fn(async () => BigInt(450_000)), // > 400_000 cap
+      estimateGas: vi.fn(async () => BigInt(450_000)),
     });
     const highGasRes = await handleRelayPost({
       body: {
@@ -547,30 +744,18 @@ describe("handleRelayPost 7-step pipeline", () => {
         args: { user: userAccount.address, metadataURI: VALID_URI },
         deadline: deadline.toString(),
         signature: sig,
+        invite,
       },
       dryRun: false,
       ip: "198.51.100.1",
-      deps: makeDeps({
-        env: { RELAY_REQUIRE_INVITE: "false" },
-        client: highGasClient,
-        limitStore,
-      }),
+      deps: makeDeps({ client: highGasClient, limitStore }),
     });
     expect(highGasRes.ok).toBe(false);
     expect(highGasRes.status).toBe(503);
-    expect(
-      limitStore.checkActionLimits({
-        action: "createProfile",
-        ip: "198.51.100.1",
-        user: userAccount.address,
-        now: NOW_MS,
-      }).ok,
-    ).toBe(true);
 
-    // 3. Fee above ceiling -> 503 and refunds limit bucket!
     const highFeeClient = makeMockPublicClient({
       estimateFeesPerGas: vi.fn(async () => ({
-        maxFeePerGas: BigInt("9999999999999999"), // way above Sepolia 2000 gwei cap
+        maxFeePerGas: BigInt("9999999999999999"),
         maxPriorityFeePerGas: BigInt(100_000_000),
       })) as unknown as RelayPublicClient["estimateFeesPerGas"],
     });
@@ -580,39 +765,98 @@ describe("handleRelayPost 7-step pipeline", () => {
         args: { user: userAccount.address, metadataURI: VALID_URI },
         deadline: deadline.toString(),
         signature: sig,
+        invite,
       },
       dryRun: false,
       ip: "198.51.100.1",
-      deps: makeDeps({
-        env: { RELAY_REQUIRE_INVITE: "false" },
-        client: highFeeClient,
-        limitStore,
-      }),
+      deps: makeDeps({ client: highFeeClient, limitStore }),
     });
     expect(highFeeRes.ok).toBe(false);
     expect(highFeeRes.status).toBe(503);
+
+    // Still intact!
+    expect(
+      limitStore.checkActionLimits({
+        action: "createProfile",
+        ip: "198.51.100.1",
+        user: userAccount.address,
+        inviter: inviterAccount.address,
+        now: NOW_MS,
+      }).ok,
+    ).toBe(true);
   });
 
-  it("handles updateProfileURI and acceptInvite end-to-end and serializes concurrent nonces", async () => {
-    const sentNonces: number[] = [];
+  it("step 5/7 (HIGH #3): rejects concurrent identical same-nonce requests with 409 so only one broadcasts", async () => {
+    const sendRawTransaction = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 25));
+      return `0x${"bb".repeat(32)}` as Hex;
+    });
+    const client = makeMockPublicClient({ sendRawTransaction });
+    const deadline = BigInt(NOW_SECONDS + 300);
+    const sig = await userAccount.signTypedData(
+      buildCreateProfileTypedData({
+        chainId: SEPOLIA,
+        verifyingContract: BADGES,
+        user: userAccount.address,
+        metadataURI: VALID_URI,
+        nonce: BigInt(0),
+        deadline,
+      }),
+    );
+
+    const body = {
+      action: "createProfile" as const,
+      args: { user: userAccount.address, metadataURI: VALID_URI },
+      deadline: deadline.toString(),
+      signature: sig,
+    };
+    const deps = makeDeps({
+      env: { RELAY_REQUIRE_INVITE: "false" },
+      client,
+    });
+
+    const [a, b] = await Promise.all([
+      handleRelayPost({ body, dryRun: false, ip: "198.51.100.1", deps }),
+      handleRelayPost({ body, dryRun: false, ip: "198.51.100.1", deps }),
+    ]);
+
+    const statuses = [a.status, b.status].sort((x, y) => x - y);
+    expect(statuses).toEqual([200, 409]);
+    expect(sendRawTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles updateProfileURI and acceptInvite end-to-end across distinct signers and serializes concurrent relayer nonces", async () => {
+    const secondUser = privateKeyToAccount(generatePrivateKey());
+    const sentHashes: Hex[] = [];
     const client = makeMockPublicClient({
-      readContract: vi.fn(async ({ functionName, args }: { functionName: string; args?: readonly unknown[] }) => {
-        if (functionName === "nonces") return BigInt(2);
-        if (functionName === "profileBadgeId") {
-          const who = getAddress(args?.[0] as Address);
-          return who === userAccount.address ? BigInt(77) : BigInt(71);
-        }
-        if (functionName === "hasInvited") return false;
-        if (functionName === "usedNonces") return false;
-        return BigInt(0);
-      }) as RelayPublicClient["readContract"],
+      readContract: vi.fn(
+        async ({
+          functionName,
+          args,
+        }: {
+          functionName: string;
+          args?: readonly unknown[];
+        }) => {
+          if (functionName === "nonces") return BigInt(2);
+          if (functionName === "profileBadgeId") {
+            const who = getAddress(args?.[0] as Address);
+            if (who === userAccount.address) return BigInt(77);
+            if (who === secondUser.address) return BigInt(78);
+            if (who === inviterAccount.address) return BigInt(71);
+            return BigInt(0);
+          }
+          if (functionName === "hasInvited") return false;
+          if (functionName === "usedNonces") return false;
+          return BigInt(0);
+        },
+      ) as RelayPublicClient["readContract"],
       estimateGas: vi.fn(async () => BigInt(90_000)),
-      getTransactionCount: vi.fn(async () => 20), // stays at 20 while both are in flight!
+      getTransactionCount: vi.fn(async () => 20),
       sendRawTransaction: vi.fn(async ({ serializedTransaction }) => {
         await new Promise((r) => setTimeout(r, 15));
-        // Parse nonce indirectly by counting calls under the mutex
-        sentNonces.push(sentNonces.length);
-        return `0x${serializedTransaction.slice(-64)}` as Hex;
+        const hash = `0x${serializedTransaction.slice(-64)}` as Hex;
+        sentHashes.push(hash);
+        return hash;
       }),
     });
 
@@ -629,12 +873,15 @@ describe("handleRelayPost 7-step pipeline", () => {
       }),
     );
 
-    const invite = await makeSignedInvite({ nonce: BigInt(5) });
-    const acceptSig = await userAccount.signTypedData(
+    const invite = await makeSignedInvite({
+      invitee: secondUser.address,
+      nonce: BigInt(5),
+    });
+    const acceptSig = await secondUser.signTypedData(
       buildAcceptInviteTypedData({
         chainId: SEPOLIA,
         verifyingContract: BADGES,
-        invitee: userAccount.address,
+        invitee: secondUser.address,
         inviter: invite.inviter,
         inviteNonce: BigInt(invite.inviteNonce),
         inviteExpiry: BigInt(invite.inviteExpiry),
@@ -660,24 +907,41 @@ describe("handleRelayPost 7-step pipeline", () => {
         body: {
           action: "acceptInvite",
           args: {
-            invitee: userAccount.address,
+            invitee: secondUser.address,
             ...invite,
           },
           deadline: deadline.toString(),
           signature: acceptSig,
         },
         dryRun: false,
-        ip: "198.51.100.1",
+        ip: "198.51.100.2",
         deps,
       }),
     ]);
 
     expect(r1.ok).toBe(true);
     expect(r2.ok).toBe(true);
-    expect(sentNonces).toHaveLength(2);
-    // Distinct hashes because serialized transactions carry consecutive nonces (20 and 21)
+    expect(sentHashes).toHaveLength(2);
     if (r1.ok && r2.ok && "hash" in r1.body && "hash" in r2.body) {
       expect(r1.body.hash).not.toBe(r2.body.hash);
     }
+  });
+
+  it("defaultFetchInviterCreatedAt throws when GraphQL response contains errors (LOW #7)", async () => {
+    vi.stubEnv("GRAPH_QUERY_GATEWAY_URL", "https://gateway.example/graphql");
+    vi.stubEnv("GRAPH_QUERY_GATEWAY_TOKEN", "test-token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          data: { badge: null },
+          errors: [{ message: "subgraph indexing error" }],
+        }),
+      ),
+    );
+
+    await expect(defaultFetchInviterCreatedAt(BigInt(71))).rejects.toThrow(
+      /GraphQL errors/i,
+    );
   });
 });

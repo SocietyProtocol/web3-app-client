@@ -15,6 +15,7 @@ import { feeWithinSponsorshipCaps } from "@/lib/sponsorship-policy";
 import { serverRpcUrl } from "@/lib/server-rpc";
 
 export const RELAY_RPC_TIMEOUT_MS = 20_000;
+export const DEFAULT_NONCE_STALE_RESET_MS = 120_000;
 const DEFAULT_WATCHER_POLL_MS = 15_000;
 const DEFAULT_WATCHER_BUMP_AFTER_MS = 30_000;
 const DEFAULT_WATCHER_MAX_BUMPS = 3;
@@ -24,6 +25,7 @@ const FEE_BUMP_DENOMINATOR = BigInt(100);
 type NonceState = {
   tail: Promise<void>;
   nextNonce: number | undefined;
+  lastBroadcastAt: number | undefined;
 };
 
 const nonceStates = new Map<string, NonceState>();
@@ -36,7 +38,11 @@ function getNonceState(chainId: number, address: Address): NonceState {
   const key = stateKey(chainId, address);
   let state = nonceStates.get(key);
   if (!state) {
-    state = { tail: Promise.resolve(), nextNonce: undefined };
+    state = {
+      tail: Promise.resolve(),
+      nextNonce: undefined,
+      lastBroadcastAt: undefined,
+    };
     nonceStates.set(key, state);
   }
   return state;
@@ -49,7 +55,10 @@ function getNonceState(chainId: number, address: Address): NonceState {
 export async function withRelayerNonceMutex<T>(
   chainId: number,
   address: Address,
-  fn: (state: { nextNonce: number | undefined }) => Promise<T>,
+  fn: (state: {
+    nextNonce: number | undefined;
+    lastBroadcastAt: number | undefined;
+  }) => Promise<T>,
 ): Promise<T> {
   const state = getNonceState(chainId, address);
   const previous = state.tail;
@@ -92,6 +101,11 @@ export type RebroadcastOptions = {
   pollIntervalMs?: number;
   bumpAfterMs?: number;
   maxBumps?: number;
+  /**
+   * Optional incremental daily budget reservation for fee bumps.
+   * Returns a release handle if approved, or `null` if budget is exhausted.
+   */
+  reserveBumpBudget?: (extraWei: bigint) => (() => void) | null;
 };
 
 export type SendRelayedTxParams = {
@@ -107,6 +121,10 @@ export type SendRelayedTxParams = {
   maxFeePerGas: bigint;
   maxPriorityFeePerGas: bigint;
   rebroadcast?: RebroadcastOptions;
+  /** Clock override for deterministic testing. */
+  nowMs?: () => number;
+  /** Window after which a tracked nonce ahead of pendingNonce is reset. */
+  nonceStaleResetMs?: number;
 };
 
 function bumpFee(current: bigint): bigint {
@@ -136,6 +154,8 @@ function startRebroadcastWatcher(params: {
   maxFeePerGas: bigint;
   maxPriorityFeePerGas: bigint;
   options: RebroadcastOptions;
+  nowMs: () => number;
+  onUnminedExit: () => void;
 }): void {
   if (params.options.enabled === false) return;
 
@@ -149,11 +169,17 @@ function startRebroadcastWatcher(params: {
   let currentMaxFee = params.maxFeePerGas;
   let currentPriorityFee = params.maxPriorityFeePerGas;
   let bumps = 0;
-  let lastBroadcastAt = Date.now();
+  let lastBroadcastAt = params.nowMs();
   let stopped = false;
 
+  const exitUnmined = () => {
+    if (stopped) return;
+    stopped = true;
+    params.onUnminedExit();
+  };
+
   const scheduleNext = () => {
-    if (stopped || bumps >= maxBumps) return;
+    if (stopped) return;
     const timer = setTimeout(() => {
       void tick();
     }, pollIntervalMs);
@@ -188,7 +214,14 @@ function startRebroadcastWatcher(params: {
         return;
       }
 
-      if (Date.now() - lastBroadcastAt >= bumpAfterMs) {
+      if (bumps >= maxBumps) {
+        // Exhausted all rebroadcast attempts without mining: reset tracked nonce
+        // so a dropped mempool tx does not create a permanent nonce gap.
+        exitUnmined();
+        return;
+      }
+
+      if (params.nowMs() - lastBroadcastAt >= bumpAfterMs) {
         const nextMaxFee = bumpFee(currentMaxFee);
         const nextPriorityFee = bumpFee(currentPriorityFee);
         const capCheck = feeWithinSponsorshipCaps(
@@ -200,8 +233,19 @@ function startRebroadcastWatcher(params: {
         );
         if (!capCheck.ok) {
           // Never exceed the configured sponsorship fee ceiling.
-          stopped = true;
+          exitUnmined();
           return;
+        }
+
+        const extraWei = params.gas * (nextMaxFee - currentMaxFee);
+        let releaseBumpBudget: (() => void) | null = null;
+        if (params.options.reserveBumpBudget && extraWei > BigInt(0)) {
+          releaseBumpBudget = params.options.reserveBumpBudget(extraWei);
+          if (!releaseBumpBudget) {
+            // Daily budget exhausted: do not bump further.
+            exitUnmined();
+            return;
+          }
         }
 
         const tx: TransactionSerializableEIP1559 = {
@@ -215,18 +259,24 @@ function startRebroadcastWatcher(params: {
           maxPriorityFeePerGas: nextPriorityFee,
           value: BigInt(0),
         };
-        const signed = await params.account.signTransaction(tx);
-        currentHash = await params.publicClient.sendRawTransaction({
-          serializedTransaction: signed,
-        });
+        try {
+          const signed = await params.account.signTransaction(tx);
+          currentHash = await params.publicClient.sendRawTransaction({
+            serializedTransaction: signed,
+          });
+        } catch {
+          releaseBumpBudget?.();
+          exitUnmined();
+          return;
+        }
         currentMaxFee = nextMaxFee;
         currentPriorityFee = nextPriorityFee;
         bumps += 1;
-        lastBroadcastAt = Date.now();
+        lastBroadcastAt = params.nowMs();
       }
     } catch {
-      // Best-effort watcher: swallow transient RPC/signing errors and stop on nonce conflict
-      stopped = true;
+      // Best-effort watcher: stop cleanly on transient RPC failure without leaving a permanent gap.
+      exitUnmined();
       return;
     }
 
@@ -240,7 +290,8 @@ function startRebroadcastWatcher(params: {
  * Acquires the process-wide nonce mutex for the relayer account, assigns the
  * next nonce, signs an EIP-1559 transaction with the relayer account,
  * broadcasts it, updates the tracked nonce, and starts a best-effort
- * non-blocking rebroadcast watcher that respects fee ceilings.
+ * non-blocking rebroadcast watcher that respects fee ceilings and recovers
+ * cleanly if a mempool tx is dropped.
  */
 export async function sendRelayedTransaction(
   params: SendRelayedTxParams,
@@ -255,6 +306,8 @@ export async function sendRelayedTransaction(
     maxFeePerGas,
     maxPriorityFeePerGas,
     rebroadcast = {},
+    nowMs = Date.now,
+    nonceStaleResetMs = DEFAULT_NONCE_STALE_RESET_MS,
   } = params;
 
   const { hash, nonce } = await withRelayerNonceMutex(
@@ -265,6 +318,19 @@ export async function sendRelayedTransaction(
         address: account.address,
         blockTag: "pending",
       });
+
+      // Recover automatically if a prior tx was dropped from the mempool and
+      // pendingNonce stayed below our tracked nextNonce past the staleness window.
+      if (
+        state.nextNonce !== undefined &&
+        pendingNonce < state.nextNonce &&
+        state.lastBroadcastAt !== undefined &&
+        nowMs() - state.lastBroadcastAt >= nonceStaleResetMs
+      ) {
+        state.nextNonce = undefined;
+        state.lastBroadcastAt = undefined;
+      }
+
       const nonce =
         state.nextNonce !== undefined
           ? Math.max(pendingNonce, state.nextNonce)
@@ -288,10 +354,12 @@ export async function sendRelayedTransaction(
           serializedTransaction,
         });
         state.nextNonce = nonce + 1;
+        state.lastBroadcastAt = nowMs();
         return { hash: txHash, nonce };
       } catch (error) {
         if (isNonceError(error)) {
           state.nextNonce = undefined;
+          state.lastBroadcastAt = undefined;
         }
         throw error;
       }
@@ -310,6 +378,14 @@ export async function sendRelayedTransaction(
     maxFeePerGas,
     maxPriorityFeePerGas,
     options: rebroadcast,
+    nowMs,
+    onUnminedExit: () => {
+      const state = nonceStates.get(stateKey(chainId, account.address));
+      if (state && state.nextNonce !== undefined && state.nextNonce >= nonce + 1) {
+        state.nextNonce = undefined;
+        state.lastBroadcastAt = undefined;
+      }
+    },
   });
 
   return { hash, nonce };

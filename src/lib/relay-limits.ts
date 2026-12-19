@@ -9,17 +9,18 @@ export const RELAY_BUDGET_EXHAUSTED_CODE = -32000;
 
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const INVITE_DEDUP_TTL_MS = 7 * DAY_MS;
+const MAX_DEDUP_ENTRIES = 50_000;
 const APP_CREATE_KEY = "app:createProfile";
 const APP_ACCEPT_INVITE_KEY = "app:acceptInvite";
 
 export type RelayLimitConfig = {
   requestsPerIpPerMinute: number;
+  dripPerUserDaily: number;
   createPerIpDaily: number;
   createAppCapacity: number;
   createAppWindowMs: number;
   inviterDailyCap: number;
-  updatePerUserDaily: number;
-  acceptInvitePerUserDaily: number;
   acceptInvitePerIpDaily: number;
   acceptInviteAppCapacity: number;
   acceptInviteAppWindowMs: number;
@@ -64,6 +65,10 @@ export function readRelayLimitConfig(
       env.RELAY_IP_REQUESTS_PER_MINUTE,
       60,
     ),
+    dripPerUserDaily: parsePositiveInt(
+      env.RELAY_DRIP_PER_USER_DAILY ?? env.RELAY_CREATE_PER_USER_DAILY,
+      1,
+    ),
     createPerIpDaily: parsePositiveInt(env.RELAY_CREATE_PER_IP_DAILY, 3),
     createAppCapacity: parsePositiveInt(env.RELAY_CREATE_APP_CAPACITY, 3),
     createAppWindowMs: parsePositiveInt(
@@ -72,14 +77,9 @@ export function readRelayLimitConfig(
       { min: 1_000, max: DAY_MS },
     ),
     inviterDailyCap: parsePositiveInt(env.RELAY_INVITER_DAILY_CAP, 5),
-    updatePerUserDaily: parsePositiveInt(env.RELAY_UPDATE_PER_USER_DAILY, 10),
-    acceptInvitePerUserDaily: parsePositiveInt(
-      env.RELAY_ACCEPT_INVITE_PER_USER_DAILY,
-      5,
-    ),
     acceptInvitePerIpDaily: parsePositiveInt(
       env.RELAY_ACCEPT_INVITE_PER_IP_DAILY,
-      5,
+      3,
     ),
     acceptInviteAppCapacity: parsePositiveInt(
       env.RELAY_ACCEPT_INVITE_APP_CAPACITY,
@@ -129,16 +129,35 @@ type BudgetEntry = {
   wei: bigint;
 };
 
+function pruneExpiryMap(map: Map<string, number>, now: number): void {
+  for (const [key, expiresAt] of map) {
+    if (expiresAt <= now) {
+      map.delete(key);
+    }
+  }
+  while (map.size >= MAX_DEDUP_ENTRIES) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+/**
+ * In-memory rate limits, dedup maps, and rolling 24h wei budget.
+ * Production precondition: run as a single Node.js replica (matching the
+ * single EC2 container deployment); multi-replica scaling requires moving
+ * these maps/buckets to an atomic shared store (e.g. Redis).
+ */
 export class RelayLimitStore {
   private readonly requestsByIp: TokenBucketLimiter;
+  private readonly dripByUser: TokenBucketLimiter;
+  private readonly dripByInviter: TokenBucketLimiter;
   private readonly createByIp: TokenBucketLimiter;
   private readonly createAppWide: TokenBucketLimiter;
-  private readonly createByInviter: TokenBucketLimiter;
-  private readonly updateByUser: TokenBucketLimiter;
-  private readonly acceptInviteByUser: TokenBucketLimiter;
   private readonly acceptInviteByIp: TokenBucketLimiter;
-  private readonly acceptInviteByInviter: TokenBucketLimiter;
   private readonly acceptInviteAppWide: TokenBucketLimiter;
+  private readonly drippedInvites = new Map<string, number>();
+  private readonly consumedClaimNonces = new Map<string, number>();
   private readonly budgetEntries: BudgetEntry[] = [];
   private nextBudgetId = 1;
 
@@ -147,29 +166,17 @@ export class RelayLimitStore {
       config.requestsPerIpPerMinute,
       MINUTE_MS,
     );
+    // Shared across createProfile & acceptInvite so a wallet cannot double-claim
+    // across actions and an inviter cannot bypass RELAY_INVITER_DAILY_CAP (2x).
+    this.dripByUser = new TokenBucketLimiter(config.dripPerUserDaily, DAY_MS);
+    this.dripByInviter = new TokenBucketLimiter(config.inviterDailyCap, DAY_MS);
     this.createByIp = new TokenBucketLimiter(config.createPerIpDaily, DAY_MS);
     this.createAppWide = new TokenBucketLimiter(
       config.createAppCapacity,
       config.createAppWindowMs,
     );
-    this.createByInviter = new TokenBucketLimiter(
-      config.inviterDailyCap,
-      DAY_MS,
-    );
-    this.updateByUser = new TokenBucketLimiter(
-      config.updatePerUserDaily,
-      DAY_MS,
-    );
-    this.acceptInviteByUser = new TokenBucketLimiter(
-      config.acceptInvitePerUserDaily,
-      DAY_MS,
-    );
     this.acceptInviteByIp = new TokenBucketLimiter(
       config.acceptInvitePerIpDaily,
-      DAY_MS,
-    );
-    this.acceptInviteByInviter = new TokenBucketLimiter(
-      config.inviterDailyCap,
       DAY_MS,
     );
     this.acceptInviteAppWide = new TokenBucketLimiter(
@@ -207,24 +214,32 @@ export class RelayLimitStore {
     const userKey = input.user.toLowerCase();
     const subnet = ipSubnetKey(input.ip);
 
+    const plan: Array<{
+      limiter: TokenBucketLimiter;
+      key: string;
+      message: string;
+    }> = [
+      {
+        limiter: this.dripByUser,
+        key: userKey,
+        message: "Sponsored gas has already been claimed for this wallet",
+      },
+    ];
+
+    if (input.inviter) {
+      plan.push({
+        limiter: this.dripByInviter,
+        key: input.inviter.toLowerCase(),
+        message: "Daily sponsored referral limit reached for this inviter",
+      });
+    }
+
     if (input.action === "createProfile") {
-      const plan: Array<{
-        limiter: TokenBucketLimiter;
-        key: string;
-        message: string;
-      }> = [];
       if (subnet) {
         plan.push({
           limiter: this.createByIp,
           key: subnet,
           message: "Daily sponsored profile limit reached",
-        });
-      }
-      if (input.inviter) {
-        plan.push({
-          limiter: this.createByInviter,
-          key: input.inviter.toLowerCase(),
-          message: "Daily sponsored referral limit reached for this inviter",
         });
       }
       plan.push({
@@ -236,40 +251,11 @@ export class RelayLimitStore {
       return plan;
     }
 
-    if (input.action === "updateProfileURI") {
-      return [
-        {
-          limiter: this.updateByUser,
-          key: userKey,
-          message: "Daily sponsored profile update limit reached",
-        },
-      ];
-    }
-
-    // acceptInvite: layered per-user, per-IP /64, per-inviter, and app-wide protection
-    const plan: Array<{
-      limiter: TokenBucketLimiter;
-      key: string;
-      message: string;
-    }> = [
-      {
-        limiter: this.acceptInviteByUser,
-        key: userKey,
-        message: "Daily sponsored invitation limit reached",
-      },
-    ];
     if (subnet) {
       plan.push({
         limiter: this.acceptInviteByIp,
         key: subnet,
         message: "Daily sponsored invitation limit reached",
-      });
-    }
-    if (input.inviter) {
-      plan.push({
-        limiter: this.acceptInviteByInviter,
-        key: input.inviter.toLowerCase(),
-        message: "Daily sponsored referral limit reached for this inviter",
       });
     }
     plan.push({
@@ -345,6 +331,144 @@ export class RelayLimitStore {
         for (const item of taken) {
           item.limiter.give(item.key, at);
         }
+      },
+    };
+  }
+
+  /**
+   * Action-independent invite dedup key so an `(inviter, inviteNonce)` pair
+   * can trigger AT MOST ONE ETH gas drip total across `createProfile` and
+   * `acceptInvite` (since `createProfile` with an invite already drips combined
+   * gas for both calls).
+   */
+  private inviteDripKey(
+    chainId: number,
+    inviter: Address,
+    inviteNonce: bigint,
+  ): string {
+    return `${chainId}:${inviter.toLowerCase()}:${inviteNonce.toString()}`;
+  }
+
+  hasDrippedInvite(params: {
+    chainId: number;
+    inviter: Address;
+    inviteNonce: bigint;
+    now?: number;
+  }): boolean {
+    const now = params.now ?? Date.now();
+    const key = this.inviteDripKey(
+      params.chainId,
+      params.inviter,
+      params.inviteNonce,
+    );
+    const expiresAt = this.drippedInvites.get(key);
+    if (expiresAt === undefined) return false;
+    if (expiresAt <= now) {
+      this.drippedInvites.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Atomically marks `(chainId, inviter, inviteNonce)` as dripped until at
+   * least `max(now + 7d, inviteExpiryMs + 1m)` so an invite can never be
+   * re-used for a second ETH drip while still valid on-chain.
+   */
+  consumeInviteDrip(params: {
+    chainId: number;
+    inviter: Address;
+    inviteNonce: bigint;
+    inviteExpiryMs?: number;
+    now?: number;
+  }): { ok: true; release: () => void } | { ok: false } {
+    const now = params.now ?? Date.now();
+    if (this.hasDrippedInvite({ ...params, now })) {
+      return { ok: false };
+    }
+    if (this.drippedInvites.size >= MAX_DEDUP_ENTRIES) {
+      pruneExpiryMap(this.drippedInvites, now);
+    }
+    const key = this.inviteDripKey(
+      params.chainId,
+      params.inviter,
+      params.inviteNonce,
+    );
+    const expiryFloor =
+      params.inviteExpiryMs !== undefined &&
+      Number.isFinite(params.inviteExpiryMs)
+        ? params.inviteExpiryMs + MINUTE_MS
+        : 0;
+    const expiresAt = Math.max(now + INVITE_DEDUP_TTL_MS, expiryFloor);
+    this.drippedInvites.set(key, expiresAt);
+    let released = false;
+    return {
+      ok: true,
+      release: () => {
+        if (released) return;
+        released = true;
+        this.drippedInvites.delete(key);
+      },
+    };
+  }
+
+  private claimNonceKey(
+    chainId: number,
+    recipient: Address,
+    nonce: bigint,
+  ): string {
+    return `${chainId}:${recipient.toLowerCase()}:${nonce.toString()}`;
+  }
+
+  hasConsumedClaimNonce(params: {
+    chainId: number;
+    recipient: Address;
+    nonce: bigint;
+    now?: number;
+  }): boolean {
+    const now = params.now ?? Date.now();
+    const key = this.claimNonceKey(
+      params.chainId,
+      params.recipient,
+      params.nonce,
+    );
+    const expiresAt = this.consumedClaimNonces.get(key);
+    if (expiresAt === undefined) return false;
+    if (expiresAt <= now) {
+      this.consumedClaimNonces.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  consumeClaimNonce(params: {
+    chainId: number;
+    recipient: Address;
+    nonce: bigint;
+    deadlineMs: number;
+    now?: number;
+  }): { ok: true; release: () => void } | { ok: false } {
+    const now = params.now ?? Date.now();
+    if (this.hasConsumedClaimNonce({ ...params, now })) {
+      return { ok: false };
+    }
+    if (this.consumedClaimNonces.size >= MAX_DEDUP_ENTRIES) {
+      pruneExpiryMap(this.consumedClaimNonces, now);
+    }
+    const key = this.claimNonceKey(
+      params.chainId,
+      params.recipient,
+      params.nonce,
+    );
+    const expiresAt = Math.max(now + MINUTE_MS, params.deadlineMs + MINUTE_MS);
+    this.consumedClaimNonces.set(key, expiresAt);
+    let released = false;
+    return {
+      ok: true,
+      release: () => {
+        if (released) return;
+        released = true;
+        this.consumedClaimNonces.delete(key);
       },
     };
   }
@@ -426,14 +550,14 @@ export class RelayLimitStore {
 
   reset(): void {
     this.requestsByIp.reset();
+    this.dripByUser.reset();
+    this.dripByInviter.reset();
     this.createByIp.reset();
     this.createAppWide.reset();
-    this.createByInviter.reset();
-    this.updateByUser.reset();
-    this.acceptInviteByUser.reset();
     this.acceptInviteByIp.reset();
-    this.acceptInviteByInviter.reset();
     this.acceptInviteAppWide.reset();
+    this.drippedInvites.clear();
+    this.consumedClaimNonces.clear();
     this.budgetEntries.length = 0;
   }
 }
@@ -444,12 +568,11 @@ let defaultStoreSignature: string | null = null;
 function configSignature(config: RelayLimitConfig): string {
   return [
     config.requestsPerIpPerMinute,
+    config.dripPerUserDaily,
     config.createPerIpDaily,
     config.createAppCapacity,
     config.createAppWindowMs,
     config.inviterDailyCap,
-    config.updatePerUserDaily,
-    config.acceptInvitePerUserDaily,
     config.acceptInvitePerIpDaily,
     config.acceptInviteAppCapacity,
     config.acceptInviteAppWindowMs,

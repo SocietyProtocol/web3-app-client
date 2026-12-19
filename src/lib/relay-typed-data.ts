@@ -3,9 +3,13 @@ import { type Address, type Hex, getAddress } from "viem";
 export const RELAY_EIP712_DOMAIN_NAME = "SocietyProtocol";
 export const RELAY_EIP712_DOMAIN_VERSION = "1";
 
+export const GAS_DRIP_EIP712_DOMAIN_NAME = "SocietyProtocolGasSponsor";
+export const GAS_DRIP_EIP712_DOMAIN_VERSION = "1";
+
 /**
- * Exact EIP-712 domain used by SocietyProtocolBadges
- * (`__EIP712_init("SocietyProtocol", "1")`).
+ * Exact EIP-712 domain used by the audited V1 SocietyProtocolBadges contract
+ * (`__EIP712_init("SocietyProtocol", "1")`), used to verify off-chain Invite
+ * signatures.
  */
 export function badgesEip712Domain(
   chainId: number,
@@ -20,11 +24,24 @@ export function badgesEip712Domain(
 }
 
 /**
- * EIP-712 types matching SocietyProtocolBadges.sol verbatim:
+ * Domain-separated EIP-712 domain used exclusively for off-chain gas-drip
+ * claim signatures so they can never collide with on-chain Badges structs.
+ */
+export function gasDripEip712Domain(
+  chainId: number,
+  verifyingContract: Address,
+) {
+  return {
+    name: GAS_DRIP_EIP712_DOMAIN_NAME,
+    version: GAS_DRIP_EIP712_DOMAIN_VERSION,
+    chainId,
+    verifyingContract: getAddress(verifyingContract),
+  } as const;
+}
+
+/**
+ * EIP-712 types matching V1 SocietyProtocolBadges.sol verbatim:
  * - Invite(address inviter,address invitee,uint256 nonce,uint256 expiry)
- * - CreateProfile(address user,string metadataURI,uint256 nonce,uint256 deadline)
- * - UpdateProfileURI(address user,uint256 id,string newUri,uint256 nonce,uint256 deadline)
- * - AcceptInvite(address invitee,address inviter,uint256 inviteNonce,uint256 inviteExpiry,uint256 nonce,uint256 deadline)
  */
 export const INVITE_EIP712_TYPES = {
   Invite: [
@@ -35,31 +52,15 @@ export const INVITE_EIP712_TYPES = {
   ],
 } as const;
 
-export const CREATE_PROFILE_EIP712_TYPES = {
-  CreateProfile: [
-    { name: "user", type: "address" },
-    { name: "metadataURI", type: "string" },
-    { name: "nonce", type: "uint256" },
-    { name: "deadline", type: "uint256" },
-  ],
-} as const;
-
-export const UPDATE_PROFILE_URI_EIP712_TYPES = {
-  UpdateProfileURI: [
-    { name: "user", type: "address" },
-    { name: "id", type: "uint256" },
-    { name: "newUri", type: "string" },
-    { name: "nonce", type: "uint256" },
-    { name: "deadline", type: "uint256" },
-  ],
-} as const;
-
-export const ACCEPT_INVITE_EIP712_TYPES = {
-  AcceptInvite: [
-    { name: "invitee", type: "address" },
-    { name: "inviter", type: "address" },
-    { name: "inviteNonce", type: "uint256" },
-    { name: "inviteExpiry", type: "uint256" },
+/**
+ * EIP-712 claim signed by a user to request a one-time native ETH gas drip to
+ * their own wallet address `recipient` before submitting an audited V1 call.
+ */
+export const GAS_DRIP_EIP712_TYPES = {
+  GasDrip: [
+    { name: "recipient", type: "address" },
+    { name: "action", type: "string" },
+    { name: "maxDripWei", type: "uint256" },
     { name: "nonce", type: "uint256" },
     { name: "deadline", type: "uint256" },
   ],
@@ -86,79 +87,35 @@ export function buildInviteTypedData(params: {
   };
 }
 
-export function buildCreateProfileTypedData(params: {
+export function buildGasDripTypedData(params: {
   chainId: number;
   verifyingContract: Address;
-  user: Address;
-  metadataURI: string;
+  recipient: Address;
+  action: RelayAction;
+  maxDripWei: bigint;
   nonce: bigint;
   deadline: bigint;
 }) {
   return {
-    domain: badgesEip712Domain(params.chainId, params.verifyingContract),
-    types: CREATE_PROFILE_EIP712_TYPES,
-    primaryType: "CreateProfile" as const,
+    domain: gasDripEip712Domain(params.chainId, params.verifyingContract),
+    types: GAS_DRIP_EIP712_TYPES,
+    primaryType: "GasDrip" as const,
     message: {
-      user: getAddress(params.user),
-      metadataURI: params.metadataURI,
+      recipient: getAddress(params.recipient),
+      action: params.action,
+      maxDripWei: params.maxDripWei,
       nonce: params.nonce,
       deadline: params.deadline,
     },
   };
 }
 
-export function buildUpdateProfileURITypedData(params: {
-  chainId: number;
-  verifyingContract: Address;
-  user: Address;
-  id: bigint;
-  newUri: string;
-  nonce: bigint;
-  deadline: bigint;
-}) {
-  return {
-    domain: badgesEip712Domain(params.chainId, params.verifyingContract),
-    types: UPDATE_PROFILE_URI_EIP712_TYPES,
-    primaryType: "UpdateProfileURI" as const,
-    message: {
-      user: getAddress(params.user),
-      id: params.id,
-      newUri: params.newUri,
-      nonce: params.nonce,
-      deadline: params.deadline,
-    },
-  };
-}
-
-export function buildAcceptInviteTypedData(params: {
-  chainId: number;
-  verifyingContract: Address;
-  invitee: Address;
-  inviter: Address;
-  inviteNonce: bigint;
-  inviteExpiry: bigint;
-  nonce: bigint;
-  deadline: bigint;
-}) {
-  return {
-    domain: badgesEip712Domain(params.chainId, params.verifyingContract),
-    types: ACCEPT_INVITE_EIP712_TYPES,
-    primaryType: "AcceptInvite" as const,
-    message: {
-      invitee: getAddress(params.invitee),
-      inviter: getAddress(params.inviter),
-      inviteNonce: params.inviteNonce,
-      inviteExpiry: params.inviteExpiry,
-      nonce: params.nonce,
-      deadline: params.deadline,
-    },
-  };
-}
-
-export type RelayAction =
-  | "createProfile"
-  | "updateProfileURI"
-  | "acceptInvite";
+/**
+ * Actions eligible for native ETH gas-drip sponsorship.
+ * Repeatable actions such as `updateProfileURI` are intentionally excluded so
+ * existing profile holders cannot use the gas drip as an ETH faucet.
+ */
+export type RelayAction = "createProfile" | "acceptInvite";
 
 export type RelayInvitePayload = {
   inviter: Address;
@@ -170,12 +127,6 @@ export type RelayInvitePayload = {
 export type RelayCreateProfileArgs = {
   user: Address;
   metadataURI: string;
-};
-
-export type RelayUpdateProfileURIArgs = {
-  user: Address;
-  id: string;
-  newUri: string;
 };
 
 export type RelayAcceptInviteArgs = {
@@ -194,11 +145,6 @@ export type RelayDryRunRequest =
       invite?: RelayInvitePayload;
     }
   | {
-      action: "updateProfileURI";
-      args: RelayUpdateProfileURIArgs;
-      chainId?: number;
-    }
-  | {
       action: "acceptInvite";
       args: RelayAcceptInviteArgs;
       chainId?: number;
@@ -208,21 +154,18 @@ export type RelaySubmitRequest =
   | {
       action: "createProfile";
       args: RelayCreateProfileArgs;
+      maxDripWei: string;
+      nonce: string;
       deadline: string;
       signature: Hex;
       chainId?: number;
       invite?: RelayInvitePayload;
     }
   | {
-      action: "updateProfileURI";
-      args: RelayUpdateProfileURIArgs;
-      deadline: string;
-      signature: Hex;
-      chainId?: number;
-    }
-  | {
       action: "acceptInvite";
       args: RelayAcceptInviteArgs;
+      maxDripWei: string;
+      nonce: string;
       deadline: string;
       signature: Hex;
       chainId?: number;
@@ -231,13 +174,19 @@ export type RelaySubmitRequest =
 export type RelayDryRunResponse = {
   ok: true;
   chainId: number;
+  dripWei: string;
+  maxDripWei: string;
+  requiredWei: string;
+  userBalanceWei: string;
   nonce: string;
   deadlineMaxSeconds: number;
+  includesAcceptInvite: boolean;
   isContractSigner: boolean;
 };
 
 export type RelaySubmitResponse = {
   hash: Hex;
+  dripWei: string;
 };
 
 export type RelayHealthResponse = {

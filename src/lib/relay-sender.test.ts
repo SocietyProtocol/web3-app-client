@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type Hex, getAddress } from "viem";
+import { type Hex, getAddress, parseTransaction } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 vi.mock("server-only", () => ({}));
@@ -78,8 +78,8 @@ describe("sendRelayedTransaction nonce recovery & rebroadcast budget", () => {
     expect(recovered.nonce).toBe(5);
   });
 
-  it("resets tracked nonce when rebroadcast watcher exits unmined and respects reserveBumpBudget", async () => {
-    const reserveBumpBudget = vi.fn(() => null); // deny bump budget -> watcher exits unmined immediately on first bump
+  it("pauses rebroadcasts when reserveBumpBudget denies without clobbering tracked nonce, and resets on maxBumps exhaustion", async () => {
+    const reserveBumpBudget = vi.fn(() => null); // deny bump budget -> watcher stops cleanly while original tx remains pending
     const publicClient = {
       getTransactionCount: vi.fn(async () => 12),
       sendRawTransaction: vi.fn(async () => `0x${"22".repeat(32)}` as Hex),
@@ -107,12 +107,12 @@ describe("sendRelayedTransaction nonce recovery & rebroadcast budget", () => {
     });
     expect(first.nonce).toBe(12);
 
-    // Wait for watcher to run, check budget, get denied, and reset tracked nonce
+    // Wait for watcher to run, check budget, get denied, and stop without resetting nonce 13
     await new Promise((r) => setTimeout(r, 40));
     expect(reserveBumpBudget).toHaveBeenCalledTimes(1);
     expect(publicClient.sendRawTransaction).toHaveBeenCalledTimes(1);
 
-    // Next send recovers nonce 12 from pendingNonce instead of skipping to 13!
+    // Next send uses nonce 13 so it does not overwrite pending nonce 12
     const next = await sendRelayedTransaction({
       chainId: SEPOLIA,
       account,
@@ -124,6 +124,50 @@ describe("sendRelayedTransaction nonce recovery & rebroadcast budget", () => {
       maxPriorityFeePerGas: BigInt(100_000_000),
       rebroadcast: { enabled: false },
     });
-    expect(next.nonce).toBe(12);
+    expect(next.nonce).toBe(13);
+  });
+
+  it("signs and rebroadcasts native ETH transfer value accurately", async () => {
+    const rawTxs: Hex[] = [];
+    const dripValue = BigInt("250000000000000");
+    const publicClient = {
+      getTransactionCount: vi.fn(async () => 3),
+      sendRawTransaction: vi.fn(async ({ serializedTransaction }: { serializedTransaction: Hex }) => {
+        rawTxs.push(serializedTransaction);
+        return `0x${String(rawTxs.length).padStart(64, "3")}` as Hex;
+      }),
+      getTransactionReceipt: vi.fn(async () => {
+        throw new Error("pending");
+      }),
+    };
+
+    await sendRelayedTransaction({
+      chainId: SEPOLIA,
+      account,
+      publicClient,
+      to: TARGET,
+      value: dripValue,
+      gas: BigInt(21_000),
+      maxFeePerGas: BigInt(1_000_000_000),
+      maxPriorityFeePerGas: BigInt(100_000_000),
+      rebroadcast: {
+        enabled: true,
+        pollIntervalMs: 10,
+        bumpAfterMs: 5,
+        maxBumps: 1,
+        reserveBumpBudget: () => () => {},
+      },
+    });
+
+    await new Promise((r) => setTimeout(r, 45));
+    expect(rawTxs.length).toBeGreaterThanOrEqual(2);
+
+    const initialParsed = parseTransaction(rawTxs[0]);
+    const bumpedParsed = parseTransaction(rawTxs[1]);
+    expect(initialParsed.value).toBe(dripValue);
+    expect(initialParsed.gas).toBe(BigInt(21_000));
+    expect(bumpedParsed.value).toBe(dripValue);
+    expect(bumpedParsed.nonce).toBe(3);
+    expect(bumpedParsed.maxFeePerGas!).toBeGreaterThan(initialParsed.maxFeePerGas!);
   });
 });

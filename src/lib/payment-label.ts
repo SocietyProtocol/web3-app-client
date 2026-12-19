@@ -3,7 +3,7 @@ import { isSponsoredCall } from "@/lib/sponsorship-policy";
 
 export type WriteRouteKind = "sponsored" | "owner";
 
-export const FREE_LABEL = "Free - you only sign";
+export const FREE_LABEL = "Free - Society covers gas";
 export const PAID_LABEL = "Paid by your wallet";
 
 /**
@@ -24,7 +24,8 @@ export type WritePayment = {
 };
 
 export const CONFIRM_PROMPT = "Please confirm the transaction in your wallet";
-export const SIGN_PROMPT = "Please sign the request in your wallet. It's free.";
+export const SIGN_PROMPT =
+  "Please sign to receive free gas from Society. It's free.";
 
 /**
  * What the line next to a write button says about who pays.

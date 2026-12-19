@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomBytes } from "crypto";
 import {
   type Address,
   type Hex,
@@ -29,6 +30,7 @@ import {
 import {
   type RebroadcastOptions,
   createRelayPublicClient,
+  isDefinitivePreBroadcastError,
   sendRelayedTransaction,
 } from "@/lib/relay-sender";
 import {
@@ -41,10 +43,8 @@ import {
   type RelayErrorBody,
   type RelayHealthResponse,
   type RelaySubmitResponse,
-  buildAcceptInviteTypedData,
-  buildCreateProfileTypedData,
+  buildGasDripTypedData,
   buildInviteTypedData,
-  buildUpdateProfileURITypedData,
 } from "@/lib/relay-typed-data";
 import { getGraphGatewayEnv } from "@/lib/server-env";
 import {
@@ -69,10 +69,20 @@ export const RELAY_MAX_BODY_BYTES = 256 * 1024;
 export const RELAY_MIN_DEADLINE_MARGIN_SECONDS = 15;
 export const RELAY_EOA_MAX_DEADLINE_SECONDS = 10 * 60; // 10 minutes
 export const RELAY_CONTRACT_MAX_DEADLINE_SECONDS = 72 * 60 * 60; // 72 hours
+export const MAX_INVITE_EXPIRY_SECONDS = 7 * 86_400; // 7 days
 export const DEFAULT_LOW_BALANCE_WEI = BigInt("5000000000000000"); // 0.005 ETH
 export const DEFAULT_INVITER_MIN_AGE_DAYS = 7;
 export const ERC1271_VERIFY_GAS_CAP = BigInt(100_000);
-export const IN_FLIGHT_NONCE_TTL_MS = 60_000;
+export const IN_FLIGHT_DRIP_TTL_MS = 60_000;
+export const EOA_ETH_TRANSFER_GAS = BigInt(21_000);
+export const MAX_CONTRACT_DRIP_GAS = BigInt(60_000);
+
+const ACTION_GAS_HEADROOM_NUM = BigInt(125);
+const ACTION_GAS_HEADROOM_DEN = BigInt(100);
+const FEE_SURGE_BUFFER_NUM = BigInt(135);
+const FEE_SURGE_BUFFER_DEN = BigInt(100);
+const QUOTE_DRIP_TOLERANCE_NUM = BigInt(125);
+const QUOTE_DRIP_TOLERANCE_DEN = BigInt(100);
 
 const MAX_SIGNATURE_HEX_LENGTH = 2 + 4096 * 2;
 const MAX_IN_FLIGHT_ENTRIES = 10_000;
@@ -82,60 +92,78 @@ const EIP7702_PREFIX = "0xef0100";
 const EIP7702_CODE_HEX_LENGTH = 2 + 23 * 2; // 0xef0100 + 20-byte address
 const SUBGRAPH_TIMEOUT_MS = 10_000;
 
+/** Fallback gas estimates used if RPC `estimateGas` rejects a 0-ETH `from` address. */
+export const DEFAULT_ACTION_GAS: Record<RelayAction, bigint> = {
+  createProfile: BigInt(360_000),
+  acceptInvite: BigInt(180_000),
+};
+
 const DEFAULT_GAS_CAPS: Record<RelayAction, bigint> = {
-  createProfile: BigInt(400_000),
-  updateProfileURI: BigInt(150_000),
+  createProfile: BigInt(450_000),
   acceptInvite: BigInt(250_000),
 };
 
 const GAS_CAP_ENV_KEYS: Record<RelayAction, string> = {
   createProfile: "RELAY_MAX_GAS_CREATE_PROFILE",
-  updateProfileURI: "RELAY_MAX_GAS_UPDATE_PROFILE",
   acceptInvite: "RELAY_MAX_GAS_ACCEPT_INVITE",
+};
+
+/** Hard single-drip ceilings per chain (overridable via RELAY_MAX_DRIP_WEI). */
+export const DEFAULT_MAX_DRIP_WEI: Record<number, bigint> = {
+  [mainnet.id]: BigInt("5000000000000000"), // 0.005 ETH
+  [sepolia.id]: BigInt("50000000000000000"), // 0.05 ETH
 };
 
 const MAX_UINT256 = (BigInt(1) << BigInt(256)) - BigInt(1);
 
-// Process-wide in-flight / recently-broadcast (chainId, signer, userNonce) guard
-// to prevent concurrent same-nonce submissions from broadcasting reverting duplicates.
-const inFlightUserNonces = new Map<string, number>();
+// Process-wide in-flight / recently-broadcast locks keyed by recipient and invite
+// nonce to prevent concurrent or back-to-back double drips before the drip tx mines.
+const inFlightDrips = new Map<string, number>();
 
-function pruneInFlightUserNonces(now: number): void {
-  for (const [key, expiresAt] of inFlightUserNonces) {
+function pruneInFlightDrips(now: number): void {
+  for (const [key, expiresAt] of inFlightDrips) {
     if (expiresAt <= now) {
-      inFlightUserNonces.delete(key);
+      inFlightDrips.delete(key);
     }
   }
 }
 
-function acquireInFlightUserNonce(
-  chainId: number,
-  signer: Address,
-  userNonce: bigint,
+function acquireInFlightLocks(
+  keys: string[],
   now: number,
 ): { ok: true; release: () => void } | { ok: false } {
-  const key = `${chainId}:${signer.toLowerCase()}:${userNonce.toString()}`;
-  const existing = inFlightUserNonces.get(key);
-  if (existing !== undefined && existing > now) {
-    return { ok: false };
+  for (const key of keys) {
+    const existing = inFlightDrips.get(key);
+    if (existing !== undefined && existing > now) {
+      return { ok: false };
+    }
   }
-  if (inFlightUserNonces.size >= MAX_IN_FLIGHT_ENTRIES) {
-    pruneInFlightUserNonces(now);
+  if (inFlightDrips.size >= MAX_IN_FLIGHT_ENTRIES) {
+    pruneInFlightDrips(now);
   }
-  inFlightUserNonces.set(key, now + IN_FLIGHT_NONCE_TTL_MS);
+  const expiresAt = now + IN_FLIGHT_DRIP_TTL_MS;
+  for (const key of keys) {
+    inFlightDrips.set(key, expiresAt);
+  }
   let released = false;
   return {
     ok: true,
     release: () => {
       if (released) return;
       released = true;
-      inFlightUserNonces.delete(key);
+      for (const key of keys) {
+        inFlightDrips.delete(key);
+      }
     },
   };
 }
 
-export function resetInFlightUserNonces(): void {
-  inFlightUserNonces.clear();
+export function resetInFlightDrips(): void {
+  inFlightDrips.clear();
+}
+
+export function randomClaimNonce(): bigint {
+  return BigInt(`0x${randomBytes(16).toString("hex")}`);
 }
 
 export type RelayFailure = {
@@ -166,6 +194,7 @@ export type RelayDeps = {
   chainId?: number;
   env?: Record<string, string | undefined>;
   nowMs?: () => number;
+  generateNonce?: () => bigint;
   getSigner?: () => Promise<LocalAccount>;
   isSignerConfigured?: () => boolean;
   getPublicClient?: (chainId: number) => RelayPublicClient;
@@ -228,8 +257,17 @@ export function actionGasCap(
   env: Record<string, string | undefined> = process.env,
 ): bigint {
   return readBigIntEnv(env[GAS_CAP_ENV_KEYS[action]], DEFAULT_GAS_CAPS[action], {
-    min: BigInt(21_000),
+    min: EOA_ETH_TRANSFER_GAS,
   });
+}
+
+export function maxDripWeiForChain(
+  chainId: number,
+  env: Record<string, string | undefined> = process.env,
+): bigint {
+  const fallback =
+    DEFAULT_MAX_DRIP_WEI[chainId] ?? DEFAULT_MAX_DRIP_WEI[mainnet.id];
+  return readBigIntEnv(env.RELAY_MAX_DRIP_WEI, fallback, { min: BigInt(1) });
 }
 
 export function hasErc6492MagicSuffix(signature: Hex): boolean {
@@ -310,12 +348,6 @@ type ParsedRelayAction =
       invite?: ParsedInvite;
     }
   | {
-      action: "updateProfileURI";
-      signer: Address;
-      id: bigint;
-      newUri: string;
-    }
-  | {
       action: "acceptInvite";
       signer: Address;
       inviter: Address;
@@ -359,6 +391,8 @@ function parseRelayBody(
   | {
       ok: true;
       parsed: ParsedRelayAction;
+      maxDripWei?: bigint;
+      nonce?: bigint;
       deadline?: bigint;
       signature?: Hex;
     }
@@ -368,9 +402,9 @@ function parseRelayBody(
   }
   const body = raw as Record<string, unknown>;
 
-  // Server builds calldata targeting badges[expectedNetwork.id] exclusively.
-  if ("to" in body || "data" in body) {
-    return fail(400, -32600, "Direct target or calldata is not allowed");
+  // Server computes exact ETH drip amount and target exclusively; raw tx fields are forbidden.
+  if ("to" in body || "data" in body || "value" in body) {
+    return fail(400, -32600, "Direct target, calldata, or value is not allowed");
   }
 
   if (body.chainId !== undefined) {
@@ -388,11 +422,7 @@ function parseRelayBody(
   }
 
   const action = body.action;
-  if (
-    action !== "createProfile" &&
-    action !== "updateProfileURI" &&
-    action !== "acceptInvite"
-  ) {
+  if (action !== "createProfile" && action !== "acceptInvite") {
     return fail(400, -32601, "Unsupported relay action");
   }
 
@@ -426,25 +456,6 @@ function parseRelayBody(
       signer: user,
       metadataURI: args.metadataURI,
       invite,
-    };
-  } else if (action === "updateProfileURI") {
-    const user = parseNonZeroAddress(args.user);
-    if (!user) return fail(400, -32602, "Invalid user address");
-    const id = parseUint256(args.id);
-    if (id === undefined || id === BigInt(0)) {
-      return fail(400, -32602, "Invalid profile badge id");
-    }
-    if (typeof args.newUri !== "string") {
-      return fail(400, -32602, "Invalid newUri");
-    }
-    if (!profileMetadataUriAllowed(args.newUri)) {
-      return fail(403, -32000, "Profile metadata URI is not allowed");
-    }
-    parsed = {
-      action: "updateProfileURI",
-      signer: user,
-      id,
-      newUri: args.newUri,
     };
   } else {
     const invitee = parseNonZeroAddress(args.invitee);
@@ -480,6 +491,14 @@ function parseRelayBody(
     return { ok: true, parsed };
   }
 
+  const maxDripWei = parseUint256(body.maxDripWei);
+  if (maxDripWei === undefined || maxDripWei === BigInt(0)) {
+    return fail(400, -32602, "Missing or invalid maxDripWei");
+  }
+  const nonce = parseUint256(body.nonce);
+  if (nonce === undefined) {
+    return fail(400, -32602, "Missing or invalid nonce");
+  }
   const deadline = parseUint256(body.deadline);
   if (deadline === undefined) {
     return fail(400, -32602, "Missing or invalid deadline");
@@ -489,7 +508,7 @@ function parseRelayBody(
     return fail(400, -32602, "Missing or invalid signature");
   }
 
-  return { ok: true, parsed, deadline, signature };
+  return { ok: true, parsed, maxDripWei, nonce, deadline, signature };
 }
 
 /**
@@ -513,9 +532,9 @@ async function matchesEcdsaTypedData(
 }
 
 /**
- * Mirrors SocietyProtocolBadges._isValidSig 1-for-1:
- * 1. Rejects ERC-6492 counterfactual signatures (not supported on-chain).
- * 2. Tries ECDSA recovery first (supports EOAs and EIP-7702 delegated EOAs).
+ * Verifies EIP-712 typed data signatures safely:
+ * 1. Rejects ERC-6492 counterfactual signatures.
+ * 2. Tries local ECDSA recovery first (EOAs and EIP-7702 delegated EOAs).
  * 3. Falls back to direct gas-capped ERC-1271 `isValidSignature(digest, sig)`
  *    on deployed contract bytecode (blocks ERC-8010 and unbounded-gas 1271).
  */
@@ -530,7 +549,6 @@ async function verifyContractCompatibleTypedData(params: {
     return false;
   }
 
-  // Step A: ECDSA recovery (matches ECDSA.tryRecover in _isValidSig)
   if (
     await matchesEcdsaTypedData(
       params.signer,
@@ -541,7 +559,6 @@ async function verifyContractCompatibleTypedData(params: {
     return true;
   }
 
-  // Step B: Direct gas-capped ERC-1271 call only on deployed contract code
   const code =
     params.signerCode !== undefined
       ? params.signerCode
@@ -659,6 +676,13 @@ async function verifyInviteEligibility(params: {
   if (invite.inviteExpiry <= nowSeconds) {
     return fail(403, -32000, "Invitation signature has expired");
   }
+  if (invite.inviteExpiry > nowSeconds + BigInt(MAX_INVITE_EXPIRY_SECONDS)) {
+    return fail(
+      403,
+      -32000,
+      "Invitation expiry exceeds maximum allowed sponsorship window",
+    );
+  }
   if (hasErc6492MagicSuffix(invite.inviterSig)) {
     return fail(
       403,
@@ -676,14 +700,13 @@ async function verifyInviteEligibility(params: {
     expiry: invite.inviteExpiry,
   });
 
-  // Verify inviter signature BEFORE expensive on-chain / GraphQL eligibility reads.
-  // EOAs pass purely locally with zero RPC calls; non-ECDSA requires deployed contract code.
-  const validInviterSig = await verifyContractCompatibleTypedData({
-    publicClient,
-    signer: invite.inviter,
-    typedData: inviteTypedData,
-    signature: invite.inviterSig,
-  });
+  // V1 SocietyProtocolBadges.acceptInvite uses ECDSA.recover (EOA / EIP-7702 EOA).
+  // Verify pure ECDSA locally (zero RPC calls) BEFORE on-chain / GraphQL reads.
+  const validInviterSig = await matchesEcdsaTypedData(
+    invite.inviter,
+    inviteTypedData,
+    invite.inviterSig,
+  );
 
   if (!validInviterSig) {
     return fail(403, -32000, "Invalid invitation signature");
@@ -767,6 +790,10 @@ async function verifyInviteEligibility(params: {
   return { ok: true };
 }
 
+function clampBigInt(value: bigint, max: bigint): bigint {
+  return value > max ? max : value;
+}
+
 /**
  * Health check for GET /api/relay. Never exposes key material or credentials.
  */
@@ -825,8 +852,13 @@ export async function handleRelayHealth(
 }
 
 /**
- * Runs the 7-step relayer pipeline for POST /api/relay (or steps 1–3 + fee/cap
- * readiness checks for POST /api/relay?dryRun=1).
+ * Invite-gated dynamic ETH gas drip pipeline for POST /api/relay
+ * (and read-only eligibility + quote for POST /api/relay?dryRun=1).
+ *
+ * Targets the audited V1 SocietyProtocolBadges contract without any contract
+ * changes: simulates the user's V1 call, calculates the exact shortfall ETH
+ * needed to execute on their own address `E` (including `acceptInvite` during
+ * invited onboarding), and drips native ETH directly to `E`.
  */
 export async function handleRelayPost(params: {
   body: unknown;
@@ -838,6 +870,7 @@ export async function handleRelayPost(params: {
   const env = deps.env ?? process.env;
   const chainId = deps.chainId ?? defaultRelayChainId(env);
   const nowMs = deps.nowMs ?? Date.now;
+  const generateNonce = deps.generateNonce ?? randomClaimNonce;
   const limitStore = deps.limitStore ?? getRelayLimitStore();
   const fetchInviterCreatedAt =
     deps.fetchInviterCreatedAt ?? defaultFetchInviterCreatedAt;
@@ -866,9 +899,14 @@ export async function handleRelayPost(params: {
   // Step 2: Pure validation
   const parsedBody = parseRelayBody(body, chainId, dryRun);
   if (!parsedBody.ok) return parsedBody;
-  const { parsed, deadline, signature } = parsedBody;
+  const {
+    parsed,
+    maxDripWei: signedMaxDripWei,
+    nonce: signedNonce,
+    deadline,
+    signature,
+  } = parsedBody;
 
-  // Reject ERC-6492 counterfactual signatures early (before state/RPC work)
   if (signature && hasErc6492MagicSuffix(signature)) {
     return fail(
       403,
@@ -890,7 +928,6 @@ export async function handleRelayPost(params: {
     return fail(503, -32603, "Sponsorship relayer is unavailable");
   }
 
-  // Check signer code to distinguish EOA (10m deadline) vs deployed contract (72h deadline)
   let signerCode: Hex | undefined;
   try {
     signerCode = await publicClient.getCode({ address: parsed.signer });
@@ -899,14 +936,33 @@ export async function handleRelayPost(params: {
   }
 
   const isContractSigner = isDeployedSmartContractCode(signerCode);
-  const deadlineMaxSeconds = isContractSigner
-    ? RELAY_CONTRACT_MAX_DEADLINE_SECONDS
-    : RELAY_EOA_MAX_DEADLINE_SECONDS;
+  if (isContractSigner) {
+    // Deployed smart-contract wallets (e.g. Safe) cannot spend their own contract
+    // ETH directly for L1 tx gas and could grief `onERC1155Received` / `receive()`.
+    // Standard EOAs and EIP-7702 delegated EOAs (`0xef0100 || addr`) remain supported.
+    return fail(
+      403,
+      -32000,
+      "Smart contract wallets are not supported for native ETH gas sponsorship",
+    );
+  }
+  const deadlineMaxSeconds = RELAY_EOA_MAX_DEADLINE_SECONDS;
 
   const currentMs = nowMs();
   const nowSeconds = BigInt(Math.floor(currentMs / 1000));
 
-  if (!dryRun && deadline !== undefined) {
+  // Step 3: For non-dryRun submits, verify deadline, replay nonce, and GasDrip
+  // EIP-712 signature BEFORE running invite/subgraph reads or consuming limits.
+  if (!dryRun) {
+    if (
+      signedMaxDripWei === undefined ||
+      signedNonce === undefined ||
+      deadline === undefined ||
+      !signature
+    ) {
+      return fail(400, -32602, "Missing gas drip authorization parameters");
+    }
+
     if (deadline < nowSeconds + BigInt(RELAY_MIN_DEADLINE_MARGIN_SECONDS)) {
       return fail(
         400,
@@ -921,68 +977,33 @@ export async function handleRelayPost(params: {
         `Signature deadline exceeds maximum window of ${deadlineMaxSeconds} seconds`,
       );
     }
-  }
 
-  // Read on-chain nonce (needed for both dryRun response and user signature digest)
-  let nonce: bigint;
-  try {
-    nonce = (await publicClient.readContract({
-      address: badgesAddr,
-      abi: SocietyProtocolBadgesABI,
-      functionName: "nonces",
-      args: [parsed.signer],
-    })) as bigint;
-  } catch {
-    return fail(
-      503,
-      -32603,
-      "Relayed sponsorship is not active on this network",
-    );
-  }
-
-  // For non-dryRun submits: verify user's EIP-712 signature BEFORE running
-  // invite/subgraph eligibility RPC calls or spending any rate-limit allowance!
-  if (!dryRun) {
-    if (deadline === undefined || !signature) {
-      return fail(400, -32602, "Missing deadline or signature");
+    if (
+      limitStore.hasConsumedClaimNonce({
+        chainId,
+        recipient: parsed.signer,
+        nonce: signedNonce,
+        now: currentMs,
+      })
+    ) {
+      return fail(403, -32000, "Gas sponsorship request has already been used");
     }
 
-    const typedData =
-      parsed.action === "createProfile"
-        ? buildCreateProfileTypedData({
-            chainId,
-            verifyingContract: badgesAddr,
-            user: parsed.signer,
-            metadataURI: parsed.metadataURI,
-            nonce,
-            deadline,
-          })
-        : parsed.action === "updateProfileURI"
-          ? buildUpdateProfileURITypedData({
-              chainId,
-              verifyingContract: badgesAddr,
-              user: parsed.signer,
-              id: parsed.id,
-              newUri: parsed.newUri,
-              nonce,
-              deadline,
-            })
-          : buildAcceptInviteTypedData({
-              chainId,
-              verifyingContract: badgesAddr,
-              invitee: parsed.signer,
-              inviter: parsed.inviter,
-              inviteNonce: parsed.inviteNonce,
-              inviteExpiry: parsed.inviteExpiry,
-              nonce,
-              deadline,
-            });
+    const gasDripTypedData = buildGasDripTypedData({
+      chainId,
+      verifyingContract: badgesAddr,
+      recipient: parsed.signer,
+      action: parsed.action,
+      maxDripWei: signedMaxDripWei,
+      nonce: signedNonce,
+      deadline,
+    });
 
     const validUserSig = await verifyContractCompatibleTypedData({
       publicClient,
       signer: parsed.signer,
       signerCode,
-      typedData,
+      typedData: gasDripTypedData,
       signature,
     });
 
@@ -991,12 +1012,14 @@ export async function handleRelayPost(params: {
     }
   }
 
-  // Step 3: On-chain state & eligibility
+  // Step 4: On-chain state & invite eligibility
   const inviterMinAgeDays = readNonNegativeIntEnv(
     env.RELAY_INVITER_MIN_AGE_DAYS,
     DEFAULT_INVITER_MIN_AGE_DAYS,
   );
-  let inviterForLimits: Address | undefined;
+  let inviteForDedup:
+    | { inviter: Address; inviteNonce: bigint; inviteExpiry: bigint }
+    | undefined;
 
   try {
     if (parsed.action === "createProfile") {
@@ -1021,6 +1044,8 @@ export async function handleRelayPost(params: {
       }
 
       if (parsed.invite) {
+        // Always require inviter to hold a real profile when an invite is attached
+        // so throwaway EOAs cannot inflate createProfile drips with +acceptInvite gas.
         const inviteCheck = await verifyInviteEligibility({
           publicClient,
           chainId,
@@ -1028,30 +1053,18 @@ export async function handleRelayPost(params: {
           invitee: parsed.signer,
           invite: parsed.invite,
           nowSeconds,
-          requireInviterProfile: requireInvite,
+          requireInviterProfile: true,
           inviterMinAgeDays: requireInvite ? inviterMinAgeDays : 0,
           fetchInviterCreatedAt,
         });
         if (!inviteCheck.ok) return inviteCheck;
-        inviterForLimits = parsed.invite.inviter;
-      }
-    } else if (parsed.action === "updateProfileURI") {
-      const existingProfileId = (await publicClient.readContract({
-        address: badgesAddr,
-        abi: SocietyProtocolBadgesABI,
-        functionName: "profileBadgeId",
-        args: [parsed.signer],
-      })) as bigint;
-
-      if (
-        existingProfileId === BigInt(0) ||
-        existingProfileId !== parsed.id
-      ) {
-        return fail(403, -32000, "Not the owner of this profile badge");
+        inviteForDedup = {
+          inviter: parsed.invite.inviter,
+          inviteNonce: parsed.invite.inviteNonce,
+          inviteExpiry: parsed.invite.inviteExpiry,
+        };
       }
     } else {
-      // acceptInvite: invitee must already hold a profile, and inviter must satisfy
-      // the same profile + age + daily-cap rules as invite-gated createProfile.
       const inviteeProfileId = (await publicClient.readContract({
         address: badgesAddr,
         abi: SocietyProtocolBadgesABI,
@@ -1084,96 +1097,40 @@ export async function handleRelayPost(params: {
         fetchInviterCreatedAt,
       });
       if (!inviteCheck.ok) return inviteCheck;
-      inviterForLimits = parsed.inviter;
+      inviteForDedup = {
+        inviter: parsed.inviter,
+        inviteNonce: parsed.inviteNonce,
+        inviteExpiry: parsed.inviteExpiry,
+      };
     }
   } catch {
     return fail(503, -32603, "Unable to verify on-chain eligibility right now");
   }
 
-  const gasCap = actionGasCap(parsed.action, env);
-
-  // Dry-run stops after eligibility + read-only limit, fee-cap, budget, and balance checks
-  if (dryRun) {
-    const limitCheck = limitStore.checkActionLimits({
-      action: parsed.action,
-      ip,
-      user: parsed.signer,
-      inviter: inviterForLimits,
-      now: currentMs,
-    });
-    if (!limitCheck.ok) {
-      return fail(limitCheck.status, limitCheck.code, limitCheck.message, {
-        "retry-after": String(limitCheck.retryAfterSeconds),
-      });
-    }
-
-    let maxFeePerGas: bigint;
-    let maxPriorityFeePerGas: bigint;
-    let relayerBalance: bigint;
-    try {
-      const [fees, balance] = await Promise.all([
-        publicClient.estimateFeesPerGas(),
-        publicClient.getBalance({ address: relayerAccount.address }),
-      ]);
-      maxFeePerGas = fees.maxFeePerGas ?? BigInt(0);
-      maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? BigInt(0);
-      relayerBalance = balance;
-    } catch {
-      return fail(503, -32603, "Unable to estimate network fees right now");
-    }
-
-    const feeCheck = feeWithinSponsorshipCaps(
-      { maxFeePerGas, maxPriorityFeePerGas },
+  // Step 5: Read-only invite dedup + action rate limits before simulation
+  const step5Ms = nowMs();
+  if (
+    inviteForDedup &&
+    limitStore.hasDrippedInvite({
       chainId,
+      inviter: inviteForDedup.inviter,
+      inviteNonce: inviteForDedup.inviteNonce,
+      now: step5Ms,
+    })
+  ) {
+    return fail(
+      403,
+      -32000,
+      "Sponsored gas has already been claimed for this invitation",
     );
-    if (!feeCheck.ok) {
-      return fail(503, -32603, feeCheck.reason);
-    }
-
-    const dryRunEstimateWei =
-      maxFeePerGas > BigInt(0) ? gasCap * maxFeePerGas : BigInt(1);
-    const budgetCheck = limitStore.checkDailyBudget(
-      dryRunEstimateWei,
-      currentMs,
-    );
-    if (!budgetCheck.ok) {
-      return fail(budgetCheck.status, budgetCheck.code, budgetCheck.message, {
-        "retry-after": String(budgetCheck.retryAfterSeconds),
-      });
-    }
-
-    if (
-      relayerBalance === BigInt(0) ||
-      (maxFeePerGas > BigInt(0) && relayerBalance < gasCap * maxFeePerGas)
-    ) {
-      return fail(503, -32603, "Sponsorship relayer balance is too low");
-    }
-
-    return {
-      ok: true,
-      status: 200,
-      body: {
-        ok: true,
-        chainId,
-        nonce: nonce.toString(),
-        deadlineMaxSeconds,
-        isContractSigner,
-      },
-    };
   }
 
-  if (deadline === undefined || !signature) {
-    return fail(400, -32602, "Missing deadline or signature");
-  }
-
-  // Step 5 (pre-simulation read-only check): fail fast with 429 before wasting
-  // simulation RPC calls, WITHOUT consuming app-wide/inviter tokens yet.
   const preSimLimitCheck = limitStore.checkActionLimits({
     action: parsed.action,
     ip,
     user: parsed.signer,
-    inviter: inviterForLimits,
-    now: currentMs,
+    inviter: inviteForDedup?.inviter,
+    now: step5Ms,
   });
   if (!preSimLimitCheck.ok) {
     return fail(
@@ -1184,98 +1141,133 @@ export async function handleRelayPost(params: {
     );
   }
 
-  // Acquire synchronous per-(chainId, signer, userNonce) in-flight lock to block
-  // concurrent duplicate/same-nonce broadcasts.
-  const inFlightLock = acquireInFlightUserNonce(
-    chainId,
-    parsed.signer,
-    nonce,
-    currentMs,
-  );
-  if (!inFlightLock.ok) {
-    return fail(
-      409,
-      -32000,
-      "A sponsored request with this nonce is already in flight",
-    );
+  // Acquire synchronous in-flight locks on submit before simulation/broadcast so
+  // concurrent requests cannot observe stale 0 balance and double-drip.
+  let inFlightLock: { ok: true; release: () => void } | null = null;
+  if (!dryRun) {
+    const lockKeys = [
+      `user:${chainId}:${parsed.signer.toLowerCase()}`,
+      ...(inviteForDedup
+        ? [
+            `invite:${chainId}:${inviteForDedup.inviter.toLowerCase()}:${inviteForDedup.inviteNonce.toString()}`,
+          ]
+        : []),
+    ];
+    const acquired = acquireInFlightLocks(lockKeys, step5Ms);
+    if (!acquired.ok) {
+      return fail(
+        409,
+        -32000,
+        "A sponsored gas request is already in flight for this wallet",
+      );
+    }
+    inFlightLock = acquired;
   }
 
-  // Step 6: Build calldata server-side, simulate with decoded revert, check gas cap & fee ceiling
-  const withSigFunctionName =
-    parsed.action === "createProfile"
-      ? ("createProfileWithSig" as const)
-      : parsed.action === "updateProfileURI"
-        ? ("updateProfileURIWithSig" as const)
-        : ("acceptInviteWithSig" as const);
+  const releaseInFlight = () => {
+    inFlightLock?.release();
+  };
 
-  const withSigArgs =
+  // Step 6: Simulate the audited V1 contract call from `user` so we never drip
+  // ETH for a transaction that would revert on-chain.
+  const v1FunctionName =
     parsed.action === "createProfile"
-      ? ([parsed.signer, parsed.metadataURI, deadline, signature] as const)
-      : parsed.action === "updateProfileURI"
-        ? ([
-            parsed.signer,
-            parsed.id,
-            parsed.newUri,
-            deadline,
-            signature,
-          ] as const)
-        : ([
-            parsed.signer,
-            parsed.inviter,
-            parsed.inviteNonce,
-            parsed.inviteExpiry,
-            parsed.inviterSig,
-            deadline,
-            signature,
-          ] as const);
+      ? ("createProfile" as const)
+      : ("acceptInvite" as const);
+  const v1Args =
+    parsed.action === "createProfile"
+      ? ([parsed.metadataURI] as const)
+      : ([
+          parsed.inviter,
+          parsed.inviteNonce,
+          parsed.inviteExpiry,
+          parsed.inviterSig,
+        ] as const);
 
-  const data = encodeFunctionData({
+  const v1Calldata = encodeFunctionData({
     abi: SocietyProtocolBadgesABI,
-    functionName: withSigFunctionName,
-    args: withSigArgs,
+    functionName: v1FunctionName,
+    args: v1Args,
   });
 
   try {
     await publicClient.call({
-      account: relayerAccount.address,
+      account: parsed.signer,
       to: badgesAddr,
-      data,
+      data: v1Calldata,
     });
   } catch (error) {
-    inFlightLock.release();
+    releaseInFlight();
     const decoded = withDecodedRevert(error, {
       abi: SocietyProtocolBadgesABI,
-      functionName: withSigFunctionName,
-      args: withSigArgs,
+      functionName: v1FunctionName,
+      args: v1Args,
       address: badgesAddr,
     });
     const message = parseErrorMessage(decoded, "Transaction simulation reverted");
     return fail(400, -32000, message);
   }
 
-  let gasEstimate: bigint;
-  let maxFeePerGas: bigint;
-  let maxPriorityFeePerGas: bigint;
+  // Step 7: Dynamic gas cost, shortfall, and cap calculation
+  const primaryGasCap = actionGasCap(parsed.action, env);
+  let estimatedActionGas: bigint;
   try {
-    const [estimated, fees] = await Promise.all([
-      publicClient.estimateGas({
-        account: relayerAccount.address,
-        to: badgesAddr,
-        data,
-      }),
-      publicClient.estimateFeesPerGas(),
-    ]);
-    gasEstimate = estimated;
-    maxFeePerGas = fees.maxFeePerGas ?? BigInt(0);
-    maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? BigInt(0);
+    estimatedActionGas = await publicClient.estimateGas({
+      account: parsed.signer,
+      to: badgesAddr,
+      data: v1Calldata,
+    });
   } catch {
-    inFlightLock.release();
-    return fail(503, -32603, "Unable to estimate gas or network fees");
+    // Some RPCs reject `estimateGas` when `from` has 0 ETH even though `eth_call` succeeded.
+    estimatedActionGas = DEFAULT_ACTION_GAS[parsed.action];
   }
 
-  if (gasEstimate > gasCap) {
-    inFlightLock.release();
+  if (estimatedActionGas > primaryGasCap) {
+    releaseInFlight();
     return fail(503, -32603, "Estimated gas exceeds sponsorship cap");
+  }
+
+  const bufferedPrimaryGas = clampBigInt(
+    (estimatedActionGas * ACTION_GAS_HEADROOM_NUM) / ACTION_GAS_HEADROOM_DEN,
+    primaryGasCap,
+  );
+
+  // When onboarding with a referral code, include acceptInvite gas in one drip
+  // so the user never needs a second drip signature after createProfile mines.
+  const includesAcceptInvite =
+    parsed.action === "createProfile" && Boolean(parsed.invite);
+  const bufferedAcceptInviteGas = includesAcceptInvite
+    ? clampBigInt(
+        (DEFAULT_ACTION_GAS.acceptInvite * ACTION_GAS_HEADROOM_NUM) /
+          ACTION_GAS_HEADROOM_DEN,
+        actionGasCap("acceptInvite", env),
+      )
+    : BigInt(0);
+
+  const totalActionGas = bufferedPrimaryGas + bufferedAcceptInviteGas;
+
+  let maxFeePerGas: bigint;
+  let maxPriorityFeePerGas: bigint;
+  let userBalance: bigint;
+  let relayerBalance: bigint;
+  try {
+    const [fees, uBal, rBal] = await Promise.all([
+      publicClient.estimateFeesPerGas(),
+      publicClient.getBalance({ address: parsed.signer }),
+      publicClient.getBalance({ address: relayerAccount.address }),
+    ]);
+    maxFeePerGas = fees.maxFeePerGas ?? BigInt(0);
+    maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? BigInt(0);
+    userBalance = uBal;
+    relayerBalance = rBal;
+  } catch {
+    releaseInFlight();
+    return fail(503, -32603, "Unable to estimate network fees right now");
+  }
+
+  if (maxFeePerGas <= BigInt(0)) {
+    releaseInFlight();
+    return fail(503, -32603, "Unable to estimate network fees right now");
   }
 
   const feeCheck = feeWithinSponsorshipCaps(
@@ -1283,26 +1275,140 @@ export async function handleRelayPost(params: {
     chainId,
   );
   if (!feeCheck.ok) {
-    inFlightLock.release();
+    releaseInFlight();
     return fail(503, -32603, feeCheck.reason);
   }
 
-  // Add 20% gas headroom, clamped to the action gas cap
-  const bufferedGas = (gasEstimate * BigInt(120)) / BigInt(100);
-  const gasLimit = bufferedGas > gasCap ? gasCap : bufferedGas;
-  const estimatedCostWei = gasLimit * maxFeePerGas;
+  const bufferedMaxFeePerGas =
+    (maxFeePerGas * FEE_SURGE_BUFFER_NUM) / FEE_SURGE_BUFFER_DEN;
+  const requiredWei = totalActionGas * bufferedMaxFeePerGas;
 
-  // Consume action rate-limit allowances ONLY AFTER signature, simulation, gas cap,
-  // and fee ceiling ALL pass (prevents zero-gas bucket exhaustion via reverting simulations).
+  if (userBalance >= requiredWei) {
+    releaseInFlight();
+    return fail(403, -32000, "Wallet already has enough ETH for gas");
+  }
+
+  const dripWei = requiredWei - userBalance;
+  const maxSingleDrip = maxDripWeiForChain(chainId, env);
+  if (dripWei > maxSingleDrip) {
+    releaseInFlight();
+    return fail(503, -32603, "Estimated gas drip exceeds sponsorship cap");
+  }
+
+  // Check minimum relayer balance BEFORE EIP-7702 transfer `estimateGas` so an
+  // underfunded relayer always surfaces 503 rather than a misleading 403.
+  const minRelayerSpendWei = dripWei + EOA_ETH_TRANSFER_GAS * maxFeePerGas;
+  if (relayerBalance < minRelayerSpendWei) {
+    releaseInFlight();
+    return fail(503, -32603, "Sponsorship relayer balance is too low");
+  }
+
+  // Standard EOA transfers always use 21,000 gas; EIP-7702 delegated EOAs
+  // are estimated and bounded to prevent gas-griefing `receive()` hooks.
+  let transferGasLimit = EOA_ETH_TRANSFER_GAS;
+  if (signerCode && signerCode !== "0x") {
+    try {
+      const estTransfer = await publicClient.estimateGas({
+        account: relayerAccount.address,
+        to: parsed.signer,
+        value: dripWei,
+      });
+      const bufferedTransfer = (estTransfer * BigInt(120)) / BigInt(100);
+      if (bufferedTransfer > MAX_CONTRACT_DRIP_GAS) {
+        releaseInFlight();
+        return fail(
+          403,
+          -32000,
+          "Recipient wallet cannot receive sponsored gas safely",
+        );
+      }
+      transferGasLimit =
+        bufferedTransfer > EOA_ETH_TRANSFER_GAS
+          ? bufferedTransfer
+          : EOA_ETH_TRANSFER_GAS;
+    } catch {
+      releaseInFlight();
+      return fail(
+        403,
+        -32000,
+        "Recipient wallet cannot receive sponsored gas safely",
+      );
+    }
+  }
+
+  const relayerGasCostWei = transferGasLimit * maxFeePerGas;
+  const totalRelayerSpendWei = dripWei + relayerGasCostWei;
+  const step8Ms = nowMs();
+
+  const budgetCheck = limitStore.checkDailyBudget(
+    totalRelayerSpendWei,
+    step8Ms,
+  );
+  if (!budgetCheck.ok) {
+    releaseInFlight();
+    return fail(budgetCheck.status, budgetCheck.code, budgetCheck.message, {
+      "retry-after": String(budgetCheck.retryAfterSeconds),
+    });
+  }
+
+  if (relayerBalance < totalRelayerSpendWei) {
+    releaseInFlight();
+    return fail(503, -32603, "Sponsorship relayer balance is too low");
+  }
+
+  // Dry-run stops here and returns the exact quote + fresh one-time challenge nonce
+  if (dryRun) {
+    const quotedMaxDripWei = clampBigInt(
+      (dripWei * QUOTE_DRIP_TOLERANCE_NUM) / QUOTE_DRIP_TOLERANCE_DEN,
+      maxSingleDrip,
+    );
+    const challengeNonce = generateNonce();
+    return {
+      ok: true,
+      status: 200,
+      body: {
+        ok: true,
+        chainId,
+        dripWei: dripWei.toString(),
+        maxDripWei: quotedMaxDripWei.toString(),
+        requiredWei: requiredWei.toString(),
+        userBalanceWei: userBalance.toString(),
+        nonce: challengeNonce.toString(),
+        deadlineMaxSeconds,
+        includesAcceptInvite,
+        isContractSigner,
+      },
+    };
+  }
+
+  if (
+    signedMaxDripWei === undefined ||
+    signedNonce === undefined ||
+    deadline === undefined
+  ) {
+    releaseInFlight();
+    return fail(400, -32602, "Missing gas drip authorization parameters");
+  }
+
+  if (dripWei > signedMaxDripWei) {
+    releaseInFlight();
+    return fail(
+      409,
+      -32000,
+      "Network gas prices increased while signing; please try again",
+    );
+  }
+
+  // Step 8: Consume rate limits, replay guards, and daily budget atomically
   const limitConsume = limitStore.consumeActionLimits({
     action: parsed.action,
     ip,
     user: parsed.signer,
-    inviter: inviterForLimits,
-    now: currentMs,
+    inviter: inviteForDedup?.inviter,
+    now: step8Ms,
   });
   if (!limitConsume.ok) {
-    inFlightLock.release();
+    releaseInFlight();
     return fail(
       limitConsume.status,
       limitConsume.code,
@@ -1311,13 +1417,56 @@ export async function handleRelayPost(params: {
     );
   }
 
+  const deadlineMs = Number(deadline) * 1000;
+  const claimConsume = limitStore.consumeClaimNonce({
+    chainId,
+    recipient: parsed.signer,
+    nonce: signedNonce,
+    deadlineMs: Number.isFinite(deadlineMs)
+      ? deadlineMs
+      : step8Ms + deadlineMaxSeconds * 1000,
+    now: step8Ms,
+  });
+  if (!claimConsume.ok) {
+    limitConsume.release();
+    releaseInFlight();
+    return fail(403, -32000, "Gas sponsorship request has already been used");
+  }
+
+  let inviteConsume: { ok: true; release: () => void } | null = null;
+  if (inviteForDedup) {
+    const inviteExpiryMs = Number(inviteForDedup.inviteExpiry) * 1000;
+    const consumed = limitStore.consumeInviteDrip({
+      chainId,
+      inviter: inviteForDedup.inviter,
+      inviteNonce: inviteForDedup.inviteNonce,
+      inviteExpiryMs: Number.isFinite(inviteExpiryMs)
+        ? inviteExpiryMs
+        : undefined,
+      now: step8Ms,
+    });
+    if (!consumed.ok) {
+      claimConsume.release();
+      limitConsume.release();
+      releaseInFlight();
+      return fail(
+        403,
+        -32000,
+        "Sponsored gas has already been claimed for this invitation",
+      );
+    }
+    inviteConsume = consumed;
+  }
+
   const budgetReserve = limitStore.reserveDailyBudget(
-    estimatedCostWei,
-    currentMs,
+    totalRelayerSpendWei,
+    step8Ms,
   );
   if (!budgetReserve.ok) {
+    inviteConsume?.release();
+    claimConsume.release();
     limitConsume.release();
-    inFlightLock.release();
+    releaseInFlight();
     return fail(
       budgetReserve.status,
       budgetReserve.code,
@@ -1326,15 +1475,16 @@ export async function handleRelayPost(params: {
     );
   }
 
-  // Step 7: Send with process-wide nonce mutex + fee- and budget-capped rebroadcast watcher
+  // Step 9: Broadcast native ETH gas drip with nonce mutex + rebroadcast watcher
   try {
     const { hash } = await sendRelayedTransaction({
       chainId,
       account: relayerAccount,
       publicClient,
-      to: badgesAddr,
-      data,
-      gas: gasLimit,
+      to: parsed.signer,
+      data: "0x",
+      value: dripWei,
+      gas: transferGasLimit,
       maxFeePerGas,
       maxPriorityFeePerGas,
       nowMs,
@@ -1343,7 +1493,7 @@ export async function handleRelayPost(params: {
         reserveBumpBudget:
           deps.rebroadcast?.reserveBumpBudget ??
           ((extraWei) => {
-            const extra = limitStore.reserveDailyBudget(extraWei);
+            const extra = limitStore.reserveDailyBudget(extraWei, nowMs());
             return extra.ok ? extra.release : null;
           }),
       },
@@ -1352,12 +1502,23 @@ export async function handleRelayPost(params: {
     return {
       ok: true,
       status: 200,
-      body: { hash },
+      body: {
+        hash,
+        dripWei: dripWei.toString(),
+      },
     };
-  } catch {
-    budgetReserve.release();
-    limitConsume.release();
-    inFlightLock.release();
-    return fail(503, -32603, "Failed to broadcast sponsored transaction");
+  } catch (error) {
+    // Only roll back replay/dedup/budget/in-flight guards on definitive
+    // pre-broadcast RPC rejections. On ambiguous transport timeouts, the RPC
+    // node may have already broadcast the ETH transfer, so keep guards held
+    // to prevent double-dripping on retry.
+    if (isDefinitivePreBroadcastError(error)) {
+      budgetReserve.release();
+      inviteConsume?.release();
+      claimConsume.release();
+      limitConsume.release();
+      releaseInFlight();
+    }
+    return fail(503, -32603, "Failed to broadcast sponsored gas transfer");
   }
 }

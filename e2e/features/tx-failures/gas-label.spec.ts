@@ -9,7 +9,7 @@ import { asked, expectOwnerSentDirectly } from "../../support/write-route";
 
 /**
  * O9: the gas label next to the button on the accept-invitation form.
- * Currently all writes are wallet-paid until the WithSig relayer ships.
+ * Currently all writes are wallet-paid unless gas-drip sponsorship is enabled.
  */
 
 const SECONDS_PER_DAY = 24 * 60 * 60;

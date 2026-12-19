@@ -3,7 +3,9 @@ import { SocietyVipManagerABI } from "../../../src/abis/SocietyVipManager";
 import { expect, test } from "../../fixtures";
 import {
   VIP_MANAGER_ADDRESS,
+  VIP_TIER_ID,
   currentLock,
+  ensureTierVipManager,
   lockAs,
   lockParameters,
   specBalance,
@@ -32,6 +34,10 @@ import { compactSpecAmount, shortDate } from "./steps";
  * chain with Anvil, the page with page.clock.
  */
 test.describe("lock SPEC: after the lock has ended", () => {
+  test.beforeEach(async ({ chain }) => {
+    await ensureTierVipManager(chain);
+  });
+
   test(
     "N6: once the lock period is over the wallet claims its SPEC back with one transaction",
     { tag: ["@edge", "@owner-tx"] },
@@ -39,8 +45,8 @@ test.describe("lock SPEC: after the lock has ended", () => {
       const lockSpec = new LockSpecPage(page);
       const me = await persona("fundedMember");
       const tiers = await lockParameters(chain);
-      // The wallet's lock: the bronze amount for the shortest time the contract takes.
-      const lock = await lockAs(chain, me.address, { amount: tiers.bronze, durationSeconds: tiers.minDuration });
+      // The wallet's lock: the bronze tier for the shortest time the contract takes.
+      const lock = await lockAs(chain, me.address, { tierId: VIP_TIER_ID.bronze, durationSeconds: tiers.minDuration });
       const specBefore = await specBalance(chain, me.address);
       const lockedBefore = await specBalance(chain, VIP_MANAGER_ADDRESS);
       const unlockAsWallet = () =>
@@ -86,7 +92,11 @@ test.describe("lock SPEC: after the lock has ended", () => {
       expect(unlocked).toHaveLength(1);
       expect(isAddressEqual(unlocked[0].user, me.address), "unlocked for the wallet").toBe(true);
       expect(unlocked[0].amount).toBe(lock.amount);
-      expect((await currentLock(chain, me.address)).amount).toBe(BigInt(0));
+      expect(await currentLock(chain, me.address)).toEqual({
+        tierId: BigInt(0),
+        amount: BigInt(0),
+        unlockTime: BigInt(0),
+      });
       expect(await specBalance(chain, me.address)).toBe(specBefore + lock.amount);
       expect(await specBalance(chain, VIP_MANAGER_ADDRESS)).toBe(lockedBefore - lock.amount);
 

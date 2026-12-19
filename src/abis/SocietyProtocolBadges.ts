@@ -86,7 +86,6 @@ export const SocietyProtocolBadgesABI = [
   { inputs: [], name: "ERC1967NonPayable", type: "error" },
   { inputs: [], name: "FailedCall", type: "error" },
   { inputs: [], name: "HookAlreadySet", type: "error" },
-  { inputs: [], name: "InvalidAddress", type: "error" },
   { inputs: [], name: "InvalidInitialization", type: "error" },
   {
     inputs: [{ internalType: "uint256", name: "rule", type: "uint256" }],
@@ -498,21 +497,6 @@ export const SocietyProtocolBadgesABI = [
     type: "function",
   },
   {
-    inputs: [
-      { internalType: "address", name: "invitee", type: "address" },
-      { internalType: "address", name: "inviter", type: "address" },
-      { internalType: "uint256", name: "inviteNonce", type: "uint256" },
-      { internalType: "uint256", name: "inviteExpiry", type: "uint256" },
-      { internalType: "bytes", name: "inviterSig", type: "bytes" },
-      { internalType: "uint256", name: "deadline", type: "uint256" },
-      { internalType: "bytes", name: "inviteeSig", type: "bytes" },
-    ],
-    name: "acceptInviteWithSig",
-    outputs: [],
-    stateMutability: "nonpayable",
-    type: "function",
-  },
-  {
     inputs: [{ internalType: "uint256", name: "id", type: "uint256" }],
     name: "badgeExists",
     outputs: [{ internalType: "bool", name: "", type: "bool" }],
@@ -634,18 +618,6 @@ export const SocietyProtocolBadgesABI = [
   {
     inputs: [{ internalType: "string", name: "metadataURI", type: "string" }],
     name: "createProfile",
-    outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
-    stateMutability: "nonpayable",
-    type: "function",
-  },
-  {
-    inputs: [
-      { internalType: "address", name: "user", type: "address" },
-      { internalType: "string", name: "metadataURI", type: "string" },
-      { internalType: "uint256", name: "deadline", type: "uint256" },
-      { internalType: "bytes", name: "sig", type: "bytes" },
-    ],
-    name: "createProfileWithSig",
     outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
     stateMutability: "nonpayable",
     type: "function",
@@ -824,13 +796,6 @@ export const SocietyProtocolBadgesABI = [
     type: "function",
   },
   {
-    inputs: [{ internalType: "address", name: "owner", type: "address" }],
-    name: "nonces",
-    outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
-    stateMutability: "view",
-    type: "function",
-  },
-  {
     inputs: [{ internalType: "address", name: "", type: "address" }],
     name: "profileBadgeId",
     outputs: [{ internalType: "uint256", name: "", type: "uint256" }],
@@ -947,19 +912,6 @@ export const SocietyProtocolBadgesABI = [
       { internalType: "string", name: "newUri", type: "string" },
     ],
     name: "updateProfileURI",
-    outputs: [],
-    stateMutability: "nonpayable",
-    type: "function",
-  },
-  {
-    inputs: [
-      { internalType: "address", name: "user", type: "address" },
-      { internalType: "uint256", name: "id", type: "uint256" },
-      { internalType: "string", name: "newUri", type: "string" },
-      { internalType: "uint256", name: "deadline", type: "uint256" },
-      { internalType: "bytes", name: "sig", type: "bytes" },
-    ],
-    name: "updateProfileURIWithSig",
     outputs: [],
     stateMutability: "nonpayable",
     type: "function",

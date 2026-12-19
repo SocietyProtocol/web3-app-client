@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
-  concatHex,
   encodeAbiParameters,
   getAddress,
   hashTypedData,
   keccak256,
   toHex,
 } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { recoverTypedDataAddress } from "viem";
 import {
+  GAS_DRIP_EIP712_DOMAIN_NAME,
+  GAS_DRIP_EIP712_DOMAIN_VERSION,
   RELAY_EIP712_DOMAIN_NAME,
   RELAY_EIP712_DOMAIN_VERSION,
   badgesEip712Domain,
-  buildAcceptInviteTypedData,
-  buildCreateProfileTypedData,
+  buildGasDripTypedData,
   buildInviteTypedData,
-  buildUpdateProfileURITypedData,
+  gasDripEip712Domain,
 } from "@/lib/relay-typed-data";
 
 const CHAIN_ID = 11155111;
@@ -28,7 +30,7 @@ const EIP712_DOMAIN_TYPEHASH = keccak256(
   ),
 );
 
-function manualDomainSeparator(chainId: number, verifyingContract: `0x${string}`) {
+function manualDomainSeparator(name: string, version: string) {
   return keccak256(
     encodeAbiParameters(
       [
@@ -40,130 +42,60 @@ function manualDomainSeparator(chainId: number, verifyingContract: `0x${string}`
       ],
       [
         EIP712_DOMAIN_TYPEHASH,
-        keccak256(toHex(RELAY_EIP712_DOMAIN_NAME)),
-        keccak256(toHex(RELAY_EIP712_DOMAIN_VERSION)),
-        BigInt(chainId),
-        verifyingContract,
+        keccak256(toHex(name)),
+        keccak256(toHex(version)),
+        BigInt(CHAIN_ID),
+        BADGES,
       ],
     ),
   );
 }
 
-function hashTypedDataV4(domainSeparator: `0x${string}`, structHash: `0x${string}`) {
-  return keccak256(concatHex(["0x1901", domainSeparator, structHash]));
+function manualDigest(domainSeparator: `0x${string}`, structHash: `0x${string}`) {
+  return keccak256(
+    `0x1901${domainSeparator.slice(2)}${structHash.slice(2)}` as `0x${string}`,
+  );
 }
 
-describe("relay-typed-data EIP-712 hashes match SocietyProtocolBadges.sol verbatim", () => {
-  const domainSeparator = manualDomainSeparator(CHAIN_ID, BADGES);
-
-  it("builds the SocietyProtocol / 1 domain", () => {
-    expect(badgesEip712Domain(CHAIN_ID, BADGES)).toEqual({
-      name: "SocietyProtocol",
-      version: "1",
-      chainId: CHAIN_ID,
-      verifyingContract: BADGES,
-    });
-  });
-
-  it("matches CREATE_PROFILE_TYPEHASH digest", () => {
-    const metadataURI =
-      "ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
-    const nonce = BigInt(3);
-    const deadline = BigInt(1_900_000_000);
-
-    const typedData = buildCreateProfileTypedData({
-      chainId: CHAIN_ID,
-      verifyingContract: BADGES,
-      user: USER,
-      metadataURI,
-      nonce,
-      deadline,
-    });
-
+describe("relay-typed-data EIP-712 hashes", () => {
+  it("Invite hash matches V1 SocietyProtocolBadges.sol INVITE_TYPEHASH verbatim", () => {
     const typehash = keccak256(
-      toHex(
-        "CreateProfile(address user,string metadataURI,uint256 nonce,uint256 deadline)",
-      ),
+      toHex("Invite(address inviter,address invitee,uint256 nonce,uint256 expiry)"),
     );
     const structHash = keccak256(
       encodeAbiParameters(
         [
           { type: "bytes32" },
           { type: "address" },
-          { type: "bytes32" },
-          { type: "uint256" },
-          { type: "uint256" },
-        ],
-        [typehash, USER, keccak256(toHex(metadataURI)), nonce, deadline],
-      ),
-    );
-
-    expect(hashTypedData(typedData)).toBe(
-      hashTypedDataV4(domainSeparator, structHash),
-    );
-  });
-
-  it("matches UPDATE_PROFILE_URI_TYPEHASH digest", () => {
-    const id = BigInt(71);
-    const newUri =
-      "ipfs://bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy";
-    const nonce = BigInt(4);
-    const deadline = BigInt(1_900_000_100);
-
-    const typedData = buildUpdateProfileURITypedData({
-      chainId: CHAIN_ID,
-      verifyingContract: BADGES,
-      user: USER,
-      id,
-      newUri,
-      nonce,
-      deadline,
-    });
-
-    const typehash = keccak256(
-      toHex(
-        "UpdateProfileURI(address user,uint256 id,string newUri,uint256 nonce,uint256 deadline)",
-      ),
-    );
-    const structHash = keccak256(
-      encodeAbiParameters(
-        [
-          { type: "bytes32" },
           { type: "address" },
           { type: "uint256" },
-          { type: "bytes32" },
-          { type: "uint256" },
           { type: "uint256" },
         ],
-        [typehash, USER, id, keccak256(toHex(newUri)), nonce, deadline],
+        [typehash, INVITER, USER, BigInt(7), BigInt(1_900_000_000)],
       ),
     );
-
-    expect(hashTypedData(typedData)).toBe(
-      hashTypedDataV4(domainSeparator, structHash),
+    const expected = manualDigest(
+      manualDomainSeparator(RELAY_EIP712_DOMAIN_NAME, RELAY_EIP712_DOMAIN_VERSION),
+      structHash,
     );
-  });
 
-  it("matches ACCEPT_INVITE_TYPEHASH digest", () => {
-    const inviteNonce = BigInt(42);
-    const inviteExpiry = BigInt(1_900_050_000);
-    const nonce = BigInt(5);
-    const deadline = BigInt(1_900_000_200);
-
-    const typedData = buildAcceptInviteTypedData({
+    const typed = buildInviteTypedData({
       chainId: CHAIN_ID,
       verifyingContract: BADGES,
-      invitee: USER,
       inviter: INVITER,
-      inviteNonce,
-      inviteExpiry,
-      nonce,
-      deadline,
+      invitee: USER,
+      nonce: BigInt(7),
+      expiry: BigInt(1_900_000_000),
     });
 
+    expect(typed.domain).toEqual(badgesEip712Domain(CHAIN_ID, BADGES));
+    expect(hashTypedData(typed)).toBe(expected);
+  });
+
+  it("GasDrip hash uses domain-separated SocietyProtocolGasSponsor domain and round-trips ECDSA recovery", async () => {
     const typehash = keccak256(
       toHex(
-        "AcceptInvite(address invitee,address inviter,uint256 inviteNonce,uint256 inviteExpiry,uint256 nonce,uint256 deadline)",
+        "GasDrip(address recipient,string action,uint256 maxDripWei,uint256 nonce,uint256 deadline)",
       ),
     );
     const structHash = keccak256(
@@ -171,8 +103,7 @@ describe("relay-typed-data EIP-712 hashes match SocietyProtocolBadges.sol verbat
         [
           { type: "bytes32" },
           { type: "address" },
-          { type: "address" },
-          { type: "uint256" },
+          { type: "bytes32" },
           { type: "uint256" },
           { type: "uint256" },
           { type: "uint256" },
@@ -180,53 +111,50 @@ describe("relay-typed-data EIP-712 hashes match SocietyProtocolBadges.sol verbat
         [
           typehash,
           USER,
-          INVITER,
-          inviteNonce,
-          inviteExpiry,
-          nonce,
-          deadline,
+          keccak256(toHex("createProfile")),
+          BigInt("1500000000000000"),
+          BigInt(42),
+          BigInt(1_900_000_600),
         ],
       ),
     );
-
-    expect(hashTypedData(typedData)).toBe(
-      hashTypedDataV4(domainSeparator, structHash),
+    const expected = manualDigest(
+      manualDomainSeparator(
+        GAS_DRIP_EIP712_DOMAIN_NAME,
+        GAS_DRIP_EIP712_DOMAIN_VERSION,
+      ),
+      structHash,
     );
-  });
 
-  it("matches INVITE_TYPEHASH digest", () => {
-    const nonce = BigInt(99);
-    const expiry = BigInt(1_900_090_000);
-
-    const typedData = buildInviteTypedData({
+    const typed = buildGasDripTypedData({
       chainId: CHAIN_ID,
       verifyingContract: BADGES,
-      inviter: INVITER,
-      invitee: USER,
-      nonce,
-      expiry,
+      recipient: USER,
+      action: "createProfile",
+      maxDripWei: BigInt("1500000000000000"),
+      nonce: BigInt(42),
+      deadline: BigInt(1_900_000_600),
     });
 
-    const typehash = keccak256(
-      toHex(
-        "Invite(address inviter,address invitee,uint256 nonce,uint256 expiry)",
-      ),
-    );
-    const structHash = keccak256(
-      encodeAbiParameters(
-        [
-          { type: "bytes32" },
-          { type: "address" },
-          { type: "address" },
-          { type: "uint256" },
-          { type: "uint256" },
-        ],
-        [typehash, INVITER, USER, nonce, expiry],
-      ),
-    );
+    expect(typed.domain).toEqual(gasDripEip712Domain(CHAIN_ID, BADGES));
+    expect(typed.domain.name).not.toBe(RELAY_EIP712_DOMAIN_NAME);
+    expect(hashTypedData(typed)).toBe(expected);
 
-    expect(hashTypedData(typedData)).toBe(
-      hashTypedDataV4(domainSeparator, structHash),
-    );
+    const signer = privateKeyToAccount(generatePrivateKey());
+    const signerTyped = buildGasDripTypedData({
+      chainId: CHAIN_ID,
+      verifyingContract: BADGES,
+      recipient: signer.address,
+      action: "acceptInvite",
+      maxDripWei: BigInt("500000000000000"),
+      nonce: BigInt(99),
+      deadline: BigInt(1_900_000_999),
+    });
+    const sig = await signer.signTypedData(signerTyped);
+    const recovered = await recoverTypedDataAddress({
+      ...signerTyped,
+      signature: sig,
+    });
+    expect(recovered).toBe(signer.address);
   });
 });

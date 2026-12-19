@@ -14,7 +14,7 @@ import {
  * Who pays, as the page tells the user before and during a write.
  *
  * Next to a write's button, a line says who pays: "Paid by your wallet,
- * about $X" (all writes are owner-paid until the WithSig relayer ships).
+ * about $X" (all writes are owner-paid unless gas-drip sponsorship is enabled).
  * While the fee is being estimated, the line is absent: the page never
  * calls a write free before it knows. While the wallet is open, the pending
  * toast asks to confirm the transaction.
@@ -24,7 +24,7 @@ const CONFIRM_PROMPT = "Please confirm the transaction in your wallet";
 /** "Paid by your wallet, about $0.0123" or "..., about < $0.01". */
 const PAID_WITH_FEE = /^Paid by your wallet, about\s*(< \$0\.01|\$\d[\d,]*(\.\d+)?)\s*$/;
 /** Anything that tells the user a write costs them nothing. */
-const CLAIMS_FREE = /Free - you only sign|It's free/;
+const CLAIMS_FREE = /Free - Society covers gas|Free - you only sign|It's free/;
 
 /** mintToMultiple([recipient], badgeId, 1, "0x"): the call the Mint tab makes. */
 function mintCall(badgeId: bigint, recipient: Address): Hex {

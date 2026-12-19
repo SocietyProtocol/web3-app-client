@@ -29,6 +29,7 @@ import { QueryKey, useQueryClient } from "@tanstack/react-query";
 import { useStableArray } from "./useStableArray";
 import {
   sendContractCall,
+  waitForGasDripConfirmation,
   walletSupportsSendCalls,
 } from "@/lib/account-executor";
 import { submitAccountWrite } from "@/lib/account-capabilities";
@@ -39,12 +40,11 @@ import {
 } from "@/lib/payment-label";
 import { createTransactionNotices } from "@/lib/transaction-notices";
 import {
-  buildRelayTypedDataForRequest,
-  buildWithSigCallForRevertDecoding,
+  buildGasDripTypedDataForRequest,
   computeRelayDeadline,
   dryRunRelay,
   isClientSponsorshipEnabled,
-  submitRelayedCall,
+  submitGasDrip,
   toRelayDryRunRequest,
 } from "@/lib/relay-client";
 import { type RelayInvitePayload } from "@/lib/relay-typed-data";
@@ -272,7 +272,7 @@ export const useTransaction = ({
     [pricedRelayRequest],
   );
 
-  // Check `/api/relay?dryRun=1` before showing "Free - you only sign".
+  // Check `/api/relay?dryRun=1` before showing "Free - Society covers gas".
   useEffect(() => {
     if (!dryRunKey || !pricedRelayRequest) return;
     if (dryRunResult?.key === dryRunKey) return;
@@ -381,6 +381,7 @@ export const useTransaction = ({
         closeSnackbar(`${snackbarKeyPrefixFinal}-error`);
 
         let hash: Hex | undefined;
+        let gasFunded = false;
         const relayRequest =
           sponsorshipEnabled && accountAddress
             ? toRelayDryRunRequest({
@@ -398,13 +399,14 @@ export const useTransaction = ({
         if (relayRequest && !sponsorshipRefused) {
           let signatureRequested = false;
           try {
-            // Re-check eligibility and fetch fresh on-chain nonce right before signing.
+            // Re-check eligibility and fetch fresh drip quote + one-time nonce right before signing.
             const dryRun = await dryRunRelay(relayRequest);
             const deadline = computeRelayDeadline(dryRun.deadlineMaxSeconds);
-            const typedData = buildRelayTypedDataForRequest({
+            const typedData = buildGasDripTypedDataForRequest({
               chainId: dryRun.chainId,
               verifyingContract: finalAddress,
               request: relayRequest,
+              maxDripWei: dryRun.maxDripWei,
               nonce: dryRun.nonce,
               deadline,
             });
@@ -426,21 +428,24 @@ export const useTransaction = ({
             );
 
             closeSnackbar(`${snackbarKeyPrefixFinal}-pending`);
-            notices.show("Submitting sponsored request...");
+            notices.show("Sending gas to your wallet...");
 
-            sentCallRef.current = buildWithSigCallForRevertDecoding({
-              address: finalAddress,
-              request: relayRequest,
-              deadline,
-              signature,
-            });
-
-            const relayed = await submitRelayedCall({
+            const drip = await submitGasDrip({
               ...relayRequest,
+              maxDripWei: dryRun.maxDripWei.toString(),
+              nonce: dryRun.nonce.toString(),
               deadline: deadline.toString(),
               signature,
             });
-            hash = relayed.hash;
+
+            // Wait for the gas drip to mine before prompting the wallet so the
+            // user's wallet immediately sees the funded ETH balance.
+            await waitForGasDripConfirmation(drip.hash, dryRun.chainId, {
+              recipient: accountAddress,
+              expectedMinBalanceWei: dryRun.requiredWei,
+            });
+            notices.close();
+            gasFunded = true;
           } catch (sponsorError) {
             closeSnackbar(`${snackbarKeyPrefixFinal}-pending`);
             notices.close();
@@ -455,7 +460,11 @@ export const useTransaction = ({
         }
 
         if (!hash) {
-          enqueueSnackbar(pendingMessage ?? walletPrompt("owner"), {
+          const confirmPrompt = gasFunded
+            ? "Gas received! Please confirm the transaction in your wallet"
+            : (pendingMessage ?? walletPrompt("owner"));
+
+          enqueueSnackbar(confirmPrompt, {
             key: `${snackbarKeyPrefixFinal}-pending`,
             variant: "info",
           });

@@ -6,7 +6,6 @@ import {
   getAddress,
   isHex,
 } from "viem";
-import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import {
   type RelayDryRunRequest,
   type RelayDryRunResponse,
@@ -14,9 +13,7 @@ import {
   type RelayInvitePayload,
   type RelaySubmitRequest,
   type RelaySubmitResponse,
-  buildAcceptInviteTypedData,
-  buildCreateProfileTypedData,
-  buildUpdateProfileURITypedData,
+  buildGasDripTypedData,
 } from "@/lib/relay-typed-data";
 import { SponsorshipUnavailableError } from "@/lib/sponsorship-errors";
 import { isSponsoredCall } from "@/lib/sponsorship-policy";
@@ -27,7 +24,7 @@ const DEADLINE_CLOCK_BUFFER_SECONDS = 30;
 const MIN_DEADLINE_SECONDS = 60;
 
 /**
- * Client-side feature flag for relayed sponsorship. Must be explicitly enabled
+ * Client-side feature flag for gas-drip sponsorship. Must be explicitly enabled
  * (`NEXT_PUBLIC_SPONSORSHIP_ENABLED="true"`) so deployments can ship with
  * sponsorship off and turn it on cleanly.
  */
@@ -48,15 +45,15 @@ export type SponsoredCallCandidate = {
 
 /**
  * Converts a contract write candidate into a `/api/relay` payload if and only
- * if it matches the pure sponsorship allowlist (`isSponsoredCall`) and is one
- * of the three `*WithSig` Badges actions.
+ * if it matches the pure sponsorship allowlist (`isSponsoredCall`) and is an
+ * eligible onboarding/invitation Badges action (`createProfile` or
+ * `acceptInvite`). Repeatable actions like `updateProfileURI` are excluded.
  */
 export function toRelayDryRunRequest(
   call: SponsoredCallCandidate,
 ): RelayDryRunRequest | null {
   if (
     call.functionName !== "createProfile" &&
-    call.functionName !== "updateProfileURI" &&
     call.functionName !== "acceptInvite"
   ) {
     return null;
@@ -95,25 +92,6 @@ export function toRelayDryRunRequest(
       chainId: call.chainId,
       args: { user, metadataURI },
       ...(call.invite ? { invite: call.invite } : {}),
-    };
-  }
-
-  if (call.functionName === "updateProfileURI") {
-    const [id, newUri] = args;
-    if (
-      (typeof id !== "bigint" && typeof id !== "number" && typeof id !== "string") ||
-      typeof newUri !== "string"
-    ) {
-      return null;
-    }
-    return {
-      action: "updateProfileURI",
-      chainId: call.chainId,
-      args: {
-        user,
-        id: BigInt(id).toString(),
-        newUri,
-      },
     };
   }
 
@@ -160,94 +138,29 @@ export function computeRelayDeadline(
   return BigInt(nowSeconds) + BigInt(safeWindow);
 }
 
-export function buildRelayTypedDataForRequest(params: {
+export function buildGasDripTypedDataForRequest(params: {
   chainId: number;
   verifyingContract: Address;
   request: RelayDryRunRequest;
+  maxDripWei: bigint;
   nonce: bigint;
   deadline: bigint;
 }) {
-  const { chainId, verifyingContract, request, nonce, deadline } = params;
-  if (request.action === "createProfile") {
-    return buildCreateProfileTypedData({
-      chainId,
-      verifyingContract,
-      user: request.args.user,
-      metadataURI: request.args.metadataURI,
-      nonce,
-      deadline,
-    });
-  }
-  if (request.action === "updateProfileURI") {
-    return buildUpdateProfileURITypedData({
-      chainId,
-      verifyingContract,
-      user: request.args.user,
-      id: BigInt(request.args.id),
-      newUri: request.args.newUri,
-      nonce,
-      deadline,
-    });
-  }
-  return buildAcceptInviteTypedData({
+  const { chainId, verifyingContract, request, maxDripWei, nonce, deadline } =
+    params;
+  const recipient =
+    request.action === "createProfile"
+      ? request.args.user
+      : request.args.invitee;
+  return buildGasDripTypedData({
     chainId,
     verifyingContract,
-    invitee: request.args.invitee,
-    inviter: request.args.inviter,
-    inviteNonce: BigInt(request.args.inviteNonce),
-    inviteExpiry: BigInt(request.args.inviteExpiry),
+    recipient,
+    action: request.action,
+    maxDripWei,
     nonce,
     deadline,
   });
-}
-
-/**
- * Call shape stored for `withDecodedRevert` in case a relayed `*WithSig`
- * transaction reverts on chain after broadcast.
- */
-export function buildWithSigCallForRevertDecoding(params: {
-  address: Address;
-  request: RelayDryRunRequest;
-  deadline: bigint;
-  signature: Hex;
-}) {
-  const { address, request, deadline, signature } = params;
-  if (request.action === "createProfile") {
-    return {
-      address,
-      abi: SocietyProtocolBadgesABI,
-      functionName: "createProfileWithSig",
-      args: [request.args.user, request.args.metadataURI, deadline, signature],
-    };
-  }
-  if (request.action === "updateProfileURI") {
-    return {
-      address,
-      abi: SocietyProtocolBadgesABI,
-      functionName: "updateProfileURIWithSig",
-      args: [
-        request.args.user,
-        BigInt(request.args.id),
-        request.args.newUri,
-        deadline,
-        signature,
-      ],
-    };
-  }
-  return {
-    address,
-    abi: SocietyProtocolBadgesABI,
-    functionName: "acceptInviteWithSig",
-    args: [
-      request.args.invitee,
-      request.args.inviter,
-      BigInt(request.args.inviteNonce),
-      BigInt(request.args.inviteExpiry),
-      request.args.inviterSig,
-      deadline,
-      signature,
-    ],
-  };
 }
 
 async function parseErrorMessageFromResponse(
@@ -271,17 +184,27 @@ async function parseErrorMessageFromResponse(
   return fallback;
 }
 
+function isDecimalString(value: unknown): value is string {
+  return typeof value === "string" && /^\d+$/.test(value);
+}
+
 export type ParsedDryRunResult = {
   chainId: number;
+  dripWei: bigint;
+  maxDripWei: bigint;
+  requiredWei: bigint;
+  userBalanceWei: bigint;
   nonce: bigint;
   deadlineMaxSeconds: number;
+  includesAcceptInvite: boolean;
   isContractSigner: boolean;
 };
 
 /**
  * Calls `POST /api/relay?dryRun=1` before asking the wallet to sign.
- * Any refusal (403/429/503/network error) throws `SponsorshipUnavailableError`
- * so the caller falls back cleanly to the wallet-paid path.
+ * Any refusal (403/429/503/network error, including when the wallet already
+ * holds enough ETH for gas) throws `SponsorshipUnavailableError` so the caller
+ * falls back cleanly to the wallet-paid path.
  */
 export async function dryRunRelay(
   request: RelayDryRunRequest,
@@ -318,8 +241,11 @@ export async function dryRunRelay(
   if (
     data?.ok !== true ||
     typeof data.chainId !== "number" ||
-    typeof data.nonce !== "string" ||
-    !/^\d+$/.test(data.nonce) ||
+    !isDecimalString(data.dripWei) ||
+    !isDecimalString(data.maxDripWei) ||
+    !isDecimalString(data.requiredWei) ||
+    !isDecimalString(data.userBalanceWei) ||
+    !isDecimalString(data.nonce) ||
     typeof data.deadlineMaxSeconds !== "number"
   ) {
     throw new SponsorshipUnavailableError(
@@ -329,18 +255,23 @@ export async function dryRunRelay(
 
   return {
     chainId: data.chainId,
+    dripWei: BigInt(data.dripWei),
+    maxDripWei: BigInt(data.maxDripWei),
+    requiredWei: BigInt(data.requiredWei),
+    userBalanceWei: BigInt(data.userBalanceWei),
     nonce: BigInt(data.nonce),
     deadlineMaxSeconds: data.deadlineMaxSeconds,
+    includesAcceptInvite: Boolean(data.includesAcceptInvite),
     isContractSigner: Boolean(data.isContractSigner),
   };
 }
 
 /**
- * Submits a signed EIP-712 request to `POST /api/relay`.
+ * Submits a signed EIP-712 GasDrip request to `POST /api/relay`.
  * Called AFTER the user has signed — failures MUST NOT throw
  * `SponsorshipUnavailableError`, so `useTransaction` never auto-pays after signing.
  */
-export async function submitRelayedCall(
+export async function submitGasDrip(
   request: RelaySubmitRequest,
 ): Promise<RelaySubmitResponse> {
   let response: Response;
@@ -352,7 +283,7 @@ export async function submitRelayedCall(
     });
   } catch (error) {
     throw new Error(
-      "Could not reach the sponsorship relayer after signing. Please try again.",
+      "Could not reach the gas sponsorship service after signing. Please try again.",
       { cause: error },
     );
   }
@@ -360,7 +291,7 @@ export async function submitRelayedCall(
   if (!response.ok) {
     const message = await parseErrorMessageFromResponse(
       response,
-      `Sponsored request failed (${response.status})`,
+      `Sponsored gas request failed (${response.status})`,
     );
     throw new Error(message);
   }
@@ -369,14 +300,14 @@ export async function submitRelayedCall(
   try {
     data = (await response.json()) as Partial<RelaySubmitResponse>;
   } catch (error) {
-    throw new Error("Invalid response from sponsorship relayer", {
+    throw new Error("Invalid response from gas sponsorship service", {
       cause: error,
     });
   }
 
-  if (!data?.hash || !isHex(data.hash)) {
-    throw new Error("Sponsorship relayer did not return a transaction hash");
+  if (!data?.hash || !isHex(data.hash) || !isDecimalString(data.dripWei)) {
+    throw new Error("Gas sponsorship service did not return a transaction hash");
   }
 
-  return { hash: data.hash };
+  return { hash: data.hash, dripWei: data.dripWei };
 }

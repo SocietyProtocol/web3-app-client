@@ -116,7 +116,8 @@ export type SendRelayedTxParams = {
     "getTransactionCount" | "sendRawTransaction" | "getTransactionReceipt"
   >;
   to: Address;
-  data: Hex;
+  data?: Hex;
+  value?: bigint;
   gas: bigint;
   maxFeePerGas: bigint;
   maxPriorityFeePerGas: bigint;
@@ -139,6 +140,37 @@ function isNonceError(error: unknown): boolean {
   );
 }
 
+/**
+ * Returns true ONLY when the RPC node definitively rejected the transaction
+ * before accepting it into the mempool (JSON-RPC validation/execution error),
+ * NOT on ambiguous transport timeouts or socket resets where the node may have
+ * already broadcast the ETH drip.
+ */
+export function isDefinitivePreBroadcastError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? "");
+  if (
+    /timeout|timed out|abort|econnreset|econnrefused|etimedout|socket|network|fetch failed|502|503|504/i.test(
+      msg,
+    )
+  ) {
+    return false;
+  }
+  if (
+    /nonce too low|replacement transaction underpriced|insufficient funds|intrinsic gas too low|max fee per gas less than block base fee|transaction underpriced|invalid sender|oversized data|execution reverted/i.test(
+      msg,
+    )
+  ) {
+    return true;
+  }
+  if (error && typeof error === "object") {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "number" && (code === -32000 || code === -32602 || code === -32003)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function startRebroadcastWatcher(params: {
   chainId: number;
   account: LocalAccount;
@@ -148,6 +180,7 @@ function startRebroadcastWatcher(params: {
   >;
   to: Address;
   data: Hex;
+  value: bigint;
   gas: bigint;
   nonce: number;
   initialHash: Hex;
@@ -171,6 +204,10 @@ function startRebroadcastWatcher(params: {
   let bumps = 0;
   let lastBroadcastAt = params.nowMs();
   let stopped = false;
+
+  const stopWithoutReset = () => {
+    stopped = true;
+  };
 
   const exitUnmined = () => {
     if (stopped) return;
@@ -232,8 +269,9 @@ function startRebroadcastWatcher(params: {
           params.chainId,
         );
         if (!capCheck.ok) {
-          // Never exceed the configured sponsorship fee ceiling.
-          exitUnmined();
+          // Never exceed the configured sponsorship fee ceiling; original tx
+          // may still be in the mempool, so stop bumping without resetting nonce.
+          stopWithoutReset();
           return;
         }
 
@@ -242,8 +280,8 @@ function startRebroadcastWatcher(params: {
         if (params.options.reserveBumpBudget && extraWei > BigInt(0)) {
           releaseBumpBudget = params.options.reserveBumpBudget(extraWei);
           if (!releaseBumpBudget) {
-            // Daily budget exhausted: do not bump further.
-            exitUnmined();
+            // Daily budget exhausted: stop bumping without clobbering tracked nonce.
+            stopWithoutReset();
             return;
           }
         }
@@ -257,7 +295,7 @@ function startRebroadcastWatcher(params: {
           gas: params.gas,
           maxFeePerGas: nextMaxFee,
           maxPriorityFeePerGas: nextPriorityFee,
-          value: BigInt(0),
+          value: params.value,
         };
         try {
           const signed = await params.account.signTransaction(tx);
@@ -301,7 +339,8 @@ export async function sendRelayedTransaction(
     account,
     publicClient,
     to,
-    data,
+    data = "0x",
+    value = BigInt(0),
     gas,
     maxFeePerGas,
     maxPriorityFeePerGas,
@@ -345,7 +384,7 @@ export async function sendRelayedTransaction(
         gas,
         maxFeePerGas,
         maxPriorityFeePerGas,
-        value: BigInt(0),
+        value,
       };
 
       const serializedTransaction = await account.signTransaction(tx);
@@ -372,6 +411,7 @@ export async function sendRelayedTransaction(
     publicClient,
     to,
     data,
+    value,
     gas,
     nonce,
     initialHash: hash,
@@ -380,11 +420,20 @@ export async function sendRelayedTransaction(
     options: rebroadcast,
     nowMs,
     onUnminedExit: () => {
-      const state = nonceStates.get(stateKey(chainId, account.address));
-      if (state && state.nextNonce !== undefined && state.nextNonce >= nonce + 1) {
-        state.nextNonce = undefined;
-        state.lastBroadcastAt = undefined;
-      }
+      void withRelayerNonceMutex(chainId, account.address, async (state) => {
+        try {
+          const pendingNonce = await publicClient.getTransactionCount({
+            address: account.address,
+            blockTag: "pending",
+          });
+          if (pendingNonce <= nonce) {
+            state.nextNonce = undefined;
+            state.lastBroadcastAt = undefined;
+          }
+        } catch {
+          // Leave nonce state untouched if RPC cannot confirm eviction.
+        }
+      });
     },
   });
 

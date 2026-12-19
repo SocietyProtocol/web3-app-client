@@ -10,6 +10,7 @@ import { fetchCommunities } from "@/data/communities/utils";
 import { CommunityMembersSortOption } from "@/data/community-members/types";
 import { MAX_NAME_MATCHES, fetchCommunityMembers } from "@/data/community-members/utils";
 import { MAX_ID_IN, fetchExistingUserIds, fetchUsers } from "@/data/users/utils";
+import { HOOKED_BADGES_WHERE } from "@/data/users/profileBadges";
 import { GATEWAY_SOURCE, PERSISTED_DOCUMENTS, gatewayRefusal } from "./policy.mjs";
 
 const graph = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -80,6 +81,18 @@ describe("the gateway checks, as the gateway's own tests have them", () => {
       }),
     ).toBeUndefined();
     expect(answer("Users", { ...page, first: 1000, orderBy: "profile__createdAt", where: { id_in: ids, profile_not: null } })).toBeUndefined();
+    expect(
+      answer("Badges", {
+        first: 100,
+        skip: 0,
+        orderBy: "id",
+        orderDirection: "asc",
+        where: { and: [{ hookAddress_not: "0x" }, { hookAddress_not: "0x0000000000000000000000000000000000000000" }] },
+      }),
+    ).toBeUndefined();
+    expect(answer("Badges", { first: 100, skip: 0, orderBy: "id", orderDirection: "asc", where: { id_in: ["14", "15", "16"] } })).toEqual(
+      LIMITS,
+    );
   });
 
   it("refuses the removed smart-account filters", () => {
@@ -164,6 +177,18 @@ describe("the app's own filters", () => {
       );
       for (const variables of sent) expect(answer("Badges", variables), orderBy).toBeUndefined();
     }
+  });
+
+  it("the dynamic hooked-badge discovery query passes", () => {
+    expect(
+      answer("Badges", {
+        first: 100,
+        skip: 0,
+        orderBy: "id",
+        orderDirection: "asc",
+        where: HOOKED_BADGES_WHERE,
+      }),
+    ).toBeUndefined();
   });
 
   it("the communities list with a search, the tier filters and every sort passes", async () => {

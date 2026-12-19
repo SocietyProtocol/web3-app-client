@@ -40,6 +40,10 @@ docker build --network=host ${BUILD_ARGS} -t "${IMAGE}" "${SRC}"
 rm -rf "${SRC}" "${SRC}.tgz"
 cd /opt/society
 docker compose -f apps.yml up -d --no-deps --force-recreate ${SERVICE}
+# Reclaim untagged (<none>) images from prior deploys and cap BuildKit cache
+# without touching tagged rollback images (-good/-prev) or running containers.
+docker image prune -f || true
+docker builder prune -f --keep-storage=10GB || true
 echo DEPLOY_OK ${SERVICE}
 EOF
 aws s3 cp "$WORKDIR/remote.sh" "s3://${BUCKET}/${PREFIX}.sh" --region "$REGION"

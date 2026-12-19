@@ -71,10 +71,15 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   // SocietyVIPManager specific errors
   InsufficientAmount: "Insufficient amount provided",
   InvalidBadgeId: "Invalid badge ID",
+  InvalidTier: "Invalid VIP tier",
+  CannotDowngradeTier: "Cannot downgrade to the same or a lower tier",
+  ExpiredLockMustBeUnlockedFirst: "Claim your expired lock before locking again",
+  LockAlreadyActive: "You already have an active lock",
   OwnableInvalidOwner: "Invalid owner address",
   OwnableUnauthorizedAccount: "Unauthorized account",
   SafeERC20FailedOperation: "ERC20 operation failed",
   LockDurationTooShort: "Lock duration is too short",
+  LockDurationTooLong: "Lock duration is too long",
   LockStillActive: "Lock is still active",
   NoTokensLocked: "No tokens are currently locked",
 };

@@ -47,6 +47,16 @@ export class LockSpecPage {
     return this.page.getByTestId("lock-spec-submit");
   }
 
+  /** Shown on the Lock tab while the wallet already has an active lock. */
+  get upgrade(): Locator {
+    return this.page.getByTestId("lock-spec-upgrade");
+  }
+
+  /** "Insufficient Balance", "Approve and Upgrade to <Tier>" or "Upgrade to <Tier>: add <amount> SPEC". */
+  get upgradeSubmit(): Locator {
+    return this.page.getByTestId("lock-spec-upgrade-submit");
+  }
+
   /** Plan, amount, lock duration and unlock date of what is selected. */
   get summary(): Locator {
     return this.page.getByTestId("lock-spec-summary");

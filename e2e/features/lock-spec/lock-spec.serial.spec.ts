@@ -4,7 +4,9 @@ import {
   SECONDS_PER_YEAR,
   SPEC_TOKEN_ADDRESS,
   VIP_MANAGER_ADDRESS,
+  VIP_TIER_ID,
   currentLock,
+  ensureTierVipManager,
   giveSpec,
   lockAs,
   lockCall,
@@ -12,6 +14,8 @@ import {
   lockTransaction,
   locksIn,
   specBalance,
+  upgradeTierCall,
+  upgradesIn,
 } from "../../support/builders/lock-spec";
 import { tokenAllowance } from "../../support/builders/auction-tokens";
 import { LockSpecPage } from "../../support/pages/lock-spec";
@@ -42,6 +46,10 @@ import {
 const EXPLORER_TX = "https://sepolia.etherscan.io/tx/";
 
 test.describe("lock SPEC", () => {
+  test.beforeEach(async ({ chain }) => {
+    await ensureTierVipManager(chain);
+  });
+
   test(
     "N1: a visitor is asked to connect, and a wallet without a profile to set one up first",
     { tag: ["@core"] },
@@ -260,7 +268,7 @@ test.describe("lock SPEC", () => {
       expect(await seenText.matching(/Approval successful/)).not.toEqual([]);
 
       // Two transactions and no signature, both from the wallet itself:
-      // approve(VIP manager, amount) on SPEC, then lock(amount, three years).
+      // approve(VIP manager, amount) on SPEC, then lock(tierId, three years).
       const { action } = await expectOwnerApprovedThenSent(
         { wallet, chain },
         {
@@ -269,7 +277,7 @@ test.describe("lock SPEC", () => {
           spender: VIP_MANAGER_ADDRESS,
           amount,
           to: VIP_MANAGER_ADDRESS,
-          data: lockCall(amount, duration),
+          data: lockCall(VIP_TIER_ID.silver, duration),
           balanceBefore,
         },
       );
@@ -279,17 +287,26 @@ test.describe("lock SPEC", () => {
       const locked = locksIn(action);
       expect(locked).toHaveLength(1);
       expect(isAddressEqual(locked[0].user, me.address), "locked for the wallet").toBe(true);
+      expect(locked[0].tierId).toBe(VIP_TIER_ID.silver);
       expect(locked[0].amount).toBe(amount);
       const { timestamp: lockedAt } = await chain.public.getBlock({ blockNumber: action.blockNumber });
       expect(locked[0].unlockTime).toBe(lockedAt + duration);
-      expect(await currentLock(chain, me.address)).toEqual({ amount, unlockTime: locked[0].unlockTime });
+      expect(await currentLock(chain, me.address)).toEqual({
+        tierId: VIP_TIER_ID.silver,
+        amount,
+        unlockTime: locked[0].unlockTime,
+      });
       expect(await specBalance(chain, me.address)).toBe(BigInt(0));
       expect(await specBalance(chain, VIP_MANAGER_ADDRESS)).toBe(lockedBefore + amount);
 
-      // The page: the wallet's SPEC is gone, so there is nothing left to lock.
+      // The page: the Lock tab switches to the active-lock upgrade view, and
+      // the wallet has 0 SPEC left to upgrade to Gold.
       await expect(lockSpec.balance).toHaveText("0 SPEC");
-      await expect(lockSpec.submit).toHaveText("Insufficient Balance");
-      await expect(lockSpec.submit).toBeDisabled();
+      await expect(lockSpec.upgrade).toBeVisible();
+      await expect(lockSpec.upgrade).toContainText("Silver");
+      await expect(lockSpec.upgrade).toContainText(compactSpecAmount(amount));
+      await expect(lockSpec.upgradeSubmit).toHaveText("Insufficient Balance");
+      await expect(lockSpec.upgradeSubmit).toBeDisabled();
 
       // The Claim tab has the lock, and it cannot be claimed yet.
       await lockSpec.tab("Claim").click();
@@ -322,14 +339,115 @@ test.describe("lock SPEC", () => {
   );
 
   test(
+    "N4b: an active Bronze lock upgrades to Silver by approving only the difference and calling upgradeTier(2)",
+    { tag: ["@core", "@owner-tx"] },
+    async ({ page, persona, pages, wallet, chain, seenText }) => {
+      const lockSpec = new LockSpecPage(page);
+      const me = await persona("fundedMember");
+      const tiers = await lockParameters(chain);
+      const lock = await lockAs(chain, me.address, {
+        tierId: VIP_TIER_ID.bronze,
+        durationSeconds: BigInt(2) * SECONDS_PER_YEAR,
+      });
+      const topUp = tiers.silver - tiers.bronze;
+      // Hold only the difference between Silver and Bronze: proves the flow
+      // neither requires nor approves the full Silver amount.
+      await giveSpec(chain, me.address, topUp);
+      expect(await tokenAllowance(chain, SPEC_TOKEN_ADDRESS, me.address, VIP_MANAGER_ADDRESS)).toBe(BigInt(0));
+      const lockedBefore = await specBalance(chain, VIP_MANAGER_ADDRESS);
+      const balanceBefore = await chain.balance(me.address);
+
+      await lockSpec.open();
+      await pages.shell.connect();
+      await expect(lockSpec.tab("Lock")).toHaveAttribute("aria-selected", "true");
+      await expect(lockSpec.submit).toHaveCount(0);
+      await expect(lockSpec.upgrade).toBeVisible();
+      await expect(lockSpec.upgrade).toContainText("Bronze");
+      await expect(lockSpec.upgrade).toContainText(compactSpecAmount(tiers.bronze));
+      await expect(lockSpec.upgrade).toContainText(shortDate(lock.unlockTime));
+      // Only higher tiers are offered, with Silver selected first.
+      await expect(lockSpec.tierCard("Bronze")).toHaveCount(0);
+      await expect(lockSpec.tierCard("Silver")).toHaveAttribute("aria-pressed", "true");
+      await expect(lockSpec.tierCard("Gold")).toHaveAttribute("aria-pressed", "false");
+      await expect(lockSpec.upgradeSubmit).toHaveText("Approve and Upgrade to Silver");
+      await expect(lockSpec.upgradeSubmit).toBeEnabled();
+
+      // Hold both wallet prompts to verify the chain between approve and upgradeTier.
+      const approvalPrompt = wallet.holdNext("transaction");
+      const upgradePrompt = wallet.holdNext("transaction");
+      wallet.clearRequests();
+      await lockSpec.upgradeSubmit.click();
+
+      await approvalPrompt.requested;
+      await expect(lockSpec.upgradeSubmit).toHaveText("Upgrading...");
+      await expect(lockSpec.upgradeSubmit).toBeDisabled();
+      approvalPrompt.approve();
+
+      await upgradePrompt.requested;
+      expect(await tokenAllowance(chain, SPEC_TOKEN_ADDRESS, me.address, VIP_MANAGER_ADDRESS)).toBe(topUp);
+      expect(await currentLock(chain, me.address)).toEqual({
+        tierId: VIP_TIER_ID.bronze,
+        amount: tiers.bronze,
+        unlockTime: lock.unlockTime,
+      });
+      upgradePrompt.approve();
+
+      await expect(pages.shell.transactionToast("success").filter({ hasText: "Transaction successful!" })).toBeVisible({
+        timeout: 60_000,
+      });
+      await expect(pages.shell.toast("error")).toHaveCount(0);
+      expect(await seenText.matching(/Approval successful/)).not.toEqual([]);
+
+      // Two direct transactions from the wallet: approve(VIP manager, topUp),
+      // then upgradeTier(2).
+      const { action } = await expectOwnerApprovedThenSent(
+        { wallet, chain },
+        {
+          persona: me,
+          token: SPEC_TOKEN_ADDRESS,
+          spender: VIP_MANAGER_ADDRESS,
+          amount: topUp,
+          to: VIP_MANAGER_ADDRESS,
+          data: upgradeTierCall(VIP_TIER_ID.silver),
+          balanceBefore,
+        },
+      );
+
+      // On chain: upgraded to Silver, total amount is tiers.silver, unlockTime unchanged.
+      const upgraded = upgradesIn(action);
+      expect(upgraded).toHaveLength(1);
+      expect(isAddressEqual(upgraded[0].user, me.address), "upgraded for the wallet").toBe(true);
+      expect(upgraded[0].newTierId).toBe(VIP_TIER_ID.silver);
+      expect(upgraded[0].newAmount).toBe(tiers.silver);
+      expect(upgraded[0].unlockTime).toBe(lock.unlockTime);
+      expect(await currentLock(chain, me.address)).toEqual({
+        tierId: VIP_TIER_ID.silver,
+        amount: tiers.silver,
+        unlockTime: lock.unlockTime,
+      });
+      expect(await specBalance(chain, me.address)).toBe(BigInt(0));
+      expect(await specBalance(chain, VIP_MANAGER_ADDRESS)).toBe(lockedBefore + topUp);
+
+      // The page refreshes to show Silver as current tier and only Gold left.
+      await expect(lockSpec.balance).toHaveText("0 SPEC");
+      await expect(lockSpec.upgrade).toContainText("Silver");
+      await expect(lockSpec.upgrade).toContainText(compactSpecAmount(tiers.silver));
+      await expect(lockSpec.tierCard("Silver")).toHaveCount(0);
+      await expect(lockSpec.tierCard("Gold")).toHaveAttribute("aria-pressed", "true");
+      await expect(lockSpec.upgradeSubmit).toHaveText("Insufficient Balance");
+      await expect(lockSpec.upgradeSubmit).toBeDisabled();
+    },
+  );
+
+  test(
     'N5: before the lock ends the Claim tab shows the lock and only offers "Wait until lock period is over"',
     { tag: ["@core"] },
     async ({ page, persona, pages, wallet, chain }) => {
       const lockSpec = new LockSpecPage(page);
       const me = await persona("fundedMember");
       const tiers = await lockParameters(chain);
-      // The wallet's lock from earlier: the bronze amount for the shortest time the contract takes.
-      const lock = await lockAs(chain, me.address, { amount: tiers.bronze, durationSeconds: tiers.minDuration });
+      // The wallet's lock from earlier: the bronze tier for the shortest time the contract takes.
+      const lock = await lockAs(chain, me.address, { tierId: VIP_TIER_ID.bronze, durationSeconds: tiers.minDuration });
       expect(lock.unlockTime).toBeGreaterThan(lock.lockedAt);
 
       await lockSpec.open("claim");
@@ -349,7 +467,11 @@ test.describe("lock SPEC", () => {
       await expect(lockSpec.simulationError).toHaveCount(0);
 
       expect(wallet.sendTransactionRequests()).toHaveLength(0);
-      expect(await currentLock(chain, me.address)).toEqual({ amount: lock.amount, unlockTime: lock.unlockTime });
+      expect(await currentLock(chain, me.address)).toEqual({
+        tierId: VIP_TIER_ID.bronze,
+        amount: lock.amount,
+        unlockTime: lock.unlockTime,
+      });
     },
   );
 
@@ -377,7 +499,7 @@ test.describe("lock SPEC", () => {
       const tiers = await lockParameters(chain);
       // A lock that is on chain, indexed from its own transaction, an older
       // claim that only the subgraph knows, and a lock of somebody else.
-      const lock = await lockAs(chain, me.address, { amount: tiers.bronze, durationSeconds: tiers.minDuration });
+      const lock = await lockAs(chain, me.address, { tierId: VIP_TIER_ID.bronze, durationSeconds: tiers.minDuration });
       const claimHash = `0x${"c1".repeat(32)}` as const;
       const claimedAt = lock.lockedAt - BigInt(30 * 86_400);
       await subgraph.overlay(

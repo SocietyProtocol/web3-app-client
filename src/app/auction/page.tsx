@@ -4,9 +4,7 @@ import { AuctionDetailsSkeleton } from "@/components/Auction/AuctionDetailsSkele
 import { BubbleBase } from "@/components/Bubbles/BubbleBase";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer/MarkdownRenderer";
 import { Page } from "@/components/Page/Page";
-import { fetchAuction } from "@/data/auction/utils";
 import { env } from "@/lib/env";
-import { getQueryClient } from "@/lib/tanstack-query";
 import { Box, Stack, Typography } from "@mui/material";
 import { Suspense } from "react";
 
@@ -15,25 +13,10 @@ export const metadata = {
   description: "Participate in the Society Protocol IOC Auction.",
 };
 
-export default async function AuctionPage() {
-  const queryClient = getQueryClient();
-
-  try {
-    if (env.auctionId !== undefined) {
-      await queryClient.prefetchQuery({
-        queryKey: ["auction", env.auctionId],
-        queryFn: () =>
-          env.auctionId
-            ? fetchAuction(env.auctionId)
-            : Promise.resolve(undefined),
-      });
-    } else {
-      console.warn("Auction ID is not set. Skipping auction data prefetch.");
-    }
-  } catch (error) {
-    console.error("Error prefetching auction:", error);
-  }
-
+// The auction is fetched in the browser only. This page is prerendered at build
+// time, and useAuction never refetches (staleTime Infinity), so handing it a
+// server-fetched auction would show build-time prices and orders.
+export default function AuctionPage() {
   return (
     <Suspense fallback={<AuctionDetailsSkeleton />}>
       <AuctionProvider auctionId={env.auctionId}>

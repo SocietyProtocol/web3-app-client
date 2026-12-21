@@ -11,9 +11,21 @@ import { useTransaction } from "@/hooks/useTransaction";
 import { useChainVar } from "@/hooks/useChainVar";
 import { contracts } from "@/consts/contracts";
 import { useUserQuery } from "@/data/users/useUserQuery";
+import { useProfileId } from "@/data/users/useProfileId";
 import { capturePostHogEvent } from "@/lib/posthog";
+import { PREVIEW_METADATA_URI } from "@/lib/payment-label";
+import { NAME_MATCH_QUERY_KEY_PREFIX } from "@/data/community-members/queryKeys";
+import { type RelayInvitePayload } from "@/lib/relay-typed-data";
 
-export const useProfileMutation = (overrideAddress?: Address) => {
+export interface UseProfileMutationOptions {
+  relayInvite?: RelayInvitePayload;
+}
+
+export const useProfileMutation = (
+  overrideAddress?: Address,
+  options?: UseProfileMutationOptions,
+) => {
+  const relayInvite = options?.relayInvite;
   const contractAddress = useChainVar(contracts.badges);
   const { address } = useAccount();
   const userAddress = overrideAddress || address;
@@ -24,6 +36,7 @@ export const useProfileMutation = (overrideAddress?: Address) => {
   } | null>(null);
 
   const user = useUserQuery(userAddress);
+  const onChainProfileId = useProfileId(userAddress);
 
   const username = useMemo(
     () =>
@@ -60,10 +73,36 @@ export const useProfileMutation = (overrideAddress?: Address) => {
     },
   });
 
+  // The metadata URI only exists after the upload on submit; preview the
+  // call with a stand-in so the button can say who pays.
+  const profileId = user.data?.profile?.id;
+  const preview = useMemo(
+    () =>
+      user.isLoading
+        ? undefined
+        : {
+            address: contractAddress,
+            abi: SocietyProtocolBadgesABI,
+            functionName:
+              profileId !== undefined ? "updateProfileURI" : "createProfile",
+            args:
+              profileId !== undefined
+                ? [BigInt(profileId), PREVIEW_METADATA_URI]
+                : [PREVIEW_METADATA_URI],
+          },
+    [user.isLoading, contractAddress, profileId],
+  );
+
   const transaction = useTransaction({
+    preview,
+    relayInvite: profileId === undefined ? relayInvite : undefined,
     queryKeysToInvalidateOnSuccess: [
       ["user", userAddress?.toLowerCase()],
       ["users"],
+      // A new or changed display name changes who a member search matches.
+      [...NAME_MATCH_QUERY_KEY_PREFIX],
+      // The on-chain read decides the setup prompt while the subgraph lags.
+      onChainProfileId.queryKey,
     ],
     onSuccess: (transactionReceipt) => {
       const pendingProfileEvent = pendingProfileEventRef.current;
@@ -106,6 +145,7 @@ export const useProfileMutation = (overrideAddress?: Address) => {
         ...data,
       });
 
+      const trimmedName = data.name?.trim();
       await transaction.execute({
         address: contractAddress,
         abi: SocietyProtocolBadgesABI,
@@ -114,9 +154,15 @@ export const useProfileMutation = (overrideAddress?: Address) => {
           user.data?.profile?.id !== undefined
             ? [BigInt(user.data?.profile?.id), ipfsData.uri]
             : [ipfsData.uri],
+        relayInvite: profileExists ? undefined : relayInvite,
+        previewLabel: profileExists
+          ? "Update profile"
+          : trimmedName
+            ? `Create profile '${trimmedName}'`
+            : "Create profile",
       });
     },
-    [user, uploadIpfsResult, transaction, contractAddress],
+    [user, uploadIpfsResult, transaction, contractAddress, relayInvite],
   );
 
   const reset = useCallback(() => {

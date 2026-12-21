@@ -44,7 +44,10 @@ export const AcceptInvitation = () => {
     return parsed.data;
   }, [address, referralCode]);
 
-  const hasInvited = useHasInvited(address, parsedReferral?.inviter);
+  const hasInvited = useHasInvited({
+    address,
+    codeInviter: parsedReferral?.inviter,
+  });
 
   useEffect(() => {
     if (!referralCode) {
@@ -150,7 +153,7 @@ export const AcceptInvitation = () => {
       label="Enter Referral Code to Accept Invitation"
       tooltip="If you have received a referral code from an existing user, enter it here to accept the invitation and link your account to the referrer."
     >
-      <Stack spacing={2}>
+      <Stack spacing={2} data-testid="referrals-accept-form">
         <TextField
           size="small"
           fullWidth
@@ -202,6 +205,7 @@ export const AcceptInvitation = () => {
           loading={transaction.isExecuting || hasInvited.isFetching}
           loadingText={hasInvited.isFetching ? "Loading..." : "Accepting..."}
           onClick={onSubmit}
+          routeKind={transaction.routeKind}
           gas={transaction.gas}
           gasLoading={transaction.gasLoading}
           gasError={transaction.gasError}

@@ -1,4 +1,6 @@
-import { fetchCommunity } from "@/data/communities/utils";
+import { HydrationBoundary, dehydrate } from "@tanstack/react-query";
+import { communityQueryOptions } from "@/data/communities/communityQuery";
+import { getQueryClient } from "@/lib/tanstack-query";
 import { Page } from "@/components/Page/Page";
 import { Metadata } from "next";
 import { Box } from "@mui/material";
@@ -25,9 +27,12 @@ export default async function CommunityPage({
 }) {
   const { id } = await params;
 
+  // The community is fetched once, here, and handed to the browser under
+  // the key useCommunity reads, so the browser does not send it again.
+  const queryClient = getQueryClient();
   let communityExists = false;
   try {
-    const data = await fetchCommunity(id);
+    const data = await queryClient.fetchQuery(communityQueryOptions(id));
     communityExists = !!data?.community;
   } catch (error) {
     console.error("Error fetching community", {
@@ -41,14 +46,16 @@ export default async function CommunityPage({
   }
 
   return (
-    <Page backButton defaultBackPath="/communities">
-      <Box
-        sx={{
-          py: 3,
-        }}
-      >
-        <CommunityDetailsPage id={id} />
-      </Box>
-    </Page>
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <Page backButton defaultBackPath="/communities">
+        <Box
+          sx={{
+            py: 3,
+          }}
+        >
+          <CommunityDetailsPage id={id} />
+        </Box>
+      </Page>
+    </HydrationBoundary>
   );
 }

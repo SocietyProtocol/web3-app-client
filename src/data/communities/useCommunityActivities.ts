@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 import {
   execute,
   CommunityActivitiesDocument,
@@ -8,11 +8,13 @@ import { requireGraphData } from "@/lib/graph-response";
 
 const DEFAULT_PAGE_SIZE = 7;
 
-export const useCommunityActivities = (
+// No refetch on tab focus: a focus refetch resends every loaded page at once.
+// The feed still refreshes when it is mounted again after it goes stale.
+export const communityActivitiesQueryOptions = (
   communityId: string,
   pageSize = DEFAULT_PAGE_SIZE,
-) => {
-  return useInfiniteQuery({
+) =>
+  infiniteQueryOptions({
     queryKey: ["communityActivities", communityId, pageSize],
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
@@ -32,5 +34,10 @@ export const useCommunityActivities = (
       return pages.length;
     },
     enabled: !!communityId,
+    refetchOnWindowFocus: false,
   });
-};
+
+export const useCommunityActivities = (
+  communityId: string,
+  pageSize = DEFAULT_PAGE_SIZE,
+) => useInfiniteQuery(communityActivitiesQueryOptions(communityId, pageSize));

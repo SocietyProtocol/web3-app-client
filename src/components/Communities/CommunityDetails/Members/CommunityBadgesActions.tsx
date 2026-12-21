@@ -3,7 +3,6 @@
 import { Box } from "@mui/material";
 import { useCallback, useMemo, useState } from "react";
 import { useAccount } from "wagmi";
-import { Address } from "viem";
 import { BadgeActions } from "@/components/Badges/BadgeActions";
 import { BadgeAutocomplete } from "@/components/Badges/BadgeAutocomplete/BadgeAutocomplete";
 import { useBadge } from "@/data/badges/useBadge";
@@ -46,7 +45,7 @@ export function CommunityBadgesActions() {
   const { canMint, canBurn, canTransfer } = useMemo(
     () =>
       data?.badge && address
-        ? getBadgePermissions(data.badge, address as Address)
+        ? getBadgePermissions(data.badge, address)
         : { canMint: false, canBurn: false, canTransfer: false },
     [address, data],
   );
@@ -83,7 +82,7 @@ export function CommunityBadgesActions() {
   };
 
   return (
-    <Box>
+    <Box data-testid="community-badge-actions">
       <BadgeActions
         id={validSelectedBadgeId}
         canMint={canMint}

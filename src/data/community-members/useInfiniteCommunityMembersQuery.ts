@@ -1,7 +1,10 @@
 import {
   InfiniteData,
+  infiniteQueryOptions,
+  QueryClient,
   useInfiniteQuery,
   UseInfiniteQueryResult,
+  useQueryClient,
 } from "@tanstack/react-query";
 import { CommunityMembersQueryOptions } from "./types";
 import { fetchCommunityMembers, mergeOptions } from "./utils";
@@ -13,21 +16,29 @@ export type CommunityMembersInfiniteQuery = CommunityMembersQuery & {
   hasMore: boolean;
 };
 
-export const useInfiniteCommunityMembersQuery = (
+/**
+ * Options of the paged member list. Each page fetches its own
+ * CommunityMembers; a search's name-match lookup comes from the query
+ * cache, so further pages and sort changes do not repeat it.
+ */
+export const infiniteCommunityMembersQueryOptions = (
+  queryClient: QueryClient,
   options?: Omit<CommunityMembersQueryOptions, "skip">,
-): UseInfiniteQueryResult<
-  InfiniteData<CommunityMembersInfiniteQuery, number>,
-  Error
-> => {
+) => {
   const mergedOptions = mergeOptions(options);
   const queryFn = async ({
-    pageParam = 0,
+    pageParam,
+  }: {
+    pageParam: number;
   }): Promise<CommunityMembersInfiniteQuery> => {
-    const result = await fetchCommunityMembers({
-      ...mergedOptions,
-      pageSize: ROWS_PER_PAGE + 1, // Fetch one extra item to determine if there's a next page
-      skip: pageParam * ROWS_PER_PAGE,
-    });
+    const result = await fetchCommunityMembers(
+      {
+        ...mergedOptions,
+        pageSize: ROWS_PER_PAGE + 1, // Fetch one extra item to determine if there's a next page
+        skip: pageParam * ROWS_PER_PAGE,
+      },
+      queryClient,
+    );
 
     // Slice off the sentinel row so consumers always get at most ROWS_PER_PAGE items
     return {
@@ -37,7 +48,13 @@ export const useInfiniteCommunityMembersQuery = (
     };
   };
 
-  return useInfiniteQuery({
+  return infiniteQueryOptions<
+    CommunityMembersInfiniteQuery,
+    Error,
+    InfiniteData<CommunityMembersInfiniteQuery, number>,
+    readonly unknown[],
+    number
+  >({
     queryKey: ["community-members-infinite", mergedOptions],
     queryFn,
     initialPageParam: 0,
@@ -50,4 +67,17 @@ export const useInfiniteCommunityMembersQuery = (
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+};
+
+export const useInfiniteCommunityMembersQuery = (
+  options?: Omit<CommunityMembersQueryOptions, "skip">,
+): UseInfiniteQueryResult<
+  InfiniteData<CommunityMembersInfiniteQuery, number>,
+  Error
+> => {
+  const queryClient = useQueryClient();
+
+  return useInfiniteQuery(
+    infiniteCommunityMembersQueryOptions(queryClient, options),
+  );
 };

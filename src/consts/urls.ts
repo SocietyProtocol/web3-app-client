@@ -14,7 +14,15 @@ export const URLS = {
   // (src/app/ipfs/[cid]/route.ts), which blockers do not block.
   IPFS_IMAGE_PATH: "/ipfs",
 
+  // Society Protocol
+  WEBSITE: "https://societyprotocol.io",
+  FORUM: "https://forum.societyprotocol.io",
+  DOCS: "https://docs.societyprotocol.io",
+
   // Social
   TWITTER: "https://x.com/ProtocolSociety",
   DISCORD: "https://discord.com/invite/fpk7eH7aWQ",
+  // Society Protocol's YouTube channel, confirmed by the project owner on
+  // 2026-11-16. Set to null to hide the YouTube link in the top bar and drawer.
+  YOUTUBE: "https://www.youtube.com/@SocietyProtocolStream" as string | null,
 } as const;

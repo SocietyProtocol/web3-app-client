@@ -85,7 +85,7 @@ export const buildWhereClause = (options: {
   if (managerAddress) {
     whereClauses.push({
       manager_: {
-        id: managerAddress,
+        id: managerAddress.trim().toLowerCase(),
       },
     });
   } else if (memberAddress) {
@@ -179,8 +179,5 @@ export const fetchCommunities = async (options?: CommunityQueryOptions) => {
  */
 export const fetchCommunity = async (id: string): Promise<CommunityQuery> => {
   const res = await execute(CommunityDocument, { id });
-  return requireGraphData(
-    res.data as CommunityQuery | undefined,
-    "Community",
-  );
+  return requireGraphData(res.data as CommunityQuery | undefined, "Community");
 };

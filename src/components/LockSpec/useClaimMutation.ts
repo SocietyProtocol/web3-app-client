@@ -4,11 +4,11 @@ import { useCallback } from "react";
 import { useAccount } from "wagmi";
 import { useChainVar } from "@/hooks/useChainVar";
 import { contracts } from "@/consts/contracts";
-import { tokens } from "@/consts/tokens";
 import { useTransaction } from "@/hooks/useTransaction";
 import { useBalanceOf } from "@/hooks/erc20/useBalanceOf";
 import { SocietyVipManagerABI } from "@/abis/SocietyVipManager";
 import { useCurrentLock } from "./useCurrentLock";
+import { useLockParameters } from "./useLockParameters";
 import { capturePostHogEvent } from "@/lib/posthog";
 
 interface UseClaimMutationParams {
@@ -23,8 +23,8 @@ export const useClaimMutation = ({
   onError,
 }: UseClaimMutationParams = {}) => {
   const { address } = useAccount();
-  const contractAddress = useChainVar(contracts.vipManager!);
-  const tokenAddress = useChainVar(tokens.spec);
+  const contractAddress = useChainVar(contracts.vipManager);
+  const { stakingToken: tokenAddress } = useLockParameters();
 
   const specBalance = useBalanceOf({ address, tokenAddress });
   const currentLock = useCurrentLock({ address });
@@ -47,6 +47,7 @@ export const useClaimMutation = ({
         wallet_address: address?.toLowerCase(),
         tx_hash: receipt.transactionHash,
         locked_amount: currentLock.amount?.toString(),
+        tier: currentLock.tierId,
         unlock_time: currentLock.unlockTime?.toString(),
       });
       onSuccess?.();
@@ -71,6 +72,7 @@ export const useClaimMutation = ({
     isSyncing: transaction.isSyncing,
     isMutating,
     simulation: transaction.simulation,
+    routeKind: transaction.routeKind,
     gas: transaction.gas,
     gasLoading: transaction.gasLoading,
     gasError: transaction.gasError,

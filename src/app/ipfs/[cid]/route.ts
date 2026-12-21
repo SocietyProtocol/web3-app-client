@@ -1,4 +1,4 @@
-import { clientIp } from "@/lib/graphql-rate-limit";
+import { clientIp } from "@/lib/rate-limit";
 import {
   ALLOWED_IMAGE_TYPES,
   baseHeaders,

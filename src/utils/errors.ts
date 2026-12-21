@@ -4,9 +4,12 @@ import {
   ValidationErrorDetails,
 } from "@/errors/ValidationError";
 import {
+  Abi,
+  Address,
   BaseError,
   ContractFunctionExecutionError,
   ContractFunctionRevertedError,
+  getContractError,
 } from "viem";
 
 /**
@@ -28,6 +31,7 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   BadgeDoesNotExist: "Badge does not exist",
   BurnDeniedByHook: "Burn operation denied by hook",
   BurnNotAuthorized: "You are not authorized to burn this badge",
+  CircularInvitation: "Circular invitation is not allowed",
   ERC1155InsufficientBalance: "User does not hold this badge",
   ERC1155InvalidApprover: "Invalid approver",
   ERC1155InvalidArrayLength: "Array length mismatch",
@@ -38,14 +42,18 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   ERC1967InvalidImplementation: "Invalid implementation",
   ERC1967NonPayable: "Non-payable function",
   FailedCall: "Call failed",
+  InvalidAddress: "Invalid address",
   InvalidInitialization: "Invalid initialization",
   InvalidSignature: "Invalid signature",
   MintDeniedByHook: "Mint operation denied by hook",
   MintNotAuthorized: "You are not authorized to mint this badge",
+  NonceAlreadyUsed: "Invitation has already been used",
   NotInitializing: "Contract is not initializing",
   NotProfileOwner: "You are not the profile owner",
   ProfileAlreadyExists: "Profile already exists",
+  ProfileMustBeUnique: "Profile badge must be unique",
   SelfInvitation: "Cannot invite yourself",
+  SignatureExpired: "Signature has expired",
   StringsInsufficientHexLength: "Insufficient hex length",
   TransferDeniedByHook: "Transfer operation denied by hook",
   TransferNotAuthorized: "You are not authorized to transfer this badge",
@@ -63,10 +71,15 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   // SocietyVIPManager specific errors
   InsufficientAmount: "Insufficient amount provided",
   InvalidBadgeId: "Invalid badge ID",
+  InvalidTier: "Invalid VIP tier",
+  CannotDowngradeTier: "Cannot downgrade to the same or a lower tier",
+  ExpiredLockMustBeUnlockedFirst: "Claim your expired lock before locking again",
+  LockAlreadyActive: "You already have an active lock",
   OwnableInvalidOwner: "Invalid owner address",
   OwnableUnauthorizedAccount: "Unauthorized account",
   SafeERC20FailedOperation: "ERC20 operation failed",
   LockDurationTooShort: "Lock duration is too short",
+  LockDurationTooLong: "Lock duration is too long",
   LockStillActive: "Lock is still active",
   NoTokensLocked: "No tokens are currently locked",
 };
@@ -146,6 +159,36 @@ export function parseErrorMessage(
   }
 
   return defaultMessage;
+}
+
+/**
+ * Names the contract error in a failure that only carries the raw revert data.
+ *
+ * wagmi's wait for a receipt replays a reverted transaction without an ABI,
+ * so its error reads "custom error 0x...". Decoding that data with the ABI of
+ * the call that was sent gives the error parseErrorMessage maps to the app's
+ * wording. Any other error, or data the ABI does not know, is returned as is.
+ */
+export function withDecodedRevert(
+  error: unknown,
+  call: {
+    abi: readonly unknown[];
+    functionName: string;
+    args?: readonly unknown[];
+    address?: Address;
+  },
+): unknown {
+  if (!(error instanceof BaseError)) return error;
+  const contractError = getContractError(error, {
+    abi: call.abi as Abi,
+    functionName: call.functionName,
+    args: call.args,
+    address: call.address,
+  });
+  return contractError.cause instanceof ContractFunctionRevertedError &&
+    contractError.cause.data
+    ? contractError
+    : error;
 }
 
 /**

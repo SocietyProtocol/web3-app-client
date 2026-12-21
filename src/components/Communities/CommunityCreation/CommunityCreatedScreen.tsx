@@ -50,12 +50,7 @@ export const CommunityCreatedScreen = ({
       </Typography>
 
       <Avatar
-        src={
-          // A data: preview stays as is; a pinned picture loads through /ipfs.
-          communityImage?.startsWith("data:")
-            ? communityImage
-            : resolveImageSrc(communityImage)
-        }
+        src={resolveImageSrc(communityImage)}
         alt={communityName}
         sx={{ width: 80, height: 80 }}
       >

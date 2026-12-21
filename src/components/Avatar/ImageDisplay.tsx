@@ -8,12 +8,16 @@ const IPFS_CID_IN_URL = /\/ipfs\/([^/?#]+)/;
  * Turn a stored image reference into a URL the browser can load. IPFS
  * references are pointed at the app's own /ipfs/<cid> route, not a public
  * gateway: blockers' phishing lists block public gateway hosts, which left
- * every picture blank for visitors with uBlock or Brave Shields.
+ * every picture blank for visitors with uBlock or Brave Shields. A data: image is returned
+ * as is: the only ones that reach the browser are files the user has just
+ * chosen in a form (Graph responses drop stored data-URI photos on the
+ * server, see lib/strip-data-uri), and previews must show them.
  */
 export function resolveImageSrc(src?: string | null): string | undefined {
   if (!src) return undefined;
+  // Checked before the IPFS rules: base64 can contain "/ipfs/".
   if (src.startsWith("data:image/")) {
-    return undefined;
+    return src;
   }
   if (src.startsWith("ipfs://")) {
     return `${URLS.IPFS_IMAGE_PATH}/${src.slice("ipfs://".length)}`;

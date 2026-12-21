@@ -2,13 +2,13 @@
 
 import { ReactNode, createContext, useContext, useMemo } from "react";
 import { useAccount } from "wagmi";
-import { isEqualCaseInsensitive } from "@/utils/string";
 import { useCommunityDetail } from "./useCommunityDetail";
 import { CommunityQuery } from "../../../../.graphclient";
 import { CommunityDetailsTab } from "./CommunityDetail.types";
 import { useQueryState } from "nuqs";
 import { parseAsStringEnum } from "nuqs";
 import { CommunityTier } from "@/data/communities/types";
+import { isEqualCaseInsensitive } from "@/utils/string";
 
 interface CommunityDetailsContextValue {
   id: string;

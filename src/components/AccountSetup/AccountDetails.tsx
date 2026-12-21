@@ -21,11 +21,9 @@ import { CardRow } from "../Cards/CardRow";
 import { Page } from "../Page/Page";
 import { useUserQuery } from "@/data/users/useUserQuery";
 import { truncateAddress } from "@/utils/string";
-import { useBadgeBalanceOf } from "@/data/badges/useBadgeBalanceOf";
-import {
-  GOVERNOR_BADGE_ID,
-  GOVERNOR_BADGE_MAX_COUNT,
-} from "@/consts/badges";
+import { canEditProfile, showEditForm } from "./profileEditing";
+import { useBadgeTotalSupplies } from "@/data/badges/useBadgeQuantities";
+import { useProfileBadges } from "@/data/users/useProfileBadges";
 
 interface AccountDetailsProps {
   address?: Address;
@@ -57,21 +55,35 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
     tokenAddress,
   });
 
-  const badgesCount = data?.badges?.length;
+  const {
+    badges: profileBadges,
+    balances: badgeBalances,
+    isLoading: areBadgesLoading,
+  } = useProfileBadges(overrideAddress);
+  const badgesCount = profileBadges.length;
 
-  const governorBalance = useBadgeBalanceOf(overrideAddress, GOVERNOR_BADGE_ID);
-  const governorCount = governorBalance.data
-    ? Number(governorBalance.data)
-    : 0;
+  const badgeIds = useMemo(
+    () => profileBadges.map((badge) => badge.id),
+    [profileBadges],
+  );
+  const { supplies: badgeSupplies } = useBadgeTotalSupplies(badgeIds);
 
   const communityCount = data?.communities?.length;
 
-  const [isEditing, setIsEditing] = useQueryState(
+  const [editRequested, setIsEditing] = useQueryState(
     "edit",
     parseAsBoolean.withDefault(false).withOptions({
       history: "push",
     }),
   );
+  const editAccess = {
+    readonly,
+    profileAddress: address,
+    connectedAddress: accountAddress,
+  };
+  const canEdit = canEditProfile(editAccess);
+  // `?edit=true` on a profile the viewer cannot edit shows the profile.
+  const isEditing = showEditForm({ ...editAccess, editRequested });
 
   const [isBadgesModalOpen, setIsBadgesModalOpen] = useState(false);
 
@@ -122,7 +134,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
           </AccountSetupProvider>
         </ContentGuard>
       ) : (
-        <Stack spacing={{ xs: 2, sm: 5 }}>
+        <Stack spacing={{ xs: 2, sm: 5 }} data-testid="profile-details">
           {/* Stats and Profile Cards */}
           <Grid
             container
@@ -173,7 +185,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
                   compact
                 />
               }
-              loading={isLoading}
+              loading={isLoading || areBadgesLoading}
               tooltip="Number of badges you have earned."
             />
           </Grid>
@@ -196,7 +208,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
               name={username}
               id={overrideAddress}
             >
-              {!readonly && (
+              {canEdit && (
                 <Button
                   onClick={toggleEditing}
                   variant="outlined"
@@ -223,7 +235,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
             title={
               <>
                 Badges held by {username} (
-                {isLoading ? (
+                {isLoading || areBadgesLoading ? (
                   <Skeleton
                     variant="text"
                     width={20}
@@ -235,8 +247,9 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
                 )
               </>
             }
-            loading={isLoading}
-            items={data?.badges}
+            loading={isLoading || areBadgesLoading}
+            testId="profile-badges"
+            items={profileBadges}
             renderItem={(badge) => (
               <BadgeCard
                 id={badge.id}
@@ -248,14 +261,8 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
                 creatorAddress={badge.creatorAddress}
                 uri={badge.uri}
                 loading={badge.loading}
-                governorCount={
-                  badge.id === GOVERNOR_BADGE_ID ? governorCount : undefined
-                }
-                governorMaxCount={
-                  badge.id === GOVERNOR_BADGE_ID
-                    ? GOVERNOR_BADGE_MAX_COUNT
-                    : undefined
-                }
+                count={badgeBalances.get(badge.id)}
+                total={badgeSupplies.get(badge.id)}
               />
             )}
             noneFoundText="No badges found"
@@ -268,7 +275,9 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
             open={isBadgesModalOpen}
             onClose={handleCloseBadgesModal}
             username={username}
-            badges={data?.badges || []}
+            badges={profileBadges}
+            balances={badgeBalances}
+            supplies={badgeSupplies}
           />
         </Stack>
       )}

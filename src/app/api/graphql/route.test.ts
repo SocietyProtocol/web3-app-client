@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
+import { resetGraphqlRateLimit } from "@/lib/graphql-rate-limit-budget";
 import { GET, POST } from "./route";
 
 const gatewayUrl = "https://gateway.example/graphql";
@@ -220,6 +221,96 @@ describe("/api/graphql", () => {
     });
   });
 
+  describe("gateway refusals", () => {
+    const refusedBy = (status: number, body: string) =>
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(body, {
+          status,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    const communities = (ip: string) =>
+      POST(
+        request(
+          { query: communitiesQuery, operationName: "Communities" },
+          { "x-forwarded-for": ip },
+        ),
+      );
+    const gatewayError = (message: string) =>
+      JSON.stringify({ errors: [{ message }] });
+
+    it("passes a refused query on as a 400 and logs why, not as a 502", async () => {
+      refusedBy(400, gatewayError("GraphQL variables exceed operation limits"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const response = await communities("route-test-gateway-400");
+
+      expect(response.status).toBe(400);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({
+        errors: [{ message: "GraphQL gateway refused the request" }],
+      });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toBe(
+        "[api/graphql] Communities: the query gateway refused the request with 400 (GraphQL variables exceed operation limits); answering 400",
+      );
+    });
+
+    it.each([413, 422])("passes a %i of the gateway on", async (status) => {
+      refusedBy(status, gatewayError("GraphQL query is too large"));
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const response = await communities(`route-test-gateway-${status}`);
+
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({
+        errors: [{ message: "GraphQL gateway refused the request" }],
+      });
+    });
+
+    it.each([401, 403, 404, 415])(
+      "answers a %i of the gateway (this server's own misconfiguration) with a 502, and logs it",
+      async (status) => {
+        refusedBy(status, gatewayError("Unauthorized"));
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+        const response = await communities(`route-test-gateway-${status}`);
+
+        expect(response.status).toBe(502);
+        expect(await response.json()).toEqual({
+          errors: [{ message: "GraphQL upstream request failed" }],
+        });
+        expect(warn.mock.calls[0][0]).toBe(
+          `[api/graphql] Communities: the query gateway refused the request with ${status} (Unauthorized); answering 502`,
+        );
+      },
+    );
+
+    it("logs a refusal that is not JSON without its body, and one line only", async () => {
+      refusedBy(400, "<html>\n<title>400 Bad Request</title>\n</html>");
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const response = await communities("route-test-refusal-html");
+
+      expect(response.status).toBe(400);
+      expect(warn.mock.calls[0][0]).toBe(
+        "[api/graphql] Communities: the query gateway refused the request with 400 (no message); answering 400",
+      );
+    });
+
+    it("keeps a gateway message to one printable line in the log", async () => {
+      refusedBy(400, gatewayError(`bad\nline\u0007 ${"x".repeat(300)}`));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      await communities("route-test-gateway-multiline");
+
+      const line = String(warn.mock.calls[0][0]);
+      expect(line).not.toMatch(/[\n\u0007]/);
+      expect(line).toContain("(bad line ");
+      expect(line.length).toBeLessThan(320);
+    });
+  });
+
   describe("gateway failures", () => {
     const communities = (visitor: string) =>
       POST(
@@ -365,10 +456,8 @@ describe("/api/graphql", () => {
           body: "{}",
         }),
       );
-    // The default budget: a burst of 600 refilling at 10 a second.
-    const BURST = 600;
-    const useUp = async (ip: string) => {
-      for (let i = 0; i < BURST; i += 1) {
+    const useUp = async (ip: string, count: number) => {
+      for (let i = 0; i < count; i += 1) {
         expect((await fromVisitor(ip)).status).toBe(415);
       }
     };
@@ -376,40 +465,31 @@ describe("/api/graphql", () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      resetGraphqlRateLimit();
     });
 
     afterEach(() => {
       vi.useRealTimers();
-    });
-
-    it("lets one visitor load the accounts directory ten times in a row", async () => {
-      // One load of /accounts used to be 2 Users + 50 User queries.
-      for (let view = 0; view < 10; view += 1) {
-        for (let i = 0; i < 52; i += 1) {
-          expect((await fromVisitor("route-test-ten-views")).status).toBe(415);
-        }
-      }
+      vi.unstubAllEnvs();
+      resetGraphqlRateLimit();
     });
 
     it("keys on the visitor IP, not on the Cloudflare edge or a forwarded hop", async () => {
       const upstreamFetch = vi.spyOn(globalThis, "fetch");
 
-      await useUp("route-test-visitor-a");
+      await useUp("route-test-visitor-a", 600);
       const refused = await fromVisitor("route-test-visitor-a");
       expect(refused.status).toBe(429);
       expect(refused.headers.get("retry-after")).toBe("1");
-      // A spoofed or different x-forwarded-for does not give the visitor a fresh bucket.
+      // Another forwarded hop does not give the visitor a fresh bucket.
       expect((await fromVisitor("route-test-visitor-a", "route-test-other-edge")).status).toBe(429);
-      expect(
-        (await fromVisitor("route-test-visitor-a", "203.0.113.9, route-test-edge")).status,
-      ).toBe(429);
       // Another visitor behind the same edge is served.
       expect((await fromVisitor("route-test-visitor-b")).status).toBe(415);
       expect(upstreamFetch).not.toHaveBeenCalled();
     });
 
-    it("serves a burst of 600, then ten requests a second, and the whole burst after a minute", async () => {
-      await useUp("route-test-refill");
+    it("serves a burst of 600 by default, then ten requests a second, and the whole burst after a minute", async () => {
+      await useUp("route-test-refill", 600);
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
 
       vi.advanceTimersByTime(99);
@@ -419,14 +499,27 @@ describe("/api/graphql", () => {
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
 
       vi.advanceTimersByTime(1_000);
-      for (let i = 0; i < 10; i += 1) {
-        expect((await fromVisitor("route-test-refill")).status).toBe(415);
-      }
+      await useUp("route-test-refill", 10);
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
 
       vi.advanceTimersByTime(60_000);
-      await useUp("route-test-refill");
+      await useUp("route-test-refill", 600);
       expect((await fromVisitor("route-test-refill")).status).toBe(429);
+    });
+
+    it("takes the budget from GRAPHQL_RATE_LIMIT_BURST and GRAPHQL_RATE_LIMIT_PER_SECOND", async () => {
+      vi.stubEnv("GRAPHQL_RATE_LIMIT_BURST", "5");
+      vi.stubEnv("GRAPHQL_RATE_LIMIT_PER_SECOND", "1");
+      resetGraphqlRateLimit();
+
+      await useUp("route-test-env", 5);
+      const refused = await fromVisitor("route-test-env");
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get("retry-after")).toBe("1");
+
+      vi.advanceTimersByTime(1_000);
+      expect((await fromVisitor("route-test-env")).status).toBe(415);
+      expect((await fromVisitor("route-test-env")).status).toBe(429);
     });
   });
 

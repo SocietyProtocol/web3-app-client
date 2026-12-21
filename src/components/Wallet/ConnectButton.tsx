@@ -2,13 +2,15 @@
 
 import { Button, Stack, Theme, Tooltip, Typography } from "@mui/material";
 import { ConnectButtonSkeleton } from "./ConnectButtonSkeleton";
+import { connectButtonView } from "./connectButtonView";
+import { useWagmiReady } from "@/atoms/wagmiReady";
 import type { SxProps } from "@mui/system";
 import type { ButtonPropsVariantOverrides } from "@mui/material/Button";
 import { OverridableStringUnion } from "@mui/types";
 import { ConnectButton as RainbowConnectButton } from "@rainbow-me/rainbowkit";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ErrorIcon from "@mui/icons-material/Error";
-import { Avatar } from "../Avatar/Avatar";
+import { UserAvatar } from "../Avatar/UserAvatar";
 import { useUserQuery } from "@/data/users/useUserQuery";
 import { mergeSx } from "@/utils/sx";
 import { useAccount } from "wagmi";
@@ -27,7 +29,9 @@ export const ConnectButton = ({
   fullWidth,
   variant,
 }: ConnectButtonProps) => {
-  const { data, isLoading } = useUserQuery(useAccount().address);
+  const { address } = useAccount();
+  const wagmiReady = useWagmiReady();
+  const { data, isLoading } = useUserQuery(address);
 
   return (
     <RainbowConnectButton.Custom>
@@ -36,19 +40,26 @@ export const ConnectButton = ({
         chain,
         openAccountModal,
         openChainModal,
-        mounted: wagmiReady,
+        mounted,
         openConnectModal,
       }) => {
-        if (!wagmiReady || isLoading) {
+        const view = connectButtonView({
+          mounted,
+          wagmiReady,
+          hasAccount: !!account,
+          userLoading: isLoading,
+        });
+
+        if (view === "skeleton") {
           return <ConnectButtonSkeleton fullWidth={fullWidth} sx={sx} />;
         }
 
-        if (!account) {
+        if (view === "connect") {
           return (
             <Button
-              disabled={!wagmiReady}
               variant={variant || "outlined"}
               onClick={openConnectModal}
+              data-testid="wallet-connect"
               sx={sx}
               fullWidth={fullWidth}
             >
@@ -68,6 +79,10 @@ export const ConnectButton = ({
           );
         }
 
+        if (!account) {
+          return null;
+        }
+
         return (
           <Tooltip
             title={
@@ -78,6 +93,7 @@ export const ConnectButton = ({
             <Button
               variant={variant || "wallet"}
               onClick={chain?.unsupported ? openChainModal : openAccountModal}
+              data-testid="wallet-account-button"
               sx={mergeSx(
                 sx,
                 chain?.unsupported && {
@@ -90,11 +106,16 @@ export const ConnectButton = ({
                 direction="row"
                 alignItems="center"
                 flexGrow={1}
+                minWidth={0}
                 spacing={{ xs: 0.5, sm: 0.75, md: 1 }}
               >
-                <Avatar
+                {/* Not <Avatar>: it would ask for this same User query
+                    with an observer of its own, and a new observer on a
+                    failed query fetches it again on mount, which puts this
+                    button back into its skeleton, and so on forever. */}
+                <UserAvatar
                   address={account.address}
-                  ensImage={data?.imageUrl}
+                  imageUrl={data?.imageUrl}
                   size={24}
                   loading={isLoading}
                 />
@@ -103,6 +124,10 @@ export const ConnectButton = ({
                   whiteSpace="nowrap"
                   flexGrow={1}
                   textAlign="left"
+                  minWidth={0}
+                  overflow="hidden"
+                  textOverflow="ellipsis"
+                  title={data?.name || undefined}
                 >
                   {data?.name || account.displayName}
                 </Typography>

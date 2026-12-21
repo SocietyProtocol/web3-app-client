@@ -6,49 +6,45 @@ import { TierId } from "./types";
 
 export const useLockParameters = () => {
   const vipManagerAddress = useChainVar(contracts.vipManager);
+  const enabled = vipManagerAddress !== undefined;
 
-  const minLockDuration = useReadContract({
+  const read = {
     address: vipManagerAddress,
     abi: SocietyVipManagerABI,
+    query: { enabled, staleTime: Infinity },
+  } as const;
+
+  const minLockDuration = useReadContract({
+    ...read,
     functionName: "MIN_LOCK_DURATION",
-    query: {
-      enabled: vipManagerAddress !== undefined,
-      staleTime: Infinity,
-    },
+  });
+
+  const maxLockDuration = useReadContract({
+    ...read,
+    functionName: "MAX_LOCK_DURATION",
   });
 
   const bronzeAmount = useReadContract({
-    address: vipManagerAddress,
-    abi: SocietyVipManagerABI,
+    ...read,
     functionName: "bronzeAmount",
-    query: {
-      enabled: vipManagerAddress !== undefined,
-      staleTime: Infinity,
-    },
   });
-
   const silverAmount = useReadContract({
-    address: vipManagerAddress,
-    abi: SocietyVipManagerABI,
+    ...read,
     functionName: "silverAmount",
-    query: {
-      enabled: vipManagerAddress !== undefined,
-      staleTime: Infinity,
-    },
   });
+  const goldAmount = useReadContract({ ...read, functionName: "goldAmount" });
 
-  const goldAmount = useReadContract({
-    address: vipManagerAddress,
-    abi: SocietyVipManagerABI,
-    functionName: "goldAmount",
-    query: {
-      enabled: vipManagerAddress !== undefined,
-      staleTime: Infinity,
-    },
+  // The token lock() and upgradeTier() pull with transferFrom; approvals and
+  // the balance check use it instead of a hardcoded SPEC address.
+  const stakingToken = useReadContract({
+    ...read,
+    functionName: "stakingToken",
   });
 
   return {
     minLockDuration,
+    maxLockDuration,
+    stakingToken: stakingToken.data,
     tierAmounts: {
       [TierId.BRONZE]: bronzeAmount,
       [TierId.SILVER]: silverAmount,
@@ -56,8 +52,10 @@ export const useLockParameters = () => {
     },
     isLoading:
       minLockDuration.isLoading ||
+      maxLockDuration.isLoading ||
       bronzeAmount.isLoading ||
       silverAmount.isLoading ||
-      goldAmount.isLoading,
+      goldAmount.isLoading ||
+      stakingToken.isLoading,
   };
 };

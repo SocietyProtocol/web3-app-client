@@ -1,5 +1,12 @@
-import { Abi, encodeFunctionData, Hex } from "viem";
-import { getCallsStatus, getCapabilities, sendCalls } from "wagmi/actions";
+import { Abi, Address, encodeFunctionData, Hex } from "viem";
+import {
+  getBalance,
+  getCallsStatus,
+  getCapabilities,
+  sendCalls,
+  waitForTransactionReceipt,
+} from "wagmi/actions";
+import { pollMs } from "@/lib/e2e-timing";
 import { wagmiConfig } from "@/lib/wagmi";
 import {
   hasSendCallsCapability,
@@ -45,4 +52,80 @@ export async function sendContractCall(parameters: {
   return waitForCallTransactionHash(() =>
     getCallsStatus(wagmiConfig, { id }),
   );
+}
+
+const DRIP_CONFIRM_TIMEOUT_MS = 120_000;
+
+/**
+ * Waits for a gas-drip ETH transfer from `/api/relay` to be mined on-chain
+ * before prompting the user's wallet for the V1 contract call so the wallet
+ * immediately observes the funded ETH balance.
+ *
+ * Uses a bounded timeout and falls back to checking the recipient's live ETH
+ * balance so a relayer fee-bump replacement tx (new hash) never hangs the UI.
+ */
+export async function waitForGasDripConfirmation(
+  hash: Hex,
+  chainId: number,
+  options?: { recipient?: Address; expectedMinBalanceWei?: bigint },
+): Promise<void> {
+  const interval = pollMs(2000);
+  const recipient = options?.recipient;
+  const expectedMin = options?.expectedMinBalanceWei;
+
+  const receiptPromise = waitForTransactionReceipt(wagmiConfig, {
+    hash,
+    chainId: chainId as 1 | 11155111,
+    confirmations: 1,
+    pollingInterval: interval,
+    timeout: DRIP_CONFIRM_TIMEOUT_MS,
+  }).then((receipt) => {
+    if (receipt.status !== "success") {
+      throw new Error(
+        "Sponsored gas transfer failed on-chain. Please try again.",
+      );
+    }
+    return "receipt" as const;
+  });
+
+  if (!recipient || !expectedMin || expectedMin <= BigInt(0)) {
+    await receiptPromise;
+    return;
+  }
+
+  let settled = false;
+  const balancePromise = new Promise<"balance">((resolve, reject) => {
+    const deadline = Date.now() + DRIP_CONFIRM_TIMEOUT_MS;
+    const poll = async () => {
+      if (settled) return;
+      try {
+        const bal = await getBalance(wagmiConfig, {
+          address: recipient,
+          chainId: chainId as 1 | 11155111,
+        });
+        if (bal.value >= expectedMin) {
+          resolve("balance");
+          return;
+        }
+      } catch {
+        // Ignore transient RPC poll errors while receipt watcher continues.
+      }
+      if (Date.now() >= deadline) {
+        reject(
+          new Error(
+            "Timed out waiting for sponsored gas to arrive. Please try again.",
+          ),
+        );
+        return;
+      }
+      setTimeout(() => void poll(), interval);
+    };
+    setTimeout(() => void poll(), interval);
+  });
+
+  try {
+    await Promise.race([receiptPromise, balancePromise]);
+  } finally {
+    settled = true;
+  }
 }

@@ -1,0 +1,43 @@
+{
+  "_about": "Shared, public settings of the hermetic layer. Read by the stack launcher (plain Node) and by the tests (through e2e/env/hermetic.ts). Nothing here is a secret.",
+  "chainId": 11155111,
+  "fork": {
+    "_about": "Anvil forks Sepolia at this pinned block. The default RPC is a public, keyless archive endpoint; override it with E2E_FORK_RPC_URL (never commit a URL that contains a key). When the block changes, regenerate the subgraph baseline: yarn test:e2e:baseline.",
+    "rpcUrl": "https://sepolia.gateway.tenderly.co",
+    "block": 12112800
+  },
+  "ports": {
+    "_about": "Fixed local ports, all bound on 127.0.0.1. appVariant is a second app server that a test starts for itself, with server settings of its own (e2e/support/app-variant.ts); it is not part of the running stack.",
+    "app": 13000,
+    "anvil": 18545,
+    "subgraph": 14350,
+    "s3": 14351,
+    "control": 14359,
+    "appVariant": 13050
+  },
+  "stacks": {
+    "_about": "A run with several workers (E2E_WORKERS) starts one whole stack per worker. Stack i listens on every port above plus i * portStep. max is the highest number of stacks; with these values no two ports of any two stacks collide.",
+    "portStep": 100,
+    "max": 8
+  },
+  "TEST_ONLY_MNEMONIC": {
+    "_about": "TEST-ONLY. Public on purpose. Used only on the local Anvil fork. Never fund these addresses on a real network and never reuse this phrase anywhere.",
+    "phrase": "moon start hair oval upset then tip off wool castle verb bacon",
+    "indexes": {
+      "_about": "Derivation path m/44'/60'/0'/0/i. Anvil funds 0..3 with 10,000 ETH each. Test personas use indexes from personaStart upwards.",
+      "funder": 2,
+      "personaStart": 1000
+    }
+  },
+  "contracts": {
+    "_about": "Sepolia deployments the fakes need to know. e2e/env/hermetic.ts checks them against src/consts/contracts.ts.",
+    "badges": "0x12406bB6d11Cb641e100F1d8595c0C5e63F0bD47",
+    "badgesStartBlock": 10845618
+  },
+  "auction": {
+    "_about": "The auction id compiled into the tested build (NEXT_PUBLIC_AUCTION_ID). null: the build has none, /auction says 'Coming soon', and the auction specs that need one (M2 to M10) skip themselves. To run them, set it to auctionCounter() + 1 of the EasyAuction contract at the fork block; e2e/support/builders/auction.ts then creates that auction on the fork. One build shows either state, never both.",
+    "id": null
+  },
+  "ipfsGateway": "https://ipfs.filebase.io/ipfs",
+  "browserRpcHost": "eth-sepolia.g.alchemy.com"
+}

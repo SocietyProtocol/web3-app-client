@@ -1,4 +1,9 @@
-import { Address, decodeEventLog, TransactionReceipt } from "viem";
+import {
+  Address,
+  isAddress,
+  parseEventLogs,
+  TransactionReceipt,
+} from "viem";
 import {
   Badge_filter,
   BadgeDocument,
@@ -12,6 +17,24 @@ import { defaultOptions } from "./consts";
 import { BadgeCategory, BadgeQueryOptions, FullBadgeData } from "./types";
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import { requireGraphData } from "@/lib/graph-response";
+
+/**
+ * The text to show in the "Created by: Address" field. The page address
+ * keeps only a whole address, so the typed text is kept beside it: it is
+ * shown while it stands for the stored address (a partial text stands for
+ * none), and the stored address wins once it changes from elsewhere (a
+ * link, back/forward). The text is read as `addressParser` (src/lib/nuqs.ts)
+ * reads it; that parser is not imported here because this module is also
+ * loaded on the server (the badge page's metadata), where nuqs's
+ * createParser cannot be called.
+ */
+export const createdByAddressText = (
+  typed: string,
+  stored: Address | null,
+): string => {
+  const typedAddress = isAddress(typed) ? typed.trim().toLowerCase() : null;
+  return typedAddress === stored ? typed : (stored ?? "");
+};
 
 /**
  * Merges the provided options with the default options.
@@ -75,7 +98,7 @@ export const buildWhereClause = (options: {
   if (managerAddress) {
     whereClauses.push({
       managers_: {
-        id: managerAddress,
+        id: managerAddress.trim().toLowerCase(),
       },
     });
   }
@@ -184,13 +207,12 @@ export const fetchBadges = async (options?: BadgeQueryOptions) => {
  * @param badge Badge data
  * @param userAddress User address
  * @returns Badge permissions { canMint: boolean, canBurn: boolean, canTransfer: boolean }
- *
  */
 export const getBadgePermissions = (
   badge: FullBadgeData,
   userAddress: Address,
 ) => {
-  const lowerCasedUserAddress = userAddress.toLowerCase();
+  const normalizedAddress = userAddress.toLowerCase();
 
   const mintersSet = new Set(
     badge.minters.flatMap((minter) =>
@@ -211,9 +233,9 @@ export const getBadgePermissions = (
   );
 
   return {
-    canMint: mintersSet.has(lowerCasedUserAddress),
-    canBurn: burnersSet.has(lowerCasedUserAddress),
-    canTransfer: transferersSet.has(lowerCasedUserAddress),
+    canMint: mintersSet.has(normalizedAddress),
+    canBurn: burnersSet.has(normalizedAddress),
+    canTransfer: transferersSet.has(normalizedAddress),
   };
 };
 
@@ -223,23 +245,9 @@ export const getBadgePermissions = (
  * @param receipt Transaction receipt
  * @returns Created badge ID or null if not found
  */
-export const decodeBadgeId = (receipt: TransactionReceipt) => {
-  let id: bigint | null = null;
-
-  for (const log of receipt.logs) {
-    try {
-      const decoded = decodeEventLog({
-        abi: SocietyProtocolBadgesABI,
-        data: log.data,
-        topics: log.topics,
-        eventName: "BadgeCreated",
-      });
-
-      id = decoded.args.id;
-    } catch {
-      // Ignore errors for logs that are not BadgeCreated events
-    }
-  }
-
-  return id;
-};
+export const decodeBadgeId = (receipt: TransactionReceipt) =>
+  parseEventLogs({
+    abi: SocietyProtocolBadgesABI,
+    logs: receipt.logs,
+    eventName: "BadgeCreated",
+  }).at(-1)?.args.id ?? null;

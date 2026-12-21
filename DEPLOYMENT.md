@@ -63,8 +63,22 @@ cp .env.example .env.local
 | `NEXT_PUBLIC_AUCTION_ID`            | ID of the specific auction to interact with                                                      | `1`                        |
 | `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | PostHog project token used to enable client-side analytics, pageviews, and custom event tracking | `phc_abc123...`            |
 | `NEXT_PUBLIC_POSTHOG_HOST`          | PostHog ingest host override, typically `https://us.i.posthog.com` or `https://eu.i.posthog.com` | `https://us.i.posthog.com` |
-| `GRAPHQL_RATE_LIMIT_BURST`          | Server-only. Requests one visitor IP may send to `/api/graphql` at once (whole number, 1 to 100000; default 600) | `600`                      |
-| `GRAPHQL_RATE_LIMIT_PER_SECOND`     | Server-only. Rate at which that allowance refills, per second (whole number, 1 to 10000; default 10)          | `10`                       |
+| `SPONSORED_PROFILES_PER_IP_PER_DAY` | Server only. Free (sponsored) profile creations per visitor IP per day; `0` turns the limit off. Default `1` | `1`                        |
+| `SPONSORED_PROFILE_INTERVAL_SECONDS` | Server only. At most one free profile creation app-wide per this many seconds; `0` turns the limit off. Default `300` | `300`                      |
+| `GRAPHQL_RATE_LIMIT_BURST`          | Server only. `/api/graphql` requests one visitor IP can send at once (whole number, 1 to 100000). Default `600` | `600`                      |
+| `GRAPHQL_RATE_LIMIT_PER_SECOND`     | Server only. `/api/graphql` requests a second that refill a visitor's allowance (whole number, 1 to 10000). Default `10` | `10`                       |
+
+> **Sponsorship limits:** `/api/aa/rpc` refuses a sponsored profile creation past either limit above before calling Pimlico, and the app then asks the connected wallet to pay, as for any other sponsorship refusal. The counts live in server memory: a restart or deploy resets them, and each running instance (or serverless instance) counts on its own. The Pimlico sponsorship policy remains the spending ceiling.
+>
+> - An allowance is used when Pimlico signs the paymaster data, before the owner signs: that signature can be sent through any bundler, so it is what gets counted. If Pimlico returns an error or does not answer, the allowance is given back. A user who cancels the wallet prompt has still used it for the day.
+> - Because the paymaster call carries no proof of who owns the new account, anyone can keep taking the app-wide slot by asking for signatures they never send, which pushes real new users onto paid gas. Each refusal by the app-wide limit logs `Sponsored profile refused by the app-wide limit`; frequent ones are the sign to look for.
+> - The per-IP limit needs `cf-connecting-ip` or `x-real-ip` (or `x-forwarded-for`) to reach the app. Without them the visitor is `unknown` and only the app-wide limit applies. IPv6 visitors are counted per /64. Up to 100,000 visitors are tracked per day; past that, new visitors are refused until a day's counts expire.
+
+> **GraphQL rate limit:** `/api/graphql` gives each visitor IP a token bucket of `GRAPHQL_RATE_LIMIT_BURST` requests that refills `GRAPHQL_RATE_LIMIT_PER_SECOND` a second (by default 600 at once, then 600 a minute); past it the route answers `429` with `Retry-After`. The visitor is `cf-connecting-ip`, then `x-real-ip`, then the last `x-forwarded-for` hop, never the first hop, which behind Cloudflare is the edge and would put every visitor of one edge in one bucket.
+>
+> - The default is far above one person's use: a page view sends at most about sixty queries, so 600 covers ten page views back to back, or several people behind one office or carrier NAT address. It only stops a flood from a single address.
+> - The self-hosted graph-node is protected separately, by the query gateway's cap on requests in flight and its queue; the gateway's `429`/`503` reach the browser with their `Retry-After`.
+> - A value that is not a whole number in range keeps the default and logs a warning. Counts live in server memory: a restart or deploy resets them, and each running instance counts on its own.
 
 > **Security note:** Variables prefixed with `NEXT_PUBLIC_` are embedded in the client bundle and visible to end-users. Never put secrets (e.g., `FILEBASE_SECRET`) in a `NEXT_PUBLIC_` variable. PostHog analytics stay disabled unless `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` is set.
 
@@ -112,7 +126,6 @@ them (it does not cache extensionless paths by default):
 Without the rule images still work, each one fetched from Filebase by the
 app server.
 
-
 ### 3.4 The Graph — Subgraph Endpoints
 
 The application uses a **single unified subgraph per network** (badges and auction data are indexed together) and a **single env var name** to point to it in each deployment:
@@ -126,7 +139,6 @@ The application uses a **single unified subgraph per network** (badges and aucti
 - For a Sepolia deployment, set `NEXT_PUBLIC_GRAPH_URL` to the Sepolia subgraph query URL; for a Mainnet deployment, set it to the Mainnet subgraph query URL. A single URL **cannot** serve both networks at once.
 - `NEXT_PUBLIC_GRAPH_URL` is consumed by GraphQL code-gen (`graphclient build`) at build time and by the runtime client in the corresponding deployment environment.
 - Runtime browser queries go to the same-origin `/api/graphql` route. SSR queries go directly to `GRAPH_QUERY_GATEWAY_URL`; the gateway token is never sent to browsers.
-- `/api/graphql` limits each visitor IP (Cloudflare's `cf-connecting-ip`) to a burst of 600 requests refilling at 10 a second, so one person browsing, or a few sharing an office address, never reaches it. An invalid `GRAPHQL_RATE_LIMIT_*` value is logged and the default used. The limit is per server process. It guards against one address flooding the route; graph-node itself is protected by the query gateway's in-flight cap (16 at a time on the current gateway; requests over it get an immediate 503, which the route passes on with its Retry-After; a queue in front of the cap is pending in the subgraph repo). The key trusts `cf-connecting-ip`, then the last `x-forwarded-for` hop our proxy appends, and never `x-real-ip`; the origin should accept traffic only from Cloudflare, or a client reaching it directly could set `cf-connecting-ip` itself. Many people behind one shared address (carrier NAT, event wifi) share one bucket; raise `GRAPHQL_RATE_LIMIT_PER_SECOND` if that is ever seen.
 
 ### 3.5 Snapshot (Governance)
 
@@ -397,6 +409,18 @@ GraphQL errors, or introspection responses without `data.__schema`.
 ---
 
 ## 11. CI/CD Pipeline
+
+### This repository's pipeline
+
+- **Pull request:** `.github/workflows/ci.yml` (lint, type-check, unit tests) and
+  `.github/workflows/e2e.yml` (the hermetic browser tests: `@smoke` plus the spec files the
+  pull request changed). Nothing is deployed.
+- **Push to `main` or `staging`:** `.github/workflows/deploy-aws.yml` runs `ci.yml` and the
+  full `e2e.yml` on the pushed commit, and deploys it (`main` to prod, `staging` to staging)
+  only if both pass and the commit is still the tip of its branch.
+
+Details, including how runs queue and cancel, are in `e2e/README.md` under "CI". The example
+below is a generic template for other setups, not what this repository runs.
 
 ### GitHub Actions Example
 

@@ -18,7 +18,8 @@
  * directly). Everything else is refused.
  */
 import { URLS } from "@/consts/urls";
-import { TokenBucketLimiter } from "@/lib/graphql-rate-limit";
+import { TokenBucketLimiter } from "@/lib/rate-limit";
+import { e2eOverride } from "@/lib/e2e-overrides";
 
 /** Images the proxy passes on. Anything else is refused with 415. */
 export const ALLOWED_IMAGE_TYPES = new Set([
@@ -68,9 +69,9 @@ export function takeImageRequest(ip: string): boolean {
   return limiter.take(ip);
 }
 
-/** The gateway the server fetches images from. */
+/** The gateway the server fetches images from (the hermetic suite's fake S3 in e2e). */
 export function imageUpstreamBase(): string {
-  return URLS.IPFS_GATEWAY.replace(/\/+$/, "");
+  return (e2eOverride("E2E_IPFS_GATEWAY_URL") ?? URLS.IPFS_GATEWAY).replace(/\/+$/, "");
 }
 
 /** The media type without parameters, lowercased; "" when absent. */

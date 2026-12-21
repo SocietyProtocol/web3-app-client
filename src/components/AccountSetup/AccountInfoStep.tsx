@@ -1,4 +1,8 @@
-import { Box, Stack, Typography, TextField } from "@mui/material";
+import { useCallback } from "react";
+import { Box, IconButton, Stack, Typography, TextField } from "@mui/material";
+import CancelIcon from "@mui/icons-material/Cancel";
+import ContentPasteIcon from "@mui/icons-material/ContentPaste";
+import { useSnackbar } from "notistack";
 import { useAccount } from "wagmi";
 import { Controller } from "react-hook-form";
 import { AvatarInput } from "./AvatarInput";
@@ -6,11 +10,41 @@ import { truncateAddress } from "@/utils/string";
 import { useAccountSetup } from "./AccountSetupContext";
 
 export const AccountInfoStep = () => {
-  const { form, getServerFieldError, reset } = useAccountSetup();
+  const {
+    form,
+    getServerFieldError,
+    reset,
+    referralCode,
+    setReferralCode,
+    referralError,
+    isValidatingReferral,
+  } = useAccountSetup();
   const { address } = useAccount();
+  const { enqueueSnackbar } = useSnackbar();
+
+  const handlePasteReferral = useCallback(async () => {
+    if (!navigator?.clipboard?.readText) {
+      enqueueSnackbar("Clipboard access is not available in this browser.", {
+        variant: "error",
+      });
+      return;
+    }
+    try {
+      const text = await navigator.clipboard.readText();
+      setReferralCode(text.trim());
+    } catch {
+      enqueueSnackbar("Unable to read from clipboard. Please paste manually.", {
+        variant: "error",
+      });
+    }
+  }, [enqueueSnackbar, setReferralCode]);
+
+  const handleClearReferral = useCallback(() => {
+    setReferralCode("");
+  }, [setReferralCode]);
 
   return (
-    <Stack spacing={{ xs: 2, sm: 3 }}>
+    <Stack spacing={{ xs: 2, sm: 3 }} data-testid="onboarding-form">
       {/* Account Details Header */}
       <Typography variant="h6">
         Account details {address && truncateAddress(address)}
@@ -67,6 +101,9 @@ export const AccountInfoStep = () => {
                 helperText={
                   error || `${(form.watch("name") || "").length}/100 characters`
                 }
+                slotProps={{
+                  htmlInput: { "data-testid": "onboarding-name-input" },
+                }}
               />
             );
           }}
@@ -103,8 +140,57 @@ export const AccountInfoStep = () => {
                 helperText={
                   error || `${(form.watch("bio") || "").length}/500 characters`
                 }
+                slotProps={{
+                  htmlInput: { "data-testid": "onboarding-bio-input" },
+                }}
               />
             );
+          }}
+        />
+      </Box>
+
+      {/* Optional Referral Code Field */}
+      <Box>
+        <Typography
+          variant="body1"
+          sx={{ mb: { xs: 1, sm: 2 }, fontWeight: 500 }}
+        >
+          Referral code (optional)
+        </Typography>
+        <TextField
+          fullWidth
+          size="small"
+          placeholder="Paste a referral code from an existing member"
+          value={referralCode}
+          onChange={(e) => setReferralCode(e.target.value)}
+          error={Boolean(referralError)}
+          helperText={
+            referralError ||
+            (isValidatingReferral
+              ? "Validating referral code..."
+              : "Optional: enter a referral code issued for your wallet to create your profile without paying gas.")
+          }
+          slotProps={{
+            htmlInput: { "data-testid": "onboarding-referral-input" },
+            input: {
+              endAdornment: referralCode ? (
+                <IconButton
+                  size="small"
+                  onClick={handleClearReferral}
+                  title="Clear"
+                >
+                  <CancelIcon fontSize="small" sx={{ color: "error.main" }} />
+                </IconButton>
+              ) : (
+                <IconButton
+                  size="small"
+                  onClick={handlePasteReferral}
+                  title="Paste"
+                >
+                  <ContentPasteIcon fontSize="small" />
+                </IconButton>
+              ),
+            },
           }}
         />
       </Box>

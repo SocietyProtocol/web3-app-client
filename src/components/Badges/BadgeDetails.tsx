@@ -11,8 +11,6 @@ import {
   Link,
 } from "@mui/material";
 import { useAccount } from "wagmi";
-import { isEqualCaseInsensitive, truncateAddress } from "@/utils/string";
-import { Hex } from "viem";
 import { Logo } from "../icons/Logo";
 import { useBadge } from "../../data/badges/useBadge";
 import { Dispatch, SetStateAction, useMemo } from "react";
@@ -29,7 +27,12 @@ import { BadgeDetailsEdit } from "./BadgeEdit/BadgeDetailsEdit";
 import { ContentGuard } from "../Bubbles/ContentGuard";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { UserList } from "../User/UserList";
-import { useUserQuery } from "@/data/users/useUserQuery";
+import {
+  useBadgeHolderBalances,
+  useBadgeTotalSupplies,
+} from "@/data/badges/useBadgeQuantities";
+import { HolderAmountChip } from "./HolderAmountChip";
+import { badgeCreatorTag } from "./badgeCreator";
 import { useWagmiReady } from "@/atoms/wagmiReady";
 
 export interface BadgeDetailsProps {
@@ -50,21 +53,26 @@ export const BadgeDetails = ({
 
   const showLoader = !wagmiReady || isLoading;
 
-  const isManager = useMemo(() => {
-    if (!data?.badge?.managers || !userAddress) return false;
+  const holders = useMemo(() => data?.badge?.holders ?? [], [data]);
+  const holderIds = useMemo(() => holders.map((holder) => holder.id), [holders]);
+  const { balances: holderBalances } = useBadgeHolderBalances(id, holderIds);
+  const { supplies } = useBadgeTotalSupplies([id]);
+  const totalSupply = supplies.get(id);
 
-    const managers = data?.badge?.managers;
+  const isManager = useMemo(
+    () =>
+      Boolean(
+        userAddress &&
+          data?.badge?.managers?.some(
+            (manager) =>
+              manager.id.toLowerCase() === userAddress.toLowerCase(),
+          ),
+      ),
+    [data?.badge?.managers, userAddress],
+  );
 
-    return managers.some((manager) =>
-      isEqualCaseInsensitive(manager.id, userAddress),
-    );
-  }, [data?.badge?.managers, userAddress]);
-
-  const creatorAddress = data?.badge?.creatorAddress
-    ? (data?.badge?.creatorAddress as Hex)
-    : undefined;
-
-  const creator = useUserQuery(creatorAddress);
+  // The creator comes with the badge (createdBy): no second request.
+  const creator = useMemo(() => badgeCreatorTag(data?.badge), [data?.badge]);
 
   const { canMint, canBurn, canTransfer } = useMemo(
     () =>
@@ -246,17 +254,15 @@ export const BadgeDetails = ({
         spacing={{ xs: 2, sm: 5 }}
         alignItems="center"
         justifyContent="center"
+        data-testid="badge-creator"
       >
-        {data?.badge?.creatorAddress && (
+        {creator && (
           <UserTag
-            id={creatorAddress}
-            loading={showLoader || creator.isLoading}
-            name={
-              creator.data?.name ??
-              (creatorAddress ? truncateAddress(creatorAddress) : "")
-            }
-            imageUrl={creator.data?.imageUrl}
-            bio={creator.data?.bio}
+            id={creator.id}
+            loading={showLoader}
+            name={creator.name}
+            imageUrl={creator.imageUrl}
+            bio={creator.bio}
             link
           />
         )}
@@ -328,8 +334,15 @@ export const BadgeDetails = ({
       {/* Holders Section */}
       <UserList
         title="Holders"
+        testId="badge-holders"
         modalTitle={`Holders of ${data?.badge?.name ?? "Badge"}`}
-        users={data?.badge?.holders || []}
+        users={holders}
+        renderUserExtra={(user) => {
+          const count = holderBalances.get(user.id.toLowerCase());
+          return count === undefined ? null : (
+            <HolderAmountChip count={count} total={totalSupply} />
+          );
+        }}
         loading={showLoader}
         noUsersFoundText="No holders found"
         viewAllButtonText="View All Holders"

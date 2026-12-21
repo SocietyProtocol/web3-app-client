@@ -23,6 +23,8 @@ export const contracts: ContractAddresses = {
     mainnet: "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419",
   },
   vipManager: {
+    // Legacy Sepolia proxy; replace once the tier-based SocietyVipManager is
+    // deployed to Sepolia via scripts/deploy-vip-manager.ts --network sepolia.
     sepolia: "0x51B7481dDe7Fd0b793dbF0CAabcCd6B78D9790DF",
     mainnet: "0x884026e36e772d72beE641F6C0d78A875e867117",
   },

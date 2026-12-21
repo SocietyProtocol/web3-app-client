@@ -9,11 +9,14 @@ import { useLockParameters } from "./useLockParameters";
 interface TierSelectorProps {
   selectedTierId: TierId;
   onSelect: (tierId: TierId) => void;
+  /** Limits the cards shown, e.g. to the tiers an active lock can upgrade to. */
+  tierIds?: TierId[];
 }
 
 export const TierSelector = ({
   selectedTierId,
   onSelect,
+  tierIds,
 }: TierSelectorProps) => {
   const { tierAmounts } = useLockParameters();
 
@@ -23,16 +26,18 @@ export const TierSelector = ({
       spacing={1.5}
       sx={{ width: "100%" }}
     >
-      {TIERS.map((tier) => (
-        <TierCard
-          key={tier.id}
-          tier={tier}
-          selected={selectedTierId === tier.id}
-          onSelect={() => onSelect(tier.id)}
-          amount={tierAmounts[tier.id]?.data}
-          loading={tierAmounts[tier.id]?.isLoading}
-        />
-      ))}
+      {TIERS.filter((tier) => !tierIds || tierIds.includes(tier.id)).map(
+        (tier) => (
+          <TierCard
+            key={tier.id}
+            tier={tier}
+            selected={selectedTierId === tier.id}
+            onSelect={() => onSelect(tier.id)}
+            amount={tierAmounts[tier.id]?.data}
+            loading={tierAmounts[tier.id]?.isLoading}
+          />
+        ),
+      )}
     </Stack>
   );
 };

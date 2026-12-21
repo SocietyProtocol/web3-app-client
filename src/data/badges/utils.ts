@@ -18,6 +18,31 @@ import { BadgeCategory, BadgeQueryOptions, FullBadgeData } from "./types";
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import { requireGraphData } from "@/lib/graph-response";
 
+const NUMERIC_ID_RE = /^\d+$/;
+
+/**
+ * Compares two badge IDs numerically when both are decimal integers (matching
+ * uint256 token IDs on-chain), falling back to lexicographic order otherwise.
+ */
+export const compareBadgeIds = (a: string, b: string): number => {
+  if (NUMERIC_ID_RE.test(a) && NUMERIC_ID_RE.test(b)) {
+    const diff = BigInt(a) - BigInt(b);
+    return diff < BigInt(0) ? -1 : diff > BigInt(0) ? 1 : 0;
+  }
+  return a.localeCompare(b);
+};
+
+/**
+ * Returns a copy of `badges` ordered numerically by `id`.
+ */
+export const sortBadgesById = <T extends { id: string }>(
+  badges: readonly T[],
+  direction: "asc" | "desc" = "desc",
+): T[] => {
+  const multiplier = direction === "asc" ? 1 : -1;
+  return [...badges].sort((a, b) => compareBadgeIds(a.id, b.id) * multiplier);
+};
+
 /**
  * The text to show in the "Created by: Address" field. The page address
  * keeps only a whole address, so the typed text is kept beside it: it is

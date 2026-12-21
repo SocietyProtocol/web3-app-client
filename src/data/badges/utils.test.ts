@@ -11,10 +11,12 @@ vi.mock("../../../.graphclient", () => ({
 import { Address } from "viem";
 import {
   buildWhereClause,
+  compareBadgeIds,
   createdByAddressText,
   fetchBadge,
   getBadgePermissions,
   mergeOptions,
+  sortBadgesById,
 } from "./utils";
 import { FullBadgeData } from "./types";
 
@@ -115,5 +117,61 @@ describe("createdByAddressText", () => {
     expect(createdByAddressText("0x12", address)).toBe(address);
     expect(createdByAddressText(other, address)).toBe(address);
     expect(createdByAddressText(address, null)).toBe("");
+  });
+});
+
+describe("sortBadgesById", () => {
+  it("orders multi-digit decimal badge IDs numerically rather than lexicographically", () => {
+    // Reproduces mainnet Official badges where lexicographic desc puts #50 before #113/#112.
+    const lexicographic = [
+      { id: "50", name: "Creative Contest Winner" },
+      { id: "28", name: "Moderator" },
+      { id: "12", name: "Security Council" },
+      { id: "113", name: "Top Critic" },
+      { id: "112", name: "Tutor" },
+      { id: "11", name: "SP DAO" },
+      { id: "9", name: "Single Digit" },
+    ];
+
+    expect(sortBadgesById(lexicographic, "desc").map((b) => b.id)).toEqual([
+      "113",
+      "112",
+      "50",
+      "28",
+      "12",
+      "11",
+      "9",
+    ]);
+
+    expect(sortBadgesById(lexicographic, "asc").map((b) => b.id)).toEqual([
+      "9",
+      "11",
+      "12",
+      "28",
+      "50",
+      "112",
+      "113",
+    ]);
+  });
+
+  it("handles uint256-sized IDs without losing precision and does not mutate input", () => {
+    const input = [
+      { id: "9007199254740993" },
+      { id: "9007199254740992" },
+      { id: "100000000000000000000" },
+    ];
+    const snapshot = [...input];
+
+    expect(sortBadgesById(input, "desc").map((b) => b.id)).toEqual([
+      "100000000000000000000",
+      "9007199254740993",
+      "9007199254740992",
+    ]);
+    expect(input).toEqual(snapshot);
+  });
+
+  it("falls back cleanly for non-numeric IDs", () => {
+    expect(compareBadgeIds("abc", "def")).toBeLessThan(0);
+    expect(compareBadgeIds("42", "42")).toBe(0);
   });
 });

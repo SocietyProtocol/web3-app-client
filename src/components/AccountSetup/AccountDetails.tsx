@@ -22,10 +22,8 @@ import { Page } from "../Page/Page";
 import { useUserQuery } from "@/data/users/useUserQuery";
 import { truncateAddress } from "@/utils/string";
 import { canEditProfile, showEditForm } from "./profileEditing";
-import {
-  useAccountBadgeBalances,
-  useBadgeTotalSupplies,
-} from "@/data/badges/useBadgeQuantities";
+import { useBadgeTotalSupplies } from "@/data/badges/useBadgeQuantities";
+import { useProfileBadges } from "@/data/users/useProfileBadges";
 
 interface AccountDetailsProps {
   address?: Address;
@@ -57,15 +55,16 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
     tokenAddress,
   });
 
-  const badgesCount = data?.badges?.length;
+  const {
+    badges: profileBadges,
+    balances: badgeBalances,
+    isLoading: areBadgesLoading,
+  } = useProfileBadges(overrideAddress);
+  const badgesCount = profileBadges.length;
 
   const badgeIds = useMemo(
-    () => (data?.badges ?? []).map((badge) => badge.id),
-    [data?.badges],
-  );
-  const { balances: badgeBalances } = useAccountBadgeBalances(
-    overrideAddress,
-    badgeIds,
+    () => profileBadges.map((badge) => badge.id),
+    [profileBadges],
   );
   const { supplies: badgeSupplies } = useBadgeTotalSupplies(badgeIds);
 
@@ -186,7 +185,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
                   compact
                 />
               }
-              loading={isLoading}
+              loading={isLoading || areBadgesLoading}
               tooltip="Number of badges you have earned."
             />
           </Grid>
@@ -236,7 +235,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
             title={
               <>
                 Badges held by {username} (
-                {isLoading ? (
+                {isLoading || areBadgesLoading ? (
                   <Skeleton
                     variant="text"
                     width={20}
@@ -248,9 +247,9 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
                 )
               </>
             }
-            loading={isLoading}
+            loading={isLoading || areBadgesLoading}
             testId="profile-badges"
-            items={data?.badges}
+            items={profileBadges}
             renderItem={(badge) => (
               <BadgeCard
                 id={badge.id}
@@ -276,7 +275,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
             open={isBadgesModalOpen}
             onClose={handleCloseBadgesModal}
             username={username}
-            badges={data?.badges || []}
+            badges={profileBadges}
             balances={badgeBalances}
             supplies={badgeSupplies}
           />

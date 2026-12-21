@@ -290,15 +290,10 @@ test.describe("badges list", () => {
       expect(sorted(await list.ids())).toEqual(all);
       await expect.poll(() => list.param("orderBy")).toBe("holdersCount");
 
-      // Highest id first. The subgraph compares ids as text, which is the
-      // numeric order as long as the four have the same number of digits.
+      // Highest numeric id first, even across different digit lengths (e.g. #113 before #50).
       await list.chooseSort("ID");
       await expect.poll(() => list.param("orderBy")).toBe("id");
-      if (new Set(all.map((id) => id.length)).size === 1) {
-        await expect.poll(() => list.ids()).toEqual([seed.delta, seed.bravo, seed.alpha, seed.charlie]);
-      } else {
-        await expect.poll(async () => sorted(await list.ids())).toEqual(all);
-      }
+      await expect.poll(() => list.ids()).toEqual([seed.delta, seed.bravo, seed.alpha, seed.charlie]);
 
       await list.chooseSort("Newest");
       await expect.poll(() => list.ids()).toEqual([seed.alpha, seed.delta, seed.bravo, seed.charlie]);

@@ -6,10 +6,14 @@ import { useLoadingBar } from "react-top-loading-bar";
 import { Stack, Box, Tabs, Tab, Typography, Button } from "@mui/material";
 import { useAccount } from "wagmi";
 import { FilterSelect } from "../FilterSelect/FilterSelect";
-import { CreatedByOption, TabOption } from "../../data/badges/types";
+import {
+  BadgeSortOption,
+  CreatedByOption,
+  TabOption,
+} from "../../data/badges/types";
 import { useBadges } from "@/data/badges/useBadges";
 import { filterOptions, sortOptions } from "../../data/badges/consts";
-import { createdByAddressText } from "@/data/badges/utils";
+import { createdByAddressText, sortBadgesById } from "@/data/badges/utils";
 import { addressParser } from "@/lib/nuqs";
 import { ErrorDisplay } from "../ErrorBoundary/ErrorDisplay";
 import { SearchBox } from "@/components/Common/SearchBox";
@@ -20,6 +24,7 @@ export const Badges = () => {
 
   const {
     data,
+    options,
     isFetching,
     isLoading,
     isError,
@@ -53,10 +58,11 @@ export const Badges = () => {
     }
   }, [complete, isFetching, start]);
 
-  const allBadges = useMemo(
-    () => data?.pages.flatMap((page) => page.badges) || [],
-    [data],
-  );
+  const allBadges = useMemo(() => {
+    const flatBadges = data?.pages.flatMap((page) => page.badges) || [];
+    if (orderBy !== BadgeSortOption.Id) return flatBadges;
+    return sortBadgesById(flatBadges, options.orderDirection);
+  }, [data, orderBy, options.orderDirection]);
 
   // Intersection Observer for infinite scroll
   const observerTarget = useRef<HTMLDivElement>(null);

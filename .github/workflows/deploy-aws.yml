@@ -1,9 +1,9 @@
 name: Deploy to AWS
 
-# A push to main or staging runs CI and the browser tests on that commit, and
-# deploys it only if both pass. The deploy job also skips a commit that is no
-# longer the tip of its branch by the time it runs: the newer commit deploys
-# itself once its own tests pass, and an older one never overwrites it.
+# A push to main or staging runs CI, fast @smoke browser tests, and builds the
+# minimal standalone Docker image into AWS ECR in parallel. If CI + smoke pass
+# and the commit is still the branch tip, EC2 pulls the pre-built image from
+# ECR and recreates the container in ~15-20 seconds with zero build load on EC2.
 on:
   push:
     branches: [main, staging]
@@ -19,18 +19,75 @@ jobs:
   e2e:
     name: Browser tests
     uses: ./.github/workflows/e2e.yml
+    with:
+      mode: smoke
+
+  build-image:
+    name: Build & push ECR image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    concurrency:
+      group: build-outpost-web-${{ github.ref_name }}
+      cancel-in-progress: ${{ github.ref_name == 'staging' }}
+    outputs:
+      ecr_image: ${{ steps.meta.outputs.ecr_image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::019141478782:role/society-github-deploy
+          aws-region: us-east-1
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Compute image tag and load build env from SSM
+        id: meta
+        env:
+          ENV_NAME: ${{ github.ref_name == 'staging' && 'staging' || 'prod' }}
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::12}"
+          ECR_IMAGE="${REGISTRY}/society-web:${ENV_NAME}-${SHORT_SHA}"
+          echo "ecr_image=${ECR_IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "env_name=${ENV_NAME}" >> "$GITHUB_OUTPUT"
+          aws ssm get-parameter \
+            --region us-east-1 \
+            --name "/society/${ENV_NAME}/web-build-env" \
+            --with-decryption \
+            --query Parameter.Value \
+            --output text > .env.production
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push standalone image to ECR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.ecr_image }}
+          cache-from: type=gha,scope=society-web-${{ steps.meta.outputs.env_name }}
+          cache-to: type=gha,mode=max,scope=society-web-${{ steps.meta.outputs.env_name }}
+
+      - name: Clean build env file
+        if: always()
+        run: rm -f .env.production
 
   deploy:
-    needs: [ci, e2e]
+    needs: [ci, e2e, build-image]
     runs-on: ubuntu-24.04
     permissions:
       id-token: write
       contents: read
     # One deploy per branch at a time, never cancelled half-way; a newer one of
-    # the same branch waits. Per branch, because GitHub drops a pending job when
-    # another one joins its group: with one group for both branches a staging
-    # push could silently drop a waiting prod deploy. The two branches' builds
-    # take turns on the shared box through a lock in deploy-outpost.sh.
+    # the same branch waits.
     concurrency:
       group: aws-outpost-web-${{ github.ref_name }}
       cancel-in-progress: false
@@ -56,10 +113,10 @@ jobs:
           role-to-assume: arn:aws:iam::019141478782:role/society-github-deploy
           aws-region: us-east-1
 
-      - name: Deploy the web app
+      - name: Pull from ECR and recreate web container on EC2
         if: steps.tip.outputs.deploy == 'true'
         env:
+          ECR_IMAGE: ${{ needs.build-image.outputs.ecr_image }}
           IMAGE: ${{ github.ref_name == 'staging' && 'society-web:staging' || 'society-web:prod' }}
           SERVICE: ${{ github.ref_name == 'staging' && 'staging-web' || 'prod-web' }}
-          ENVFILE: ${{ github.ref_name == 'staging' && '/opt/society/env/web-staging.build.env' || '/opt/society/env/web-prod.build.env' }}
-        run: bash .github/scripts/deploy-outpost.sh
+        run: bash .github/scripts/deploy-ecr.sh

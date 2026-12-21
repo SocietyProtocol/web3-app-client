@@ -1,50 +1,98 @@
 name: Browser tests
 
 # The hermetic browser suite (e2e/README.md): the production build against a
-# local chain and fakes. It needs no secret, so it also
-# runs for pull requests from forks. It never deploys anything.
+# local chain and fakes. It needs no secret, so it also runs for pull requests
+# from forks. It never deploys anything.
 #
-#   pull request          the @smoke tests, plus every spec file the pull request changed
-#   push to main/staging  every test; called by deploy-aws.yml, which deploys
-#                         only if this and CI pass for the same commit
-#   run by hand           every test, optionally with several workers
+#   PR into staging        fast mode: @smoke + specs changed in the PR (~4-5m)
+#   PR into main           full mode: 4-way sharded api+hermetic + parallel serial/timetravel (~6-7m)
+#   push deploy (called)   smoke mode: @smoke across all projects (~4m)
+#   nightly schedule       full mode: every test across 4 parallel shards + serial/timetravel
+#   workflow_dispatch      manual full or smoke run
 on:
   pull_request:
+  schedule:
+    - cron: "0 3 * * *"
   workflow_call:
+    inputs:
+      mode:
+        description: "Test scope: 'full' (all tests, 4-way sharded) or 'smoke' (@smoke only)"
+        required: false
+        type: string
+        default: "full"
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Test scope: 'full' (all tests, 4-way sharded) or 'smoke' (@smoke only)"
+        required: false
+        type: choice
+        default: "full"
+        options:
+          - full
+          - smoke
       workers:
-        description: "Workers, each with a stack of its own (1 to 4, and no more than the runner has cores). Leave 1 until several are proven green."
+        description: "Workers per runner (1 to 4, and no more than the runner has cores)."
         default: "1"
 
 permissions:
   contents: read
 
-# A newer commit of a pull request cancels the run of the older one. Runs
-# called for a push are never cancelled once started, so every pushed commit
-# gets a verdict; a queued one is still replaced by a newer push, and its
-# deploy is then skipped, never run untested.
+# Newer commits cancel obsolete PR and staging runs immediately so back-to-back
+# staging merges never pile up in a 15-minute queue. Main push runs stay
+# non-cancellable.
 concurrency:
   group: e2e-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref_name == 'staging' }}
 
 jobs:
-  hermetic:
-    name: Browser tests (hermetic)
+  plan:
+    name: Plan browser test scope
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    outputs:
+      mode: ${{ steps.decide.outputs.mode }}
+    steps:
+      - name: Decide fast vs full sharded mode
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          if [ "$INPUT_MODE" = "smoke" ]; then
+            mode="fast"
+          elif [ "$INPUT_MODE" = "full" ] && [ "$EVENT" != "pull_request" ]; then
+            mode="full"
+          elif [ "$EVENT" = "schedule" ]; then
+            mode="full"
+          elif [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" = "main" ]; then
+            mode="full"
+          elif [ "$EVENT" = "pull_request" ]; then
+            mode="fast"
+          else
+            mode="full"
+          fi
+          echo "Browser test mode: $mode (event=$EVENT base=$BASE_REF input=$INPUT_MODE)"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+  fast:
+    name: Browser tests (smoke & changed ${{ matrix.shard }}/2)
+    needs: [plan]
+    if: needs.plan.outputs.mode == 'fast'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
         with:
-          # A pull request is checked out as its merge commit. Two commits
-          # deep is enough to compare it with its first parent, the base.
           fetch-depth: 2
 
       - uses: actions/setup-node@v4
         with:
-          # Same major as the Dockerfile.
           node-version: 22
           cache: yarn
 
@@ -56,20 +104,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          # A new Playwright version wants a new browser build.
           key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
 
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
         run: yarn playwright install --with-deps chromium
 
-      # The cache holds the browser, not the system libraries it needs.
       - name: Install Chromium's system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
         run: yarn playwright install-deps chromium
 
-      # The compiler's cache, so that `next build` only redoes what changed.
-      # The build itself is always made here, from this commit's sources.
       - name: Restore the Next build cache
         uses: actions/cache@v4
         with:
@@ -84,50 +128,159 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          grep=""
           if [ "$EVENT" = "pull_request" ] && git rev-parse --verify --quiet "HEAD^2" > /dev/null; then
             grep="$(git diff --name-only --diff-filter=d "HEAD^1" HEAD | node e2e/support/ci/pr-grep.mjs)"
             echo "Pull request: tests matching $grep"
           else
-            echo "Every test"
+            grep="@smoke"
+            echo "Deploy smoke gate: @smoke"
           fi
           echo "grep=$grep" >> "$GITHUB_OUTPUT"
 
-      - name: Run the browser tests
+      - name: Run smoke & changed browser tests (${{ matrix.shard }}/2)
         env:
           E2E_GREP: ${{ steps.choose.outputs.grep }}
-          # Empty unless the run was started by hand with a number.
-          E2E_WORKERS: ${{ github.event_name == 'workflow_dispatch' && inputs.workers || '' }}
+          SHARD: ${{ matrix.shard }}
         run: |
-          # Each worker is a chain, fakes, an app server and
-          # a browser. More of them than cores shows up as timeouts and
-          # killed processes that look like flaky tests, so refuse it here.
-          if [ -n "$E2E_WORKERS" ]; then
-            case "$E2E_WORKERS" in
-              *[!0-9]*) echo "::error::workers must be a whole number, got '$E2E_WORKERS'"; exit 1 ;;
-            esac
-            limit="$(nproc)"
-            if [ "$limit" -gt 4 ]; then limit=4; fi
-            if [ "$E2E_WORKERS" -lt 1 ] || [ "$E2E_WORKERS" -gt "$limit" ]; then
-              echo "::error::workers must be from 1 to $limit on this runner ($(nproc) cores), got '$E2E_WORKERS'"
-              exit 1
-            fi
-          fi
-          if [ -n "$E2E_GREP" ]; then
-            yarn test:e2e --grep "$E2E_GREP"
-          else
-            yarn test:e2e
+          yarn playwright test --config e2e/playwright.config.ts --project api --project hermetic --grep "$E2E_GREP" --shard="${SHARD}/2" --pass-with-no-tests
+          if [ "$SHARD" = "2" ]; then
+            yarn playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps --grep "$E2E_GREP" --pass-with-no-tests
+            yarn playwright test --config e2e/playwright.config.ts --project hermetic-timetravel --no-deps --grep "$E2E_GREP" --pass-with-no-tests
           fi
 
-      # The logs hold nothing private: the stack runs on dummy values only.
       - name: Keep the report and the stack's logs of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-tests-${{ github.run_attempt }}
+          name: browser-tests-fast-${{ matrix.shard }}-${{ github.run_attempt }}
           path: |
             e2e/playwright-report/
             e2e/.stack/**/*.log
           if-no-files-found: ignore
-          include-hidden-files: true
-          retention-days: 7
+          retention-days: 14
+
+  sharded:
+    name: Browser tests (shard ${{ matrix.shard }}/4)
+    needs: [plan]
+    if: needs.plan.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Restore Chromium
+        id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
+
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: yarn playwright install --with-deps chromium
+
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: yarn playwright install-deps chromium
+
+      - name: Restore the Next build cache
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
+          restore-keys: |
+            e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
+            e2e-next-${{ runner.os }}-
+
+      - name: Run sharded api + hermetic tests (${{ matrix.shard }}/4)
+        env:
+          E2E_WORKERS: ${{ github.event_name == 'workflow_dispatch' && inputs.workers || '' }}
+        run: yarn playwright test --config e2e/playwright.config.ts --project api --project hermetic --shard=${{ matrix.shard }}/4
+
+      - name: Keep the report and the stack's logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests-shard-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: |
+            e2e/playwright-report/
+            e2e/.stack/**/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  serial:
+    name: Browser tests (serial & timetravel)
+    needs: [plan]
+    if: needs.plan.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Restore Chromium
+        id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
+
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: yarn playwright install --with-deps chromium
+
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: yarn playwright install-deps chromium
+
+      - name: Restore the Next build cache
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
+          restore-keys: |
+            e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
+            e2e-next-${{ runner.os }}-
+
+      - name: Run serial & timetravel tests
+        run: |
+          yarn playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps
+          yarn playwright test --config e2e/playwright.config.ts --project hermetic-timetravel --no-deps
+
+      - name: Keep the report and the stack's logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests-serial-${{ github.run_attempt }}
+          path: |
+            e2e/playwright-report/
+            e2e/.stack/**/*.log
+          if-no-files-found: ignore
+          retention-days: 14

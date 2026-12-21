@@ -36,7 +36,7 @@ tar -xzf "${SRC}.tgz" -C "${SRC}"
 if [ -n "${ENVFILE}" ]; then
   cp "${ENVFILE}" "${SRC}/.env.production"
 fi
-docker build --network=host ${BUILD_ARGS} -t "${IMAGE}" "${SRC}"
+DOCKER_BUILDKIT=1 docker build --network=host ${BUILD_ARGS} -t "${IMAGE}" "${SRC}"
 rm -rf "${SRC}" "${SRC}.tgz"
 cd /opt/society
 docker compose -f apps.yml up -d --no-deps --force-recreate ${SERVICE}

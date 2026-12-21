@@ -18,7 +18,7 @@ permissions:
 # deploy is then skipped, never run untested.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref_name == 'staging' }}
 
 jobs:
   static:

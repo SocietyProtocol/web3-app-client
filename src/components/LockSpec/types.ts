@@ -17,7 +17,7 @@ export enum LockSpecTab {
 }
 
 // Valid theme palette paths for tier colors
-export type TierColorPath = "warning.light" | "text.primary" | "gold.light";
+export type TierColorPath = "bronze.light" | "silver.light" | "gold.light";
 
 export interface TierConfig {
   id: TierId;

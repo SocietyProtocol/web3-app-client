@@ -34,7 +34,7 @@ export const LockDurationPicker = ({
             userSelect: "none",
             borderRadius: 1,
             border: "1px solid",
-            borderColor: isSelected ? "success.light" : "transparent",
+            borderColor: isSelected ? "success.contrastText" : "transparent",
             bgcolor: isSelected ? "background.paperDark" : "transparent",
             color: (theme) =>
               isSelected

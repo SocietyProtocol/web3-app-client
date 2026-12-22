@@ -93,6 +93,7 @@ export const Bid = ({
               suffix={biddingTokenSymbol}
               scaleDownDecimals={Number(decimalsBiddingToken)}
               fontWeight={700}
+              sx={{ fontSize: "12px", lineHeight: 1, color: "text.primary" }}
               component="span"
             />
           )}
@@ -124,12 +125,17 @@ export const Bid = ({
         {biddingTokenSymbol &&
           auctioningTokenSymbol &&
           decimalsBiddingToken && (
-            <Typography fontWeight={700} component="span">
+            <Typography
+              fontWeight={700}
+              component="span"
+              sx={{ fontSize: "12px", lineHeight: 1, color: "text.primary" }}
+            >
               <FormattedNumber
                 value={price}
                 maxDecimals={Number(decimalsBiddingToken)}
                 suffix={biddingTokenSymbol}
                 fontWeight={700}
+                sx={{ fontSize: "12px", lineHeight: 1, color: "text.primary" }}
                 component="span"
               />{" "}
               per 1 {auctioningTokenSymbol}
@@ -201,6 +207,11 @@ export const Bid = ({
                   gasError={gasError}
                   sx={{
                     width: { xs: "100%", sm: "200px", md: "auto" },
+                    height: 32,
+                    fontSize: "12px",
+                    lineHeight: "24px",
+                    px: 1.5,
+                    py: 0.5,
                   }}
                 >
                   Cancel

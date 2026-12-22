@@ -7,9 +7,10 @@ export const UserCardPaper = styled(Paper, {
   highlight?: boolean;
 }>(({ theme, size, highlight }) => ({
   padding: theme.spacing(size === "large" ? 2 : 1, 1),
-  borderRadius: Number(theme.shape.borderRadius) * 2,
+  borderRadius: 8,
   boxShadow: "none",
   minHeight: size === "large" ? 220 : "unset",
+  height: size === "large" ? "100%" : undefined,
   width: size === "large" ? 214 : 140,
   position: "relative",
 

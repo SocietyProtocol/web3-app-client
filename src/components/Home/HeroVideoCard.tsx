@@ -49,9 +49,8 @@ export const HeroVideoCard = ({
           position: "relative",
           width: "100%",
           height: "100%",
-          minHeight: { xs: 320, md: 380 },
-          borderRadius: { xs: 5, md: 6 },
-          border: (theme) => `1px solid ${theme.palette.border.bubble}`,
+          minHeight: { xs: 260, md: 313 },
+          borderRadius: "34px",
           overflow: "hidden",
           cursor: "pointer",
           backgroundColor: "background.page",
@@ -115,8 +114,7 @@ export const HeroVideoCard = ({
         >
           <Typography
             sx={{
-              fontFamily:
-                "var(--font-pptelegraf), var(--font-space-grotesk), sans-serif",
+              fontFamily: "var(--font-space-grotesk), sans-serif",
               fontSize: { xs: "0.75rem", md: "0.8125rem" },
               letterSpacing: "0.15em",
               textTransform: "uppercase",
@@ -129,6 +127,7 @@ export const HeroVideoCard = ({
             variant="h4"
             component="h2"
             sx={{
+              fontFamily: "var(--font-space-grotesk), sans-serif",
               fontSize: { xs: "1.75rem", md: "2.25rem" },
               lineHeight: 1.1,
             }}

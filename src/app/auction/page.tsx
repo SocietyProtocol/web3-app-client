@@ -4,13 +4,14 @@ import { AuctionDetailsSkeleton } from "@/components/Auction/AuctionDetailsSkele
 import { BubbleBase } from "@/components/Bubbles/BubbleBase";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer/MarkdownRenderer";
 import { Page } from "@/components/Page/Page";
+import { TokenIcon } from "@/components/TokenIcon/TokenIcon";
 import { env } from "@/lib/env";
-import { Box, Stack, Typography } from "@mui/material";
+import { Box, Button, Card, Stack, Typography } from "@mui/material";
 import { Suspense } from "react";
 
 export const metadata = {
   title: "SPEC Token Auction",
-  description: "Participate in the Society Protocol IOC Auction.",
+  description: "Participate in the Society Protocol ICO Auction.",
 };
 
 // The auction is fetched in the browser only. This page is prerendered at build
@@ -21,7 +22,7 @@ export default function AuctionPage() {
     <Suspense fallback={<AuctionDetailsSkeleton />}>
       <AuctionProvider auctionId={env.auctionId}>
         <Page>
-          <Box sx={{ maxWidth: 1100, mx: "auto" }}>
+          <Box sx={{ maxWidth: 1143, mx: "auto" }}>
             {env.auctionId !== undefined ? (
               <AuctionDetails />
             ) : (
@@ -36,7 +37,7 @@ export default function AuctionPage() {
                 </Typography>
                 <Stack
                   direction={{ xs: "column", lg: "row" }}
-                  spacing={4}
+                  spacing={3}
                   alignItems={{ xs: "stretch", lg: "flex-start" }}
                 >
                   <MarkdownRenderer
@@ -47,22 +48,96 @@ export default function AuctionPage() {
                       "& p, & li": { color: "text.primary" },
                     }}
                   />
-                  <BubbleBase
+                  <Stack
+                    spacing={3}
                     sx={{
-                      width: { xs: "100%", lg: 320 },
-                      maxWidth: { xs: "100%", lg: 320 },
+                      width: { xs: "100%", lg: 330 },
+                      maxWidth: { xs: "100%", lg: 330 },
                       flexShrink: 0,
                     }}
-                    actions={
-                      <Typography variant="body1" sx={{ mt: 2 }}>
-                        Stay tuned for updates!
-                      </Typography>
-                    }
                   >
-                    <Typography variant="h4" component="p">
-                      Coming soon
-                    </Typography>
-                  </BubbleBase>
+                    <BubbleBase
+                      sx={{
+                        width: "100%",
+                        "& .MuiCardHeader-root": {
+                          p: 3,
+                          pb: 0,
+                        },
+                        "& > .MuiCardContent-root": {
+                          p: 3,
+                          pt: 1.25,
+                          pb: 1.25,
+                        },
+                        "& > .MuiCardActions-root": {
+                          p: 3,
+                          pt: 1.25,
+                        },
+                      }}
+                      actions={
+                        <Stack spacing={1.5} sx={{ width: "100%" }}>
+                          <Button
+                            href="/spec-token"
+                            variant="contained"
+                            fullWidth
+                            sx={{ borderRadius: "50px" }}
+                          >
+                            View Tokenomics
+                          </Button>
+                          <Typography
+                            variant="body2"
+                            color="text.secondary"
+                            sx={{ textAlign: "center" }}
+                          >
+                            Stay tuned for updates!
+                          </Typography>
+                        </Stack>
+                      }
+                    >
+                      <Stack spacing={1}>
+                        <Typography
+                          variant="h4"
+                          component="h2"
+                          color="primary.main"
+                          sx={{
+                            fontSize: { xs: "1.75rem", sm: "2.375rem" },
+                            fontWeight: 400,
+                            lineHeight: 1.15,
+                          }}
+                        >
+                          Tokenomics
+                        </Typography>
+                        <Typography variant="body1" color="text.primary">
+                          Coming soon
+                        </Typography>
+                      </Stack>
+                    </BubbleBase>
+
+                    <Card
+                      variant="bubble"
+                      sx={{
+                        backgroundColor: "background.bubble",
+                        borderColor: "border.bubble",
+                        borderRadius: "38px",
+                        p: 3,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 2,
+                      }}
+                    >
+                      <Typography
+                        sx={{
+                          fontSize: "1.125rem",
+                          fontWeight: 400,
+                          lineHeight: 1.3,
+                          color: "primary.main",
+                        }}
+                      >
+                        Bid with USDC and get SPEC
+                      </Typography>
+                      <TokenIcon symbol="spec" size={38} />
+                    </Card>
+                  </Stack>
                 </Stack>
               </>
             )}

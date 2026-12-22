@@ -1,6 +1,7 @@
-import { Box, Typography } from "@mui/material";
+import { Box, Stack, Typography } from "@mui/material";
 import { Page } from "@/components/Page/Page";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer/MarkdownRenderer";
+import { SpecTokenCtaCard } from "@/components/SpecToken/SpecTokenCtaCard";
 import { SpecTokenDistributionChart } from "@/components/SpecToken/SpecTokenDistributionChart";
 
 export const metadata = {
@@ -31,7 +32,15 @@ export default function SpecTokenPage() {
             },
           }}
         />
-        <SpecTokenDistributionChart />
+        <Stack
+          direction={{ xs: "column", lg: "row" }}
+          spacing={3}
+          alignItems="stretch"
+          sx={{ mt: 5, mb: 2 }}
+        >
+          <SpecTokenCtaCard />
+          <SpecTokenDistributionChart />
+        </Stack>
       </Box>
     </Page>
   );

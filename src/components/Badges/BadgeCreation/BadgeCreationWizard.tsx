@@ -146,7 +146,7 @@ const BadgeCreationWizardContent = () => {
           isLoading={isMutating || isSyncing}
           loadingText={loadingText}
           payment={payment}
-          minHeight={{ xs: 400, sm: 500, md: 600 }}
+          minHeight={{ xs: 400, sm: 460, md: 520 }}
         >
           {activeStep === 0 && <BadgeInfoStep />}
           {activeStep === 1 && (
@@ -165,9 +165,9 @@ const BadgeCreationWizardContent = () => {
 
       <Box
         sx={{
-          flex: { xs: 0, md: 1 },
+          flexShrink: 0,
           display: { xs: "none", md: "block" },
-          maxWidth: 300,
+          width: 240,
         }}
       >
         <Box

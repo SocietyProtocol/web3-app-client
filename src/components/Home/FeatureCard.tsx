@@ -30,53 +30,54 @@ export const FeatureCard = ({
           backgroundColor: "background.page",
           border: (theme) =>
             `1px solid ${
-              highlighted
-                ? theme.palette.warning.light
-                : theme.palette.border.bubble
+              highlighted ? "#2ab4ff" : theme.palette.border.bubble
             }`,
-          borderRadius: { xs: 6, md: 7 },
-          padding: { xs: 3, md: 4 },
+          borderRadius: "38px",
+          padding: 3,
           display: "flex",
           flexDirection: "column",
-          gap: 2,
-          minHeight: { md: 360 },
+          gap: "30px",
+          minHeight: { md: 390 },
           transition: "border-color 0.2s ease",
         },
         sx,
       )}
     >
-      <Box sx={{ width: 24, height: 24, opacity: 0.85, mb: 1 }}>{icon}</Box>
+      <Stack spacing={3}>
+        <Box sx={{ width: 20, height: 20, opacity: 0.85 }}>{icon}</Box>
 
-      <Typography
-        variant="h5"
-        component="h3"
-        sx={{
-          color: "primary.main",
-          fontSize: { xs: "1.5rem", md: "1.75rem" },
-          lineHeight: 1.2,
-        }}
-      >
-        {title}
-      </Typography>
+        <Typography
+          variant="h5"
+          component="h3"
+          sx={{
+            color: "primary.main",
+            fontFamily: "var(--font-space-grotesk), sans-serif",
+            fontWeight: 400,
+            fontSize: { xs: "1.5rem", md: "2rem" },
+            lineHeight: 1.15,
+          }}
+        >
+          {title}
+        </Typography>
 
-      <Typography
-        sx={{
-          color: "text.tertiary",
-          fontSize: "0.9375rem",
-          lineHeight: 1.6,
-          flexGrow: 1,
-        }}
-      >
-        {description}
-      </Typography>
+        <Typography
+          sx={{
+            color: "text.secondary",
+            fontFamily: "var(--font-inter), sans-serif",
+            fontSize: { xs: "1rem", md: "1.25rem" },
+            lineHeight: 1.35,
+          }}
+        >
+          {description}
+        </Typography>
+      </Stack>
 
-      {actions && (
-        <Stack sx={{ mt: "auto", pt: 1 }} spacing={1}>
+      {(actions || children) && (
+        <Stack sx={{ mt: "auto" }} spacing={1.75}>
           {actions}
+          {children}
         </Stack>
       )}
-
-      {children}
     </Box>
   );
 };

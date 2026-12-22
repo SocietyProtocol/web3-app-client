@@ -26,9 +26,8 @@ export const YourBids = () => {
       data-testid="auction-your-bids"
       sx={{
         padding: {
-          xs: 0,
-          md: "24px 40px",
-          lg: "24px 80px",
+          xs: 1,
+          sm: "23px 18px",
         },
         backgroundColor: "transparent",
         border: (theme) => `1px solid ${theme.palette.border.area}`,

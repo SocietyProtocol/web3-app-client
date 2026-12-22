@@ -139,18 +139,29 @@ export const Communities = () => {
             component="h1"
             color="primary.main"
             sx={{
+              fontSize: { xs: "1.75rem", md: "2rem" },
+              fontWeight: 700,
               mb: { xs: 1, sm: 0 },
               textAlign: { xs: "left", sm: "inherit" },
             }}
           >
             Communities
           </Typography>
-          <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, alignItems: "center", gap: 4 }}>
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: { xs: "column", sm: "row" },
+              alignItems: "center",
+              gap: { xs: 2, sm: 3 },
+            }}
+          >
             <Link
               href="/communities-faq"
-              style={{
+              sx={{
+                color: "text.primary",
                 textDecoration: "underline",
                 fontSize: "1rem",
+                whiteSpace: "nowrap",
               }}
             >
               Learn more about communities
@@ -187,6 +198,7 @@ export const Communities = () => {
             "& .MuiTab-root": {
               flex: { xs: "0 0 auto", md: "1 1 0%" },
               minWidth: { xs: 120, md: 0 },
+              maxWidth: { md: "none" },
             },
             "& .MuiTabs-indicator": {
               left: { xs: 0, md: undefined },
@@ -207,19 +219,21 @@ export const Communities = () => {
         <Box
           sx={{
             display: "flex",
-            flexDirection: { xs: "column", xl: "row" },
-            gap: 2,
+            flexDirection: { xs: "column", lg: "row" },
+            gap: { xs: 2, lg: 2 },
             justifyContent: "space-between",
-            alignItems: "center",
+            alignItems: { xs: "stretch", lg: "center" },
+            width: "100%",
           }}
         >
           <Box
             sx={{
               display: "flex",
-              flexDirection: { xs: "column", xl: "row" },
-              gap: 2,
+              flexDirection: { xs: "column", lg: "row" },
+              gap: { xs: 2, lg: 2 },
               flex: 1,
-              alignItems: "center",
+              minWidth: 0,
+              alignItems: { xs: "center", lg: "center" },
             }}
           >
             {/* Search */}
@@ -229,14 +243,22 @@ export const Communities = () => {
               value={searchQuery}
               onChange={setSearchQuery}
               sx={{
-                flex: { xs: 1, md: "unset" },
-                minWidth: { xs: "100%", xl: 300 },
+                flex: { xs: 1, lg: "0 1 240px" },
+                width: { xs: "100%", lg: "auto" },
+                minWidth: { xs: "100%", lg: 200 },
+                maxWidth: { lg: 260 },
               }}
             />
             <CommunityTierFilter value={tiers} onChange={setTiers} />
           </Box>
 
-          <Box sx={{ minWidth: { xs: "100%", sm: 180 }, mt: { xs: 2, xl: 0 } }}>
+          <Box
+            sx={{
+              minWidth: { xs: "100%", sm: 180 },
+              flexShrink: 0,
+              mt: { xs: 0, lg: 0 },
+            }}
+          >
             <FilterSelect
               label="Sort by"
               value={orderBy}
@@ -253,7 +275,7 @@ export const Communities = () => {
               display: "flex",
               justifyContent: {
                 xs: "center",
-                xl: "flex-start",
+                lg: "flex-start",
               },
             }}
           >
@@ -277,8 +299,8 @@ export const Communities = () => {
           sx={{
             display: "grid",
             gridTemplateColumns:
-              "repeat(auto-fill, minmax(min(100%, 240px), 1fr))",
-            gap: 2,
+              "repeat(auto-fill, minmax(min(100%, 200px), 1fr))",
+            gap: 3,
             width: "100%",
           }}
         >

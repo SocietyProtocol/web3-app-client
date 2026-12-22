@@ -9,23 +9,44 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import { Gallery } from "../Gallery/Gallery";
-import { ReactNode, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import { Hex } from "viem";
 import { truncateAddress } from "@/utils/string";
 import { UserCard } from "./UserCard";
-import { UserData } from "@/data/users/types";
+import { SearchBox } from "../Common/SearchBox";
+import { FilterSelect, FilterSelectOption } from "../FilterSelect/FilterSelect";
+import {
+  filterAndSortUsers,
+  type UsersModalSortOption,
+  type UsersModalUser,
+} from "./usersModalUtils";
 
-interface UsersModalProps {
+export type { UsersModalSortOption, UsersModalUser };
+
+const SORT_OPTIONS: FilterSelectOption<UsersModalSortOption>[] = [
+  { value: "newest", label: "Newest" },
+  { value: "name", label: "Name" },
+];
+
+export interface UsersModalProps {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
-  users: Pick<UserData, "id" | "name" | "bio" | "imageUrl">[];
+  users: UsersModalUser[];
   noUsersFoundText?: string;
   highlightYou?: boolean;
   link?: boolean;
   renderUserExtra?: (user: UsersModalProps["users"][number]) => ReactNode;
   /** See UserList: the dialog gets `${testId}-modal`, cards `${testId}-row`. */
   testId?: string;
+  /** Shows a search input filtering users by name or address. */
+  enableSearch?: boolean;
+  /** Shows a sort dropdown (`newest` / `name`). */
+  enableSort?: boolean;
+  /** Optional custom placeholder for the search input. */
+  searchPlaceholder?: string;
+  /** Initial sort order when `enableSort` is true. Defaults to `"newest"`. */
+  defaultSort?: UsersModalSortOption;
 }
 
 export const UsersModal = ({
@@ -38,13 +59,47 @@ export const UsersModal = ({
   link = true,
   renderUserExtra,
   testId,
+  enableSearch = false,
+  enableSort = false,
+  searchPlaceholder = "Search by name or address...",
+  defaultSort = "newest",
 }: UsersModalProps) => {
   const [currentPage, setCurrentPage] = useState(1);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<UsersModalSortOption>(defaultSort);
+
+  const visibleUsers = useMemo(
+    () =>
+      enableSearch || enableSort
+        ? filterAndSortUsers(users, {
+            searchQuery: enableSearch ? searchQuery : undefined,
+            sortBy: enableSort ? sortBy : undefined,
+          })
+        : users,
+    [enableSearch, enableSort, searchQuery, sortBy, users],
+  );
+
+  const handleClose = () => {
+    setCurrentPage(1);
+    setSearchQuery("");
+    setSortBy(defaultSort);
+    onClose();
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    setCurrentPage(1);
+  };
+
+  const handleSortChange = (value: UsersModalSortOption) => {
+    setSortBy(value);
+    setCurrentPage(1);
+  };
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       aria-labelledby="users-modal-title"
       data-testid={testId && `${testId}-modal`}
     >
@@ -53,7 +108,7 @@ export const UsersModal = ({
           {title}
         </Typography>
         <IconButton
-          onClick={onClose}
+          onClick={handleClose}
           size="small"
           color="primary"
           aria-label="close"
@@ -63,16 +118,53 @@ export const UsersModal = ({
       </DialogTitle>
       <DialogContent>
         <Stack
+          spacing={2}
           sx={{
             justifyContent: "space-between",
             width: {
               xs: "auto",
               sm: "fit-content",
             },
-            minWidth: 600,
+            minWidth: {
+              xs: "auto",
+              sm: 600,
+            },
           }}
         >
-          {users.length === 0 ? (
+          {(enableSearch || enableSort) && users.length > 0 && (
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: { xs: "column", sm: "row" },
+                alignItems: { xs: "stretch", sm: "center" },
+                justifyContent: "space-between",
+                gap: 2,
+              }}
+            >
+              {enableSearch && (
+                <SearchBox
+                  id={testId ? `${testId}-modal-search` : "users-modal-search"}
+                  placeholder={searchPlaceholder}
+                  value={searchQuery}
+                  onChange={handleSearchChange}
+                  sx={{
+                    flex: 1,
+                    minWidth: { xs: "100%", sm: 240 },
+                  }}
+                />
+              )}
+              {enableSort && (
+                <FilterSelect
+                  label="Sort by"
+                  value={sortBy}
+                  options={SORT_OPTIONS}
+                  onChange={handleSortChange}
+                  minWidth="auto"
+                />
+              )}
+            </Box>
+          )}
+          {visibleUsers.length === 0 ? (
             <Box
               sx={{
                 display: "flex",
@@ -87,7 +179,7 @@ export const UsersModal = ({
             </Box>
           ) : (
             <Gallery
-              items={users}
+              items={visibleUsers}
               renderItem={(user) => (
                 <Box
                   sx={{

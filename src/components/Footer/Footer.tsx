@@ -1,8 +1,8 @@
-import { Box, Divider, Stack, Typography } from "@mui/material";
+import { Divider, Stack, Typography } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import Image from "next/image";
 
-const StyledFooter = styled(Box)(({ theme }) => ({
+const StyledFooter = styled("footer")(({ theme }) => ({
   width: "100%",
   padding: theme.spacing(0, 2),
   backgroundColor: theme.palette.background.page,

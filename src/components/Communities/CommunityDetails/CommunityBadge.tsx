@@ -2,7 +2,10 @@
 
 import { Avatar, Skeleton, Stack, Tooltip, Typography } from "@mui/material";
 import NextLink from "next/link";
-import { resolveImageSrc } from "@/components/Avatar/ImageDisplay";
+import {
+  handleBadgeImageError,
+  resolveBadgeImageSrc,
+} from "@/components/Badges/officialBadgeImage";
 import { holdersLabel } from "./holdersLabel";
 
 export interface CommunityBadgeProps {
@@ -25,19 +28,18 @@ export function CommunityBadge({
 }: CommunityBadgeProps) {
   const avatar = (
     <Avatar
-      src={
-        resolveImageSrc(imageUrl) ??
-        (isOfficial ? "/official-badge.svg" : "/badge.svg")
-      }
+      src={resolveBadgeImageSrc(imageUrl, name, isOfficial)}
       alt={name}
       sx={{ width: 52, height: 52 }}
       slotProps={{
         img: { referrerPolicy: "no-referrer" },
       }}
       onError={(e) => {
-        (e.currentTarget as HTMLImageElement).src = isOfficial
-          ? "/official-badge.svg"
-          : "/badge.svg";
+        handleBadgeImageError(
+          e.currentTarget as HTMLImageElement,
+          name,
+          isOfficial,
+        );
       }}
     />
   );

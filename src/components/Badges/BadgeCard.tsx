@@ -17,7 +17,10 @@ import { OfficialChip } from "./OfficialChip";
 import { CommunityChip } from "./CommunityChip";
 import { IndividualChip } from "./IndividualChip";
 import { UserHandle } from "../User/UserHandle";
-import { resolveImageSrc } from "@/components/Avatar/ImageDisplay";
+import {
+  handleBadgeImageError,
+  resolveBadgeImageSrc,
+} from "./officialBadgeImage";
 import { formatBadgeCount } from "@/data/badges/quantity";
 
 export interface BadgeCardProps extends Partial<BadgeData> {
@@ -172,19 +175,18 @@ export const BadgeCard = ({
           }}
         >
           <Avatar
-            src={
-              resolveImageSrc(imageUrl) ??
-              (isOfficial ? "/official-badge.svg" : "/badge.svg")
-            }
+            src={resolveBadgeImageSrc(imageUrl, name, isOfficial)}
             alt={name}
             sx={{ width: 52, height: 52, flexShrink: 0 }}
             slotProps={{
               img: { referrerPolicy: "no-referrer" },
             }}
             onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = isOfficial
-                ? "/official-badge.svg"
-                : "/badge.svg";
+              handleBadgeImageError(
+                e.currentTarget as HTMLImageElement,
+                name,
+                isOfficial,
+              );
             }}
           />
         </OptionalLink>

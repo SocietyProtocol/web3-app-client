@@ -21,7 +21,10 @@ import { BadgePermissions } from "./BadgePermissions";
 import { BadgeManagers } from "./BadgeManagers";
 import { getBadgePermissions } from "../../data/badges/utils";
 import { BadgeActions } from "./BadgeActions";
-import { resolveImageSrc } from "@/components/Avatar/ImageDisplay";
+import {
+  handleBadgeImageError,
+  resolveBadgeImageSrc,
+} from "./officialBadgeImage";
 import { BadgeEditProvider } from "./BadgeEdit/BadgeEditContext";
 import { BadgeDetailsEdit } from "./BadgeEdit/BadgeDetailsEdit";
 import { ContentGuard } from "../Bubbles/ContentGuard";
@@ -135,13 +138,21 @@ export const BadgeDetails = ({
           />
         ) : (
           <Avatar
-            src={
-              resolveImageSrc(data?.badge?.imageUrl) ??
-              (data?.badge?.isOfficial ? "/official-badge.svg" : "/badge.svg")
-            }
+            src={resolveBadgeImageSrc(
+              data?.badge?.imageUrl,
+              data?.badge?.name,
+              data?.badge?.isOfficial,
+            )}
             alt={data?.badge?.name ?? "Badge Image"}
             slotProps={{
               img: { referrerPolicy: "no-referrer" },
+            }}
+            onError={(e) => {
+              handleBadgeImageError(
+                e.currentTarget as HTMLImageElement,
+                data?.badge?.name,
+                data?.badge?.isOfficial,
+              );
             }}
             sx={{
               width: { xs: 80, sm: 100, md: 120 },

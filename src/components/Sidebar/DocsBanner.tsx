@@ -1,6 +1,6 @@
 import { Box, Tooltip, Typography } from "@mui/material";
+import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import NorthEastIcon from "@mui/icons-material/NorthEast";
-import { Logo } from "@/components/icons/Logo";
 import { NEW_TAB_SUFFIX } from "@/consts/socialLinks";
 import { URLS } from "@/consts/urls";
 
@@ -12,6 +12,7 @@ interface DocsBannerProps {
 }
 
 // Not a navigation item: it must not carry data-testid="shell-nav-item".
+// Artwork matches Figma 4582:2 (Guide_03 / Group 8 / Rectangle 17).
 export const DocsBanner = ({ isExpanded }: DocsBannerProps) => (
   <Tooltip title={isExpanded ? "" : "Documentation"} placement="right" arrow>
     <Box
@@ -22,6 +23,8 @@ export const DocsBanner = ({ isExpanded }: DocsBannerProps) => (
       aria-label={`Documentation${NEW_TAB_SUFFIX}`}
       data-testid="shell-docs-banner"
       sx={(theme) => ({
+        position: "relative",
+        overflow: "hidden",
         display: "flex",
         alignItems: "center",
         justifyContent: isExpanded ? "flex-start" : "center",
@@ -34,17 +37,19 @@ export const DocsBanner = ({ isExpanded }: DocsBannerProps) => (
         height: isExpanded ? "auto" : 48,
         minHeight: isExpanded ? 80 : 48,
         p: isExpanded ? 2 : 0,
-        color: "text.primary",
+        color: "brand.outline",
         textDecoration: "none",
         border: `1.5px solid ${theme.palette.brand.outline}`,
         borderRadius: "10px",
-        transition: theme.transitions.create("background-color", {
+        backgroundImage:
+          "linear-gradient(rgba(16, 17, 20, 0.35), rgba(16, 17, 20, 0.35)), url('/images/docs-banner-bg.webp')",
+        backgroundSize: "cover",
+        backgroundPosition: "center 82%",
+        transition: theme.transitions.create(["filter", "border-color"], {
           duration: 150,
         }),
-        "&:hover": { backgroundColor: theme.palette.action.hover },
-        "&:focus-visible, &:active": {
-          backgroundColor: theme.palette.action.selected,
-        },
+        "&:hover": { filter: "brightness(1.12)" },
+        "&:focus-visible, &:active": { filter: "brightness(1.18)" },
         "&:focus-visible": {
           outline: `2px solid ${theme.palette.brand.outline}`,
           outlineOffset: "2px",
@@ -53,9 +58,13 @@ export const DocsBanner = ({ isExpanded }: DocsBannerProps) => (
         [SHORT_SCREEN]: isExpanded ? { minHeight: 0, py: 1.5 } : {},
       })}
     >
-      <Logo
+      <DescriptionOutlinedIcon
         aria-hidden
-        sx={{ fontSize: isExpanded ? 32 : 28, color: "brand.teal" }}
+        sx={{
+          fontSize: isExpanded ? 32 : 24,
+          color: "brand.outline",
+          flexShrink: 0,
+        }}
       />
       {isExpanded && (
         <>
@@ -74,9 +83,9 @@ export const DocsBanner = ({ isExpanded }: DocsBannerProps) => (
             </Typography>
             <Typography
               variant="caption"
-              color="text.secondary"
               sx={{
                 display: "block",
+                color: "rgba(241, 237, 228, 0.78)",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -86,7 +95,10 @@ export const DocsBanner = ({ isExpanded }: DocsBannerProps) => (
               {DOCS_HOST}
             </Typography>
           </Box>
-          <NorthEastIcon aria-hidden sx={{ fontSize: 18, opacity: 0.8 }} />
+          <NorthEastIcon
+            aria-hidden
+            sx={{ fontSize: 18, color: "brand.outline", opacity: 0.9 }}
+          />
         </>
       )}
     </Box>

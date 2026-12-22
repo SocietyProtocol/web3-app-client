@@ -52,6 +52,7 @@ export const BadgeInfoStep = () => {
         label="Badge Name"
         placeholder="Enter badge name"
         fullWidth
+        sx={{ maxWidth: { sm: 480 } }}
         {...register("name")}
         error={Boolean(errors.name) || Boolean(getServerFieldError("name"))}
         helperText={errors.name?.message || getServerFieldError("name")}
@@ -64,6 +65,7 @@ export const BadgeInfoStep = () => {
         fullWidth
         multiline
         rows={6}
+        sx={{ maxWidth: { sm: 480 } }}
         {...register("metadata")}
         error={
           Boolean(errors.metadata) || Boolean(getServerFieldError("metadata"))

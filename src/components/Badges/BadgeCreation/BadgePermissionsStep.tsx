@@ -15,7 +15,7 @@ export const BadgePermissionsStep = ({
   hideSections,
 }: BadgePermissionsStepProps) => {
   return (
-    <Stack spacing={4}>
+    <Stack spacing={3} sx={{ maxWidth: { sm: 480 } }}>
       {!hideSections?.minters && (
         <BadgePermissionsField
           field="minters"

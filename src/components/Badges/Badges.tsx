@@ -130,19 +130,20 @@ export const Badges = () => {
         <Box
           sx={{
             display: "flex",
-            flexDirection: { xs: "column", xl: "row" },
+            flexDirection: { xs: "column", lg: "row" },
             gap: 2,
             justifyContent: "space-between",
-            alignItems: "center",
+            alignItems: { xs: "stretch", lg: "center" },
           }}
         >
           <Box
             sx={{
               display: "flex",
-              flexDirection: { xs: "column", xl: "row" },
-              gap: 2,
+              flexDirection: { xs: "column", md: "row" },
+              gap: { xs: 1.5, lg: 2 },
               flex: 1,
-              alignItems: "center",
+              minWidth: 0,
+              alignItems: { xs: "stretch", md: "center" },
             }}
           >
             {/* Search */}
@@ -152,8 +153,9 @@ export const Badges = () => {
               value={searchQuery}
               onChange={setSearchQuery}
               sx={{
-                flex: { xs: 1, md: "unset" },
-                minWidth: { xs: "100%", xl: 300 },
+                flex: { xs: 1, lg: "1 1 200px" },
+                minWidth: { xs: "100%", md: 200, lg: 180 },
+                maxWidth: { lg: 260 },
               }}
             />
             {/* Category toggles */}
@@ -166,10 +168,10 @@ export const Badges = () => {
           <Stack
             direction={{
               xs: "column",
-              md: "row",
+              sm: "row",
             }}
             spacing={2}
-            sx={{ mt: { xs: 2, xl: 0 } }}
+            sx={{ flexShrink: 0, mt: { xs: 1, lg: 0 } }}
           >
             {/* Sort */}
             <FilterSelect
@@ -177,6 +179,7 @@ export const Badges = () => {
               value={orderBy}
               options={sortOptions}
               onChange={setSortBy}
+              minWidth="auto"
             />
 
             {/* Filter */}
@@ -184,6 +187,7 @@ export const Badges = () => {
               label="Created by"
               value={createdBy}
               options={filterOptions}
+              minWidth="auto"
               onChange={(value) => {
                 setCreatedBy(value);
                 if (value !== CreatedByOption.Address) {

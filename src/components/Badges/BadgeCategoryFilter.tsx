@@ -11,6 +11,7 @@ import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import { BadgeCategory } from "@/data/badges/types";
 import { TierToggleButton } from "../Communities/Tier/TierToggleButton";
+import { OFFICIAL_GOLD_MAIN } from "./officialGold";
 
 const CATEGORY_ORDER: BadgeCategory[] = [
   BadgeCategory.Official,
@@ -44,10 +45,7 @@ export const BadgeCategoryFilter = ({
   const colorFor = (category: BadgeCategory): string => {
     switch (category) {
       case BadgeCategory.Official:
-        // Use the lighter shade so the toggle reads well on the dark page
-        // background; the darker `main` is reserved for the badge card
-        // gradient where it sits against its own light fill.
-        return theme.palette.officialBlue.light;
+        return OFFICIAL_GOLD_MAIN;
       case BadgeCategory.Community:
         return theme.palette.success.main;
       case BadgeCategory.Individual:
@@ -62,7 +60,11 @@ export const BadgeCategoryFilter = ({
       value={value ?? []}
       onChange={(_, next) => onChange((next as BadgeCategory[]) ?? [])}
       aria-label="Filter by badge category"
-      sx={{ flexWrap: "wrap", gap: 2 }}
+      sx={{
+        flexWrap: { xs: "wrap", lg: "nowrap" },
+        gap: { xs: 1, lg: 1.5 },
+        flexShrink: 0,
+      }}
     >
       {CATEGORY_ORDER.map((category) => {
         const color = colorFor(category);

@@ -25,9 +25,9 @@ export const BadgePermissions = ({
   return (
     <Stack
       spacing={1}
-      padding={1}
       alignItems="flex-start"
       data-testid="badge-permission"
+      sx={{ width: "100%" }}
     >
       <WithTooltip
         variant="body1"
@@ -40,7 +40,20 @@ export const BadgePermissions = ({
       >
         {label}
       </WithTooltip>
-      <Stack direction="row" spacing={1} alignItems="center" paddingLeft={1.5}>
+      <Stack
+        direction="row"
+        spacing={2}
+        alignItems="center"
+        sx={{
+          width: "100%",
+          minHeight: 56,
+          px: 1.5,
+          py: 1,
+          borderRadius: "8px",
+          bgcolor: "background.input",
+          border: "1px solid rgba(0, 0, 0, 0.1)",
+        }}
+      >
         {permissionBadges?.length === 0 ? (
           <Typography
             variant="body2"

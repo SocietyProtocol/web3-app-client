@@ -61,7 +61,7 @@ export const Home = () => {
     <ConnectButton variant="contained" fullWidth />
   ) : needsAccountSetup ? (
     <Button variant="contained" fullWidth onClick={handleClaimAccount}>
-      Claim Your Account
+      Claim your account
     </Button>
   ) : (
     <Button
@@ -316,7 +316,7 @@ export const Home = () => {
               fullWidth
               onClick={() => router.push("/governance")}
             >
-              Snapshot
+              GOVERNANCE
             </Button>
           }
         />

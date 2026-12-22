@@ -1,31 +1,12 @@
-import { alpha, Components, CssVarsTheme, Theme } from "@mui/material";
+import { Components, CssVarsTheme, Theme } from "@mui/material";
 
 export const MuiTabs: Components<
   Omit<Theme, "palette" | "components"> & CssVarsTheme
 >["MuiTabs"] = {
   styleOverrides: {
     root: ({ theme }) => ({
-      // Standard underline tabs match Figma 82:183 (Inter Regular 18px/26px)
-      minHeight: 39,
-
-      "& .MuiTabs-indicator": {
-        height: "1px",
-        backgroundColor: theme.palette.primary.main,
-      },
-
       "& .MuiTab-root": {
-        fontFamily: "var(--font-inter), sans-serif",
-        fontSize: theme.typography.pxToRem(18),
-        lineHeight: "26px",
-        fontWeight: 400,
-        textTransform: "none",
-        color: alpha(theme.palette.primary.main, 0.75),
-        minHeight: 39,
-        padding: theme.spacing(0, 2, 2, 2),
-
-        "&.Mui-selected": {
-          color: theme.palette.primary.main,
-        },
+        fontFamily: theme.typography.subtitle1.fontFamily,
       },
 
       // Apply pill styling when the Tabs root contains the class 'pill'
@@ -71,10 +52,6 @@ export const MuiTabs: Components<
         },
 
         "& .MuiTab-root": {
-          fontFamily: theme.typography.subtitle1.fontFamily,
-          fontSize: theme.typography.pxToRem(16),
-          fontWeight: 500,
-          color: theme.palette.text.secondary,
           padding: theme.spacing(1, 2),
           minHeight: "36px",
           lineHeight: 1,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
-import { inter, spaceGrotesk } from "@/theme/fonts";
+import { inter, pptelegraf, spaceGrotesk } from "@/theme/fonts";
 import { Suspense } from "react";
 import { Providers } from "./providers";
 import "@rainbow-me/rainbowkit/styles.css";
@@ -64,7 +64,7 @@ export default async function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${spaceGrotesk.variable} ${inter.variable}`}
+        className={`${pptelegraf.variable} ${inter.variable} ${spaceGrotesk.variable}`}
         suppressHydrationWarning
       >
         <InitColorSchemeScript attribute="class" />

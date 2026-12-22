@@ -32,7 +32,7 @@ export const MuiTextField: Components<
 
         "& .MuiOutlinedInput-input": {
           "&::placeholder": {
-            color: theme.palette.text.secondary,
+            color: alpha(theme.palette.text.primary, 0.5),
             opacity: 1,
             transition: theme.transitions.create("color", {
               duration: theme.transitions.duration.shorter,

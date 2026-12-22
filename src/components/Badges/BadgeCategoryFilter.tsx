@@ -11,7 +11,6 @@ import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import { BadgeCategory } from "@/data/badges/types";
 import { TierToggleButton } from "../Communities/Tier/TierToggleButton";
-import { OFFICIAL_GOLD_MAIN } from "./officialGold";
 
 const CATEGORY_ORDER: BadgeCategory[] = [
   BadgeCategory.Official,
@@ -45,7 +44,7 @@ export const BadgeCategoryFilter = ({
   const colorFor = (category: BadgeCategory): string => {
     switch (category) {
       case BadgeCategory.Official:
-        return OFFICIAL_GOLD_MAIN;
+        return theme.palette.officialBlue.light;
       case BadgeCategory.Community:
         return theme.palette.success.main;
       case BadgeCategory.Individual:

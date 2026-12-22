@@ -19,7 +19,6 @@ import { IndividualChip } from "./IndividualChip";
 import { UserHandle } from "../User/UserHandle";
 import { resolveImageSrc } from "@/components/Avatar/ImageDisplay";
 import { formatBadgeCount } from "@/data/badges/quantity";
-import { OFFICIAL_GOLD_BG, OFFICIAL_GOLD_TEXT } from "./officialGold";
 
 export interface BadgeCardProps extends Partial<BadgeData> {
   loading?: boolean;
@@ -53,8 +52,14 @@ const StyledBadgeCard = styled(Paper, {
   width: "100%",
   minHeight: "200px",
 
-  background: "#252525",
+  background: theme.palette.background.page,
   border: `1px solid ${theme.palette.border.card}`,
+
+  ...(outline === "official" && {
+    border: "none",
+    ...theme.mixins.borderGradient("8px", "officialBlue"),
+    ...theme.mixins.backgroundGradient("135deg", "officialBlue"),
+  }),
 
   ...(outline === "community" && {
     border: `1px solid ${theme.palette.success.main}`,
@@ -109,7 +114,7 @@ export const BadgeCard = ({
           <Skeleton width={50} />
         ) : (
           <Chip
-            color="default"
+            color={isOfficial ? "officialBlue" : "default"}
             label={`ID: #${id}`}
             size="small"
             sx={{
@@ -117,10 +122,6 @@ export const BadgeCard = ({
               letterSpacing: "2%",
               height: 18,
               minWidth: 58,
-              ...(isOfficial && {
-                backgroundColor: OFFICIAL_GOLD_BG,
-                color: OFFICIAL_GOLD_TEXT,
-              }),
               "& .MuiChip-label": {
                 px: 1.5,
                 lineHeight: "18px",

@@ -1,2 +1,2 @@
-export const EXPANDED_WIDTH = 225;
+export const EXPANDED_WIDTH = 312;
 export const COLLAPSED_WIDTH = 86;

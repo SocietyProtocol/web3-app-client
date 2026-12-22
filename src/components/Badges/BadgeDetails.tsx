@@ -34,7 +34,6 @@ import {
 import { HolderAmountChip } from "./HolderAmountChip";
 import { badgeCreatorTag } from "./badgeCreator";
 import { useWagmiReady } from "@/atoms/wagmiReady";
-import { OFFICIAL_GOLD_BG, OFFICIAL_GOLD_TEXT } from "./officialGold";
 
 export interface BadgeDetailsProps {
   id: string;
@@ -162,16 +161,12 @@ export const BadgeDetails = ({
         sx={{ gap: { xs: 1, sm: 1.5 } }}
       >
         <Chip
-          color="default"
+          color={data?.badge?.isOfficial ? "officialBlue" : "default"}
           label={`ID: #${id}`}
           size="small"
           sx={{
             height: { xs: 20, sm: 22 },
             fontSize: { xs: "0.7rem", sm: "0.75rem" },
-            ...(data?.badge?.isOfficial && {
-              backgroundColor: OFFICIAL_GOLD_BG,
-              color: OFFICIAL_GOLD_TEXT,
-            }),
           }}
         />
 

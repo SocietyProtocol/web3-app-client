@@ -56,18 +56,11 @@ export const dark: PaletteOptions = {
     dark: colors.GOLD_DARK,
     contrastText: colors.GOLD_CONTRAST,
   },
-  officialGold: {
-    main: colors.OFFICIAL_GOLD_MAIN,
-    light: colors.OFFICIAL_GOLD_LIGHT,
-    dark: colors.OFFICIAL_GOLD_DARK,
-    contrastText: colors.OFFICIAL_GOLD_CONTRAST,
-  },
-  // Temporary alias to officialGold for unmigrated callers (e.g. BadgeIcon.tsx)
   officialBlue: {
-    main: colors.OFFICIAL_GOLD_MAIN,
-    light: colors.OFFICIAL_GOLD_LIGHT,
-    dark: colors.OFFICIAL_GOLD_DARK,
-    contrastText: colors.OFFICIAL_GOLD_CONTRAST,
+    main: colors.OFFICIAL_BLUE_MAIN,
+    light: colors.OFFICIAL_BLUE_LIGHT,
+    dark: colors.OFFICIAL_BLUE_DARK,
+    contrastText: colors.OFFICIAL_BLUE_CONTRAST,
   },
   silver: {
     main: colors.SILVER_MAIN,

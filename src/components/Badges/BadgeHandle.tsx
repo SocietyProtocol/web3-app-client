@@ -1,7 +1,6 @@
 import { Box, Chip, Skeleton, Stack, Tooltip, Typography } from "@mui/material";
 import { OptionalLink } from "../OptionalLink/OptionalLink";
 import { Community } from "../../../.graphclient";
-import { OFFICIAL_GOLD_BG, OFFICIAL_GOLD_TEXT } from "./officialGold";
 
 const MAX_COMMUNITY_NAME_LENGTH = 12;
 
@@ -63,20 +62,14 @@ export const BadgeHandle = ({
               sx={{ width: "100%" }}
             >
               <Chip
-                color={community ? "info" : "default"}
+                color={community ? "info" : "officialBlue"}
                 label={
                   community
                     ? `${community.name.length > MAX_COMMUNITY_NAME_LENGTH ? community.name.slice(0, MAX_COMMUNITY_NAME_LENGTH) + "…" : community.name} (${community.id}) · #${id}`
                     : `#${id}`
                 }
                 size="small"
-                sx={{
-                  height: 18,
-                  ...(!community && {
-                    backgroundColor: OFFICIAL_GOLD_BG,
-                    color: OFFICIAL_GOLD_TEXT,
-                  }),
-                }}
+                sx={{ height: 18 }}
               />
 
               <Typography

@@ -63,7 +63,7 @@ const StyledDrawer = styled(Drawer, {
     top: 0,
     display: "flex",
     flexDirection: "column",
-    padding: theme.spacing(2, 1),
+    padding: theme.spacing(1),
     backgroundColor: "transparent",
     border: "none",
   },

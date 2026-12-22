@@ -9,6 +9,7 @@ const attentionPulse = keyframes`
 `;
 import { navigationItems } from "./navigationItems";
 import { NavigationItem } from "./NavigationItem";
+import { DocsBanner } from "./DocsBanner";
 import { SocialLinks } from "@/components/Header/SocialLinks";
 
 interface SidebarContentProps {
@@ -36,6 +37,7 @@ export const SidebarContent = ({
       {showSocialLinks && (
         <SocialLinks variant="drawer" sx={{ mb: 2, flexShrink: 0 }} />
       )}
+      <DocsBanner isExpanded={isExpanded} />
 
       {onToggle && (
         <Box

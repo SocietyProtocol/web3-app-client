@@ -51,21 +51,15 @@ export const INFO_CONTRAST = "#EBF8FF";
 
 // Gold colors
 export const GOLD_DARK = "#755310";
-export const GOLD_LIGHT = "#e6b945";
+export const GOLD_LIGHT = "#e6b947";
 export const GOLD_MAIN = "#7e5f11";
 export const GOLD_CONTRAST = "#f5e2b3";
 
-// Official Gold colors — used for Official badges (Figma 380:6509 / 1506:8546)
-export const OFFICIAL_GOLD_DARK = "#7a5200";
-export const OFFICIAL_GOLD_MAIN = "#f7a600";
-export const OFFICIAL_GOLD_LIGHT = "#f7a600";
-export const OFFICIAL_GOLD_CONTRAST = "#ffe2a7";
-
-// Temporary alias to Figma amber/gold for callers not yet migrated to officialGold (e.g. BadgeIcon.tsx)
-export const OFFICIAL_BLUE_DARK = OFFICIAL_GOLD_DARK;
-export const OFFICIAL_BLUE_MAIN = OFFICIAL_GOLD_MAIN;
-export const OFFICIAL_BLUE_LIGHT = OFFICIAL_GOLD_LIGHT;
-export const OFFICIAL_BLUE_CONTRAST = OFFICIAL_GOLD_CONTRAST;
+// Official Blue colors — used for Official badges
+export const OFFICIAL_BLUE_DARK = "#0d4a6e";
+export const OFFICIAL_BLUE_MAIN = "#126291";
+export const OFFICIAL_BLUE_LIGHT = "#1a8ac7";
+export const OFFICIAL_BLUE_CONTRAST = "#c8e1f0";
 
 // Silver colors
 export const SILVER_DARK = "#3e5a74";
@@ -75,7 +69,7 @@ export const SILVER_CONTRAST = "#ebf0f4";
 
 // Bronze colors
 export const BRONZE_DARK = "#654225";
-export const BRONZE_LIGHT = "#c08555";
+export const BRONZE_LIGHT = "#c08454";
 export const BRONZE_MAIN = "#865832";
 export const BRONZE_CONTRAST = "#e8d2c0";
 

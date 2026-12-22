@@ -60,6 +60,7 @@ const elements = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
 const themeStub = {
   palette: {
     border: { bubble: "#4F4F4F" },
+    warning: { light: "#C97744" },
   },
 } as never;
 
@@ -95,7 +96,7 @@ describe("Home (Figma Home -v2)", () => {
     expect(welcome).toBeUndefined();
   });
 
-  it("highlights 'Build your identity' card when logged out or missing profile, and uses 'Snapshot' label on Card 4", () => {
+  it("highlights 'Build your identity' card when logged out or missing profile, and uses 'GOVERNANCE' label on Card 4", () => {
     envMock.heroVideoUrl = undefined;
     accountMock.isConnected = true;
     accountMock.address = "0x0000000000000000000000000000000000000001";
@@ -114,19 +115,19 @@ describe("Home (Figma Home -v2)", () => {
     const identityBtn = elements(identityCard.props.actions as ReactNode).find(
       (el) => el.type === Button,
     );
-    expect(identityBtn?.props.children).toBe("Claim Your Account");
+    expect(identityBtn?.props.children).toBe("Claim your account");
 
     const governCard = featureCards[3];
     expect(governCard.props.title).toBe("Govern the movement");
     const governBtn = elements(governCard.props.actions as ReactNode).find(
       (el) => el.type === Button,
     );
-    expect(governBtn?.props.children).toBe("Snapshot");
+    expect(governBtn?.props.children).toBe("GOVERNANCE");
     (governBtn?.props.onClick as () => void)();
     expect(routerPush).toHaveBeenCalledWith("/governance");
   });
 
-  it("uses #2ab4ff highlight border and 38px radius on highlighted FeatureCard", () => {
+  it("uses warning.light highlight border and 38px radius on highlighted FeatureCard", () => {
     const highlightedEl = FeatureCard({
       icon: null,
       title: "Build your identity",
@@ -139,7 +140,7 @@ describe("Home (Figma Home -v2)", () => {
     const highlightedSx = Array.isArray(highlightedEl.props.sx)
       ? highlightedEl.props.sx[0]
       : highlightedEl.props.sx;
-    expect(highlightedSx.border(themeStub)).toBe("1px solid #2ab4ff");
+    expect(highlightedSx.border(themeStub)).toBe("1px solid #C97744");
     expect(highlightedSx.borderRadius).toBe("38px");
     expect(highlightedSx.padding).toBe(3);
 

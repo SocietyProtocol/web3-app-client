@@ -35,7 +35,6 @@ declare module "@mui/material/styles" {
     gold: Palette["primary"];
     silver: Palette["primary"];
     bronze: Palette["primary"];
-    officialGold: Palette["primary"];
     officialBlue: Palette["primary"];
     neutral: {
       main: string;
@@ -68,7 +67,6 @@ declare module "@mui/material/styles" {
     gold?: PaletteOptions["primary"];
     silver?: PaletteOptions["primary"];
     bronze?: PaletteOptions["primary"];
-    officialGold?: PaletteOptions["primary"];
     officialBlue?: PaletteOptions["primary"];
     neutral?: {
       main?: string;
@@ -105,25 +103,13 @@ declare module "@mui/material/styles" {
   interface Mixins {
     backgroundGradient: (
       angle: string | number,
-      gradient:
-        | "gold"
-        | "silver"
-        | "bronze"
-        | "primary"
-        | "officialGold"
-        | "officialBlue",
+      gradient: "gold" | "silver" | "bronze" | "primary" | "officialBlue",
       startOpacity?: number,
       endOpacity?: number,
     ) => Record<string, unknown>;
     borderGradient: (
       borderRadius?: string | number,
-      gradient?:
-        | "gold"
-        | "silver"
-        | "bronze"
-        | "primary"
-        | "officialGold"
-        | "officialBlue",
+      gradient?: "gold" | "silver" | "bronze" | "primary" | "officialBlue",
     ) => Record<string, unknown>;
   }
 }
@@ -133,7 +119,6 @@ declare module "@mui/material/Chip" {
     gold: true;
     silver: true;
     bronze: true;
-    officialGold: true;
     officialBlue: true;
   }
 }

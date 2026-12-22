@@ -116,7 +116,7 @@ export const ConnectButton = ({
                 <UserAvatar
                   address={account.address}
                   imageUrl={data?.imageUrl}
-                  size={26}
+                  size={24}
                   loading={isLoading}
                 />
                 <Typography
@@ -128,12 +128,6 @@ export const ConnectButton = ({
                   overflow="hidden"
                   textOverflow="ellipsis"
                   title={data?.name || undefined}
-                  sx={{
-                    fontFamily: "var(--font-inter), sans-serif",
-                    fontSize: { xs: "0.75rem", sm: "0.875rem", md: "1rem" },
-                    fontWeight: data?.name ? 700 : 400,
-                    color: "text.primary",
-                  }}
                 >
                   {data?.name || account.displayName}
                 </Typography>
@@ -141,7 +135,7 @@ export const ConnectButton = ({
                   <ErrorIcon
                     sx={{
                       ml: { xs: 0, sm: 0.5 },
-                      fontSize: { xs: "1rem", sm: "1.25rem", md: "1.5rem" },
+                      fontSize: { xs: "0.875rem", sm: "1.25rem" },
                       color: "error.dark",
                     }}
                   />
@@ -150,7 +144,7 @@ export const ConnectButton = ({
                     fontSize="small"
                     sx={{
                       ml: { xs: 0, sm: 0.5 },
-                      fontSize: { xs: "1rem", sm: "1.25rem", md: "1.5rem" },
+                      fontSize: { xs: "0.875rem", sm: "1.25rem" },
                     }}
                   />
                 )}

@@ -1,4 +1,4 @@
-import { alpha, Components, CssVarsTheme, Theme } from "@mui/material";
+import { Components, CssVarsTheme, Theme } from "@mui/material";
 
 export const MuiChip: Components<
   Omit<Theme, "palette" | "components"> & CssVarsTheme
@@ -61,16 +61,9 @@ export const MuiChip: Components<
       }),
     },
     {
-      props: { variant: "filled", color: "officialGold" },
-      style: ({ theme }) => ({
-        backgroundColor: alpha(theme.palette.officialGold.main, 0.3),
-        color: theme.palette.officialGold.contrastText,
-      }),
-    },
-    {
       props: { variant: "filled", color: "officialBlue" },
       style: ({ theme }) => ({
-        backgroundColor: alpha(theme.palette.officialBlue.main, 0.3),
+        backgroundColor: theme.palette.officialBlue.dark,
         color: theme.palette.officialBlue.contrastText,
       }),
     },

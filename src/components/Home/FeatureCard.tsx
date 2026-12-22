@@ -30,7 +30,9 @@ export const FeatureCard = ({
           backgroundColor: "background.page",
           border: (theme) =>
             `1px solid ${
-              highlighted ? "#2ab4ff" : theme.palette.border.bubble
+              highlighted
+                ? theme.palette.warning.light
+                : theme.palette.border.bubble
             }`,
           borderRadius: "38px",
           padding: 3,

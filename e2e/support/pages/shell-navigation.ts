@@ -62,7 +62,7 @@ export class ShellNavigationPage {
     return this.page.getByRole("button", { name: "Expand sidebar" });
   }
 
-  /** Width in pixels of an entry on screen: 86 minus padding when collapsed, 312 minus padding when expanded. */
+  /** Width in pixels of an entry on screen: 86 minus padding when collapsed, 225 minus padding when expanded. */
   async sidebarItemWidth(text: SidebarItemText): Promise<number> {
     return (await this.sidebarItem(text).boundingBox())?.width ?? 0;
   }
@@ -76,6 +76,16 @@ export class ShellNavigationPage {
 
   get footer(): Locator {
     return this.page.getByTestId("shell-footer");
+  }
+
+  /** The footer's row of Society Protocol social icon links. */
+  get footerSocialLinks(): Locator {
+    return this.footer.getByTestId("footer-social-links");
+  }
+
+  /** One link in the footer's social icon row: website, forum, youtube, discord or x. */
+  footerSocialLink(id: string): Locator {
+    return this.footer.getByTestId(`footer-social-link-${id}`);
   }
 
   /**

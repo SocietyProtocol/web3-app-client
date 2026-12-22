@@ -19,8 +19,9 @@ interface NavigationItemProps {
 }
 
 const StyledListItemButton = styled(ListItemButton)(({ theme }) => ({
-  padding: theme.spacing(2, 3),
-  borderRadius: "10px",
+  minHeight: 52,
+  padding: theme.spacing(2),
+  borderRadius: "8px",
   border: "1px solid transparent",
   position: "relative",
   overflow: "hidden",
@@ -28,50 +29,36 @@ const StyledListItemButton = styled(ListItemButton)(({ theme }) => ({
 
   "& .MuiListItemText-primary": {
     fontFamily: theme.typography.subtitle1.fontFamily,
+    fontWeight: 700,
+    fontSize: theme.typography.pxToRem(14),
+    lineHeight: "17px",
+    color: theme.palette.text.primary,
   },
 
   "&.Mui-selected": {
-    background: "transparent",
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
 
-    "::after": {
+    "&::before": {
       content: '""',
       position: "absolute",
-      inset: 1, // ⬅️ matches border thickness
-      borderRadius: 9, // ⬅️ radius - border
-      background: theme.palette.action.selected,
-      zIndex: -1,
+      inset: 0,
+      borderRadius: "8px",
+      padding: "1px",
+      background:
+        "linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #0d0d0d 100%) border-box",
+      mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+      maskComposite: "exclude",
       pointerEvents: "none",
+      zIndex: 1,
     },
 
-    ...theme.mixins.borderGradient("10px"),
-
     "&:hover": {
-      backgroundColor: "transparent",
-
-      "::after": {
-        content: '""',
-        position: "absolute",
-        inset: 1, // ⬅️ matches border thickness
-        borderRadius: 9, // ⬅️ radius - border
-        background: theme.palette.action.hover,
-        zIndex: -1,
-        pointerEvents: "none",
-      },
+      backgroundColor: theme.palette.action.hover,
     },
   },
 
   "&:hover": {
-    backgroundColor: "transparent",
-
-    "::after": {
-      content: '""',
-      position: "absolute",
-      inset: 1, // ⬅️ matches border thickness
-      borderRadius: 9, // ⬅️ radius - border
-      background: theme.palette.action.hover,
-      zIndex: -1,
-      pointerEvents: "none",
-    },
+    backgroundColor: theme.palette.action.hover,
   },
 }));
 
@@ -84,16 +71,17 @@ export const NavigationItem = ({ item, isExpanded }: NavigationItemProps) => {
     <StyledListItemButton
       selected={isActive}
       sx={{
-        justifyContent: isExpanded ? "initial" : "center",
-        px: 2.5,
-        borderRadius: 1,
+        justifyContent: isExpanded ? "flex-start" : "center",
+        px: isExpanded ? 2 : 0,
+        gap: isExpanded ? 2 : 0,
+        borderRadius: "8px",
       }}
     >
       <ListItemIcon
         sx={{
           minWidth: 0,
-          mr: isExpanded ? 3 : "auto",
           justifyContent: "center",
+          flexShrink: 0,
         }}
       >
         {item.showAuctionStatus && !isExpanded ? (
@@ -107,17 +95,28 @@ export const NavigationItem = ({ item, isExpanded }: NavigationItemProps) => {
         data-testid="shell-nav-label"
         sx={{
           opacity: isExpanded ? 1 : 0,
+          my: 0,
+          ...(isExpanded
+            ? { flex: item.badge ? "0 1 auto" : "1 1 auto", minWidth: 0 }
+            : {
+                position: "absolute",
+                width: 0,
+                overflow: "hidden",
+                pointerEvents: "none",
+              }),
           whiteSpace: "nowrap",
           overflow: "hidden",
           textOverflow: "ellipsis",
         }}
       />
       {item.isExternal && isExpanded && (
-        <Box sx={{ display: "flex", alignItems: "center", ml: 1 }}>
+        <Box sx={{ display: "flex", alignItems: "center", ml: "auto" }}>
           <OpenInNewIcon sx={{ fontSize: 16, opacity: 0.6 }} />
         </Box>
       )}
-      {item.badge && isExpanded && item.badge}
+      {item.badge && isExpanded && (
+        <Box sx={{ ml: "auto", flexShrink: 0 }}>{item.badge}</Box>
+      )}
     </StyledListItemButton>
   );
 

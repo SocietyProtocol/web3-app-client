@@ -351,14 +351,12 @@ test.describe("home", () => {
   );
 
   test(
-    "A11: the header links to X and Discord in a new tab, and so does the drawer on a phone",
+    "A11: the footer links to X and Discord in a new tab, and so does the drawer on a phone",
     { tag: ["@edge"] },
     async ({ page, pages }) => {
       const nav = new ShellNavigationPage(page);
-      // The links live in the header from 900px up and in the drawer below
-      // (src/components/Header/SocialLinks.tsx); the footer keeps only the
-      // logo and the year. external-links.spec.ts (A12 to A14) covers the
-      // rest of the group.
+      // Social links live in the Footer (matching Figma 195:1449) and in the
+      // mobile drawer below 900px; the header has no duplicated SocialLinks.
       for (const viewport of [
         { width: 1440, height: 900 },
         { width: 390, height: 844 },
@@ -366,19 +364,31 @@ test.describe("home", () => {
         await page.setViewportSize(viewport);
         await page.goto("/");
         await expect(nav.homeHeading).toBeVisible();
-        if (viewport.width < 900) {
-          await expect(nav.headerSocialLinks).toBeHidden();
-          await pages.shell.menuButton.click();
-        }
+        await expect(nav.headerSocialLinks).toHaveCount(0);
+
         for (const [id, href] of [
           ["x", APP_URLS.TWITTER],
           ["discord", APP_URLS.DISCORD],
         ] as const) {
-          const link = nav.socialLink(id);
-          await expect(link, `${id} at ${viewport.width}px`).toBeVisible();
-          await expect(link).toHaveAttribute("href", href);
-          await expect(link).toHaveAttribute("target", "_blank");
-          await expect(link).toHaveAttribute("rel", /noopener/);
+          const footerLink = nav.footerSocialLink(id);
+          await expect(footerLink, `footer ${id} at ${viewport.width}px`).toBeVisible();
+          await expect(footerLink).toHaveAttribute("href", href);
+          await expect(footerLink).toHaveAttribute("target", "_blank");
+          await expect(footerLink).toHaveAttribute("rel", /noopener/);
+        }
+
+        if (viewport.width < 900) {
+          await pages.shell.menuButton.click();
+          for (const [id, href] of [
+            ["x", APP_URLS.TWITTER],
+            ["discord", APP_URLS.DISCORD],
+          ] as const) {
+            const link = nav.socialLink(id);
+            await expect(link, `drawer ${id} at ${viewport.width}px`).toBeVisible();
+            await expect(link).toHaveAttribute("href", href);
+            await expect(link).toHaveAttribute("target", "_blank");
+            await expect(link).toHaveAttribute("rel", /noopener/);
+          }
         }
       }
     },

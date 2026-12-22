@@ -17,7 +17,10 @@ import { OfficialChip } from "./OfficialChip";
 import { CommunityChip } from "./CommunityChip";
 import { IndividualChip } from "./IndividualChip";
 import { UserHandle } from "../User/UserHandle";
-import { resolveImageSrc } from "@/components/Avatar/ImageDisplay";
+import {
+  handleBadgeImageError,
+  resolveBadgeImageSrc,
+} from "./officialBadgeImage";
 import { formatBadgeCount } from "@/data/badges/quantity";
 
 export interface BadgeCardProps extends Partial<BadgeData> {
@@ -50,7 +53,7 @@ const StyledBadgeCard = styled(Paper, {
   borderRadius: 8,
   boxShadow: "none",
   width: "100%",
-  height: "220px",
+  minHeight: "200px",
 
   background: theme.palette.background.page,
   border: `1px solid ${theme.palette.border.card}`,
@@ -108,6 +111,7 @@ export const BadgeCard = ({
         alignItems="center"
         justifyContent="space-between"
         position="relative"
+        sx={{ flexShrink: 0 }}
       >
         {loading ? (
           <Skeleton width={50} />
@@ -163,21 +167,26 @@ export const BadgeCard = ({
           }}
         />
       ) : (
-        <OptionalLink href={readonly ? undefined : `/badges/${id}`}>
+        <OptionalLink
+          href={readonly ? undefined : `/badges/${id}`}
+          style={{
+            flexShrink: 0,
+            display: "inline-flex",
+          }}
+        >
           <Avatar
-            src={
-              resolveImageSrc(imageUrl) ??
-              (isOfficial ? "/official-badge.svg" : "/badge.svg")
-            }
+            src={resolveBadgeImageSrc(imageUrl, name, isOfficial)}
             alt={name}
-            sx={{ width: 52, height: 52 }}
+            sx={{ width: 52, height: 52, flexShrink: 0 }}
             slotProps={{
               img: { referrerPolicy: "no-referrer" },
             }}
             onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = isOfficial
-                ? "/official-badge.svg"
-                : "/badge.svg";
+              handleBadgeImageError(
+                e.currentTarget as HTMLImageElement,
+                name,
+                isOfficial,
+              );
             }}
           />
         </OptionalLink>
@@ -190,20 +199,27 @@ export const BadgeCard = ({
         <OptionalLink
           href={readonly ? undefined : `/badges/${id}`}
           style={{
-            maxWidth: "180px",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
+            width: "100%",
+            maxWidth: "185px",
+            flexShrink: 0,
+            textDecoration: "none",
           }}
         >
           <Typography
             component="span"
             variant="body2"
             sx={{
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "normal",
+              overflowWrap: "anywhere",
               fontWeight: 700,
+              lineHeight: "18px",
               color: "text.primary",
               textAlign: "center",
-              flexShrink: 0,
               minHeight: 36,
             }}
             title={name}
@@ -225,6 +241,7 @@ export const BadgeCard = ({
             spacing={0.5}
             alignItems="center"
             justifyContent="center"
+            sx={{ flexShrink: 0 }}
           >
             <Typography
               component="span"
@@ -270,6 +287,7 @@ export const BadgeCard = ({
               textDecoration: "none",
               width: "100%",
               textAlign: "center",
+              flexShrink: 0,
             }}
           >
             <Typography
@@ -283,7 +301,7 @@ export const BadgeCard = ({
               View Metadata
             </Typography>
             <OpenInNewIcon
-              sx={{ fontSize: 12, verticalAlign: "middle", ml: 0.5 }}
+              sx={{ fontSize: 16, verticalAlign: "middle", ml: 0.5 }}
             />
           </Link>
         )
@@ -300,6 +318,7 @@ export const BadgeCard = ({
           size="small"
           sx={{
             mt: "auto",
+            flexShrink: 0,
             fontSize: (theme) => theme.typography.pxToRem(10),
             height: 18,
             "& .MuiChip-label": {

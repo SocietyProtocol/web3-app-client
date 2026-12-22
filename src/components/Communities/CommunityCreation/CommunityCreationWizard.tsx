@@ -140,9 +140,10 @@ const CommunityCreationWizardContent = () => {
       </Box>
       <Box
         sx={{
-          flex: { xs: 0, md: 1 },
-          display: { xs: "none", xl: "block" },
-          maxWidth: 300,
+          flex: { xs: 0, lg: 1 },
+          display: { xs: "none", lg: "block" },
+          minWidth: 210,
+          maxWidth: 260,
         }}
       >
         <Box

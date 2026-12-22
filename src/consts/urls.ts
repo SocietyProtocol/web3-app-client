@@ -16,7 +16,7 @@ export const URLS = {
 
   // Society Protocol
   WEBSITE: "https://societyprotocol.io",
-  FORUM: "https://forum.societyprotocol.io",
+  FORUM: "https://forum.societyprotocol.io/latest",
   DOCS: "https://docs.societyprotocol.io",
 
   // Social

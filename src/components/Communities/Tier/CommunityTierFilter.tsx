@@ -30,7 +30,11 @@ export const CommunityTierFilter = ({
         onChange(next?.length ? (next as CommunityTier[]) : null)
       }
       aria-label="Filter by tier"
-      sx={{ flexWrap: "wrap", gap: 2 }}
+      sx={{
+        flexWrap: { xs: "wrap", lg: "nowrap" },
+        gap: { xs: 1, lg: 1.5 },
+        flexShrink: 0,
+      }}
     >
       {TIER_ORDER.map((tier) => {
         const color = getTierColor(theme, tier);
@@ -43,6 +47,7 @@ export const CommunityTierFilter = ({
             aria-label={`${capitalize(tier)} tier`}
             sx={{
               textTransform: "none",
+              whiteSpace: "nowrap",
             }}
           >
             <TierIcon tier={tier} size={20} />
@@ -51,7 +56,7 @@ export const CommunityTierFilter = ({
               sx={{
                 color,
                 fontWeight: 700,
-                fontSize: "0.875rem",
+                fontSize: "0.75rem",
                 lineHeight: 1,
                 userSelect: "none",
               }}

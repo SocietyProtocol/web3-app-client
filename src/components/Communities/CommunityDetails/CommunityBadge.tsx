@@ -2,7 +2,10 @@
 
 import { Avatar, Skeleton, Stack, Tooltip, Typography } from "@mui/material";
 import NextLink from "next/link";
-import { resolveImageSrc } from "@/components/Avatar/ImageDisplay";
+import {
+  handleBadgeImageError,
+  resolveBadgeImageSrc,
+} from "@/components/Badges/officialBadgeImage";
 import { holdersLabel } from "./holdersLabel";
 
 export interface CommunityBadgeProps {
@@ -25,39 +28,53 @@ export function CommunityBadge({
 }: CommunityBadgeProps) {
   const avatar = (
     <Avatar
-      src={
-        resolveImageSrc(imageUrl) ??
-        (isOfficial ? "/official-badge.svg" : "/badge.svg")
-      }
+      src={resolveBadgeImageSrc(imageUrl, name, isOfficial)}
       alt={name}
       sx={{ width: 52, height: 52 }}
       slotProps={{
         img: { referrerPolicy: "no-referrer" },
       }}
       onError={(e) => {
-        (e.currentTarget as HTMLImageElement).src = isOfficial
-          ? "/official-badge.svg"
-          : "/badge.svg";
+        handleBadgeImageError(
+          e.currentTarget as HTMLImageElement,
+          name,
+          isOfficial,
+        );
       }}
     />
   );
 
   return (
     <Stack
-      spacing={0.75}
-      alignItems="center"
+      spacing={0.875}
+      alignItems="flex-start"
+      justifyContent="center"
       data-testid={loading ? undefined : "community-badge"}
       data-badge-id={loading ? undefined : id}
       sx={{
-        width: "fit-content",
-        maxWidth: "200px",
+        width: "100%",
+        minHeight: 134,
+        px: 2,
+        py: 1.75,
+        borderRadius: "12px",
+        backgroundColor: "background.paperDark",
+        border: 1,
+        borderColor: "border.card",
         overflow: "hidden",
       }}
     >
       {loading ? (
-        <Skeleton variant="circular" width={52} height={52} />
+        <Skeleton
+          variant="circular"
+          width={52}
+          height={52}
+          sx={{ flexShrink: 0 }}
+        />
       ) : (
-        <NextLink href={`/badges/${id}`} style={{ display: "flex" }}>
+        <NextLink
+          href={`/badges/${id}`}
+          style={{ display: "flex", flexShrink: 0 }}
+        >
           {avatar}
         </NextLink>
       )}
@@ -81,8 +98,8 @@ export function CommunityBadge({
               sx={{
                 fontSize: 14,
                 color: "text.primary",
-                fontWeight: 600,
-                textAlign: "center",
+                fontWeight: 500,
+                textAlign: "left",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
@@ -100,10 +117,8 @@ export function CommunityBadge({
         <Typography
           variant="caption"
           sx={{
-            fontSize: 12,
+            fontSize: 11,
             color: "success.contrastText",
-            borderRadius: 1,
-            px: 0.75,
             lineHeight: "18px",
           }}
         >

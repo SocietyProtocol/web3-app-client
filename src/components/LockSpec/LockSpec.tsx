@@ -164,7 +164,7 @@ export const LockSpec = () => {
               durations={allowedDurations}
             />
             <WithTooltip
-              tooltip="Lock duration determines how long your SPEC tokens will be locked. Longer durations grant more governance influence."
+              tooltip="Lock duration determines how long your SPEC tokens will be locked to maintain your VIP community tier."
               sx={{ fontSize: "1rem" }}
             />
           </Stack>

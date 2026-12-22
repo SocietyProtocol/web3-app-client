@@ -22,12 +22,15 @@ export const SpecTokenDistributionChart = () => {
     <Box
       data-testid="spec-token-chart"
       sx={{
-        mt: 4,
-        mb: 2,
+        flex: 1,
+        minWidth: 0,
         p: { xs: 2, sm: 3, md: 4 },
-        borderRadius: 3,
-        border: (theme) => `1px solid ${theme.palette.border.area}`,
-        backgroundColor: (theme) => theme.palette.background.paper,
+        borderRadius: "38px",
+        border: (theme) => `1px solid ${theme.palette.border.bubble}`,
+        backgroundColor: (theme) => theme.palette.background.page,
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
       }}
     >
       <Stack spacing={1} sx={{ mb: 3 }}>
@@ -52,16 +55,20 @@ export const SpecTokenDistributionChart = () => {
         </Typography>
       </Stack>
 
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={{ xs: 2.5, md: 4 }}
-        alignItems="center"
-        justifyContent="center"
+      <Box
+        sx={{
+          display: "flex",
+          flexDirection: { xs: "column", sm: "row" },
+          flexWrap: "wrap",
+          gap: { xs: 2.5, md: 3.5 },
+          alignItems: "center",
+          justifyContent: "center",
+        }}
       >
         <Box
           sx={{
-            width: { xs: 220, sm: 280, md: 320 },
-            height: { xs: 220, sm: 280, md: 320 },
+            width: { xs: 220, sm: 250, md: 270 },
+            height: { xs: 220, sm: 250, md: 270 },
             flexShrink: 0,
             position: "relative",
           }}
@@ -188,8 +195,10 @@ export const SpecTokenDistributionChart = () => {
             display: "grid",
             gridTemplateColumns: "1fr",
             gap: { xs: 0.5, md: 1 },
-            minWidth: { md: 260 },
-            width: { xs: "100%", md: "auto" },
+            flex: { xs: "1 1 auto", sm: "1 1 230px" },
+            minWidth: { sm: 230 },
+            maxWidth: { sm: 300 },
+            width: { xs: "100%", sm: "auto" },
           }}
         >
           {distribution.map(({ label, value, color }, index) => {
@@ -264,7 +273,7 @@ export const SpecTokenDistributionChart = () => {
             );
           })}
         </Box>
-      </Stack>
+      </Box>
     </Box>
   );
 };

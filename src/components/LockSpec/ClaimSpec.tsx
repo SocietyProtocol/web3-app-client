@@ -88,7 +88,7 @@ export const ClaimSpec = () => {
     isError;
 
   return (
-    <Stack spacing={3} data-testid="lock-spec-claim">
+    <Stack spacing="27px" data-testid="lock-spec-claim">
       {/* 3-column data row */}
       <Stack direction={{ xs: "column", sm: "row" }} spacing={3}>
         <ClaimDataColumn
@@ -135,7 +135,7 @@ export const ClaimSpec = () => {
               variant="h6"
               sx={{
                 fontWeight: 700,
-                color: canClaim ? "success.light" : "primary.main",
+                color: canClaim ? "success.contrastText" : "primary.main",
               }}
             >
               {canClaim ? "Claimable" : hasLock ? "Locked" : "—"}

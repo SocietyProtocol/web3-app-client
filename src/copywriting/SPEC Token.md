@@ -34,7 +34,7 @@ The SPEC token is not directly involved in governance. There are three things to
 
 #### Token Distribution
 
-The SPEC token will have a total supply of 10,000,000,000 tokens. It is allocated to various parts and contributors in our movement as displayed in the graphic above.
+The SPEC token will have a total supply of 10,000,000,000 tokens. It is allocated to various parts and contributors in our movement as displayed in the graphic below.
 
 - **Affiliates (25%)** – This portion of SPEC tokens is allocated for establishing mutually beneficial partnerships with our partner communities and advisors. It serves as a way to reward their valuable contributions and to align interests.
 - **Core Team (7%)** – The core team allocation is there to better align interests inside of the core team, as we work on the project. It's rewarded to core team members in addition to salaries. This segment is relatively small because our core team should make-up a relatively small portion of our movement.

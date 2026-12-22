@@ -27,16 +27,16 @@
 
   From the Members tab, you have two options:
 
-  - **Revoke**: removes the member from the community (shown next to each member row)
-  - **Burn**: permanently destroys the badge token
+  - **Revoke**: removes the member from the community (shown next to each member row). After confirming in the Revoke dialog, this burns the member's Member badge on-chain.
+  - **Burn**: permanently destroys a specific amount of an eligible badge token from the Actions panel
 
-  Use Revoke for routine removals and Burn when you need to permanently invalidate a badge. Both are on-chain actions and require a transaction.
+  Both are irreversible on-chain actions and require a transaction.
 </details>
 
 <details>
   <summary>Can I edit the community or transfer ownership later?</summary>
 
-  Yes, from the Settings tab. You can update name, description, and logo via Edit Info, and modify each badge's image and metadata via its Edit button. The Danger Zone has a Transfer Ownership action that hands the Manager role to another address — use it carefully, because once transferred you lose admin control. There is no delete option: communities are permanent on-chain records.
+  Yes, from the Settings tab. You can update name and description via Edit Info, and modify each badge's image (including the Manager badge image, which represents the community logo) and metadata via its Edit button. The Danger Zone has a Transfer Ownership action that hands the Manager role to another address — use it carefully, because once transferred you lose admin control. There is no delete option: communities are permanent on-chain records.
 </details>
 
 <details>

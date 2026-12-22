@@ -25,7 +25,7 @@ describe("getSocialLinks", () => {
     );
     expect(hrefs).toEqual({
       website: "https://societyprotocol.io",
-      forum: "https://forum.societyprotocol.io",
+      forum: "https://forum.societyprotocol.io/latest",
       discord: URLS.DISCORD,
       x: URLS.TWITTER,
     });

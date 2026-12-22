@@ -106,8 +106,14 @@ test.describe("community detail: managing a community", () => {
         { subgraph, wallet, chain },
         async () => {
           await detail.revokeButton(row).click();
-          await expect(detail.revokeButton(row)).toHaveText("Revoking...");
-          await expect(detail.revokeButton(row)).toBeDisabled();
+          const dialog = detail.dialog("Revoke Member Badge");
+          await expect(dialog).toBeVisible();
+          await expect(dialog).toContainText("K6 Revoked Member");
+          await expect(dialog).toContainText("This action is irreversible. The badge will be burned.");
+          const confirm = dialog.getByRole("button", { name: /^(Confirm Revoke|Revoking\.\.\.)$/ });
+          await confirm.click();
+          await expect(confirm).toHaveText("Revoking...");
+          await expect(confirm).toBeDisabled();
         },
         () => [
           ...removeCommunityMember(community.id, member.address),

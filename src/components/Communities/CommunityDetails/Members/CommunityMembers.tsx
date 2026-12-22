@@ -90,8 +90,9 @@ export function CommunityMembers() {
           value={search}
           onChange={handleSearch}
           sx={{
-            flex: { xs: 1, md: "unset" },
-            minWidth: { xs: "100%", md: 300 },
+            flex: 1,
+            minWidth: { xs: "100%", md: 200 },
+            maxWidth: { xs: "100%", md: 280 },
           }}
         />
         <FilterSelect
@@ -144,12 +145,14 @@ export function CommunityMembers() {
 
         {!pageQuery.isLoading &&
           !searchQuery.isLoading &&
-          membersToDisplay.map((member) => (
+          membersToDisplay.map((member, index) => (
             <CommunityMemberRow
               key={member.id}
               member={member}
               isManager={isManager}
               memberBadgeId={community?.memberBadge?.id}
+              memberBadgeImageUrl={community?.memberBadge?.imageUrl}
+              striped={index % 2 === 1}
             />
           ))}
       </Box>

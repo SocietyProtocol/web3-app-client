@@ -143,6 +143,8 @@ export const Governance = () => {
           title="Governors"
           testId="governance-governors"
           users={governors}
+          enableSearch
+          enableSort
           loading={isLoading}
           noUsersFoundText="No governors found"
           modalTitle="Governors"

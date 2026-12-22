@@ -48,6 +48,7 @@ export function CommunityDetails() {
           "& .MuiTab-root": {
             flex: { xs: "0 0 auto", md: "1 1 0%" },
             minWidth: { xs: 120, md: 0 },
+            maxWidth: { md: "none" },
           },
           "& .MuiTabs-indicator": {
             left: { xs: 0, md: undefined },

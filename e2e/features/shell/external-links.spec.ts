@@ -11,7 +11,7 @@ import { ShellNavigationPage } from "../../support/pages/shell-navigation";
 /** Every link the design has, in its order. */
 const ALL_LINKS = [
   { id: "website", name: "Society Protocol website", href: "https://societyprotocol.io", label: "Website" },
-  { id: "forum", name: "Forum", href: "https://forum.societyprotocol.io", label: "Forum" },
+  { id: "forum", name: "Forum", href: "https://forum.societyprotocol.io/latest", label: "Forum" },
   { id: "youtube", name: "YouTube", href: URLS.YOUTUBE },
   { id: "discord", name: "Discord", href: "https://discord.com/invite/fpk7eH7aWQ" },
   { id: "x", name: "X", href: "https://x.com/ProtocolSociety" },

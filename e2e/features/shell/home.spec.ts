@@ -28,7 +28,7 @@ const CARD_TITLES = [
 const CARD_ROUTES = [
   { button: "Badges", path: "/badges", heading: "Badges" },
   { button: "Communities", path: "/communities", heading: "Communities" },
-  { button: "GOVERNANCE", path: "/governance", heading: "Governance" },
+  { button: "Snapshot", path: "/governance", heading: "Governance" },
   { button: "Fundraiser", path: "/auction", heading: "SPEC ICO Auction" },
 ];
 

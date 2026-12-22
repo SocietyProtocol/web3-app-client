@@ -133,7 +133,7 @@ export class ShellNavigationPage {
     return this.main.getByRole("heading", { level: 3, name: title, exact: true });
   }
 
-  /** The button of a home card, by its label ("Badges", "Communities", "GOVERNANCE", "Fundraiser"). */
+  /** The button of a home card, by its label ("Badges", "Communities", "Snapshot", "Fundraiser"). */
   homeCardButton(label: string): Locator {
     return this.main.getByRole("button", { name: label, exact: true });
   }
@@ -145,7 +145,7 @@ export class ShellNavigationPage {
 
   /** On the identity card of a connected wallet that has no profile. */
   get claimAccountButton(): Locator {
-    return this.main.getByRole("button", { name: "Claim your account", exact: true });
+    return this.main.getByRole("button", { name: "Claim Your Account", exact: true });
   }
 
   /** On the identity card of a member. */

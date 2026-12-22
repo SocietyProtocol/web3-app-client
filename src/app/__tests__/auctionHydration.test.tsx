@@ -36,7 +36,6 @@ vi.mock("@/data/auction/utils", () => auction);
 vi.mock("@/lib/env", () => ({ env: { auctionId: 7 } }));
 vi.mock("@/theme/fonts", () => ({
   inter: { variable: "" },
-  pptelegraf: { variable: "" },
   spaceGrotesk: { variable: "" },
 }));
 vi.mock("@mui/material/InitColorSchemeScript", () => ({ default: () => null }));

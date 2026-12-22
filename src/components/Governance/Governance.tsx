@@ -203,6 +203,8 @@ export const Governance = () => {
           loading={isLoading}
           noUsersFoundText="No governors found"
           modalTitle="Governors"
+          enableSearch
+          enableSort
           viewAllButtonText={
             isLoading
               ? "View All Governors"

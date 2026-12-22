@@ -9,11 +9,13 @@ export function CommunityMembersHeader({
   isManager,
 }: CommunityMembersHeaderProps) {
   return (
-    <Tr isManager={isManager} role="row">
+    <Tr isManager={isManager} role="row" sx={{ py: 1 }}>
       <Box
         role="columnheader"
         sx={{
-          fontSize: (theme) => theme.typography.pxToRem(12),
+          fontSize: (theme) => theme.typography.pxToRem(11),
+          fontWeight: 500,
+          color: "text.primary",
         }}
       >
         Member
@@ -21,7 +23,9 @@ export function CommunityMembersHeader({
       <Box
         role="columnheader"
         sx={{
-          fontSize: (theme) => theme.typography.pxToRem(12),
+          fontSize: (theme) => theme.typography.pxToRem(11),
+          fontWeight: 500,
+          color: "text.primary",
         }}
       >
         Joined
@@ -31,7 +35,9 @@ export function CommunityMembersHeader({
           role="columnheader"
           textAlign="right"
           sx={{
-            fontSize: (theme) => theme.typography.pxToRem(12),
+            fontSize: (theme) => theme.typography.pxToRem(11),
+            fontWeight: 500,
+            color: "text.primary",
           }}
         >
           Actions

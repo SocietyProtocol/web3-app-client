@@ -14,7 +14,7 @@ export function BadgesTab() {
   return (
     <Box pt={2}>
       {isManager && (
-        <Stack direction="row" justifyContent="flex-end" sx={{ mb: 2 }}>
+        <Stack direction="row" justifyContent="flex-start" sx={{ mb: 3 }}>
           <ButtonLink
             href={`/communities/${id}/create-badge`}
             variant="outlined"
@@ -44,8 +44,8 @@ export function BadgesTab() {
           sx={{
             display: "grid",
             gridTemplateColumns:
-              "repeat(auto-fill, minmax(min(100%, 240px), 1fr))",
-            gap: 2,
+              "repeat(auto-fill, minmax(min(100%, 200px), 1fr))",
+            gap: 3,
             width: "100%",
           }}
         >

@@ -28,8 +28,8 @@ export const CommunityTierChip = ({
 
       <Typography
         sx={{
-          fontSize: (theme) => theme.typography.pxToRem(10),
-          fontWeight: 600,
+          fontSize: (theme) => theme.typography.pxToRem(11),
+          fontWeight: 700,
           color: (theme) => getTierColor(theme, realTier),
           userSelect: "none",
         }}

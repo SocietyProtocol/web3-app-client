@@ -1,16 +1,11 @@
 "use client";
 
-import {
-  Box,
-  Card,
-  CardHeader,
-  Stack,
-  styled,
-  Typography,
-} from "@mui/material";
+import { Box, Button, Card, Stack, styled, Typography } from "@mui/material";
+import Link from "next/link";
 import { AuctionHeader } from "./AuctionHeader";
 import { CountDown } from "./CountDown";
-import Image from "next/image";
+import { BubbleBase } from "../Bubbles/BubbleBase";
+import { TokenIcon } from "../TokenIcon/TokenIcon";
 
 const formatAuctionDate = (timestamp: number): string => {
   const date = new Date(timestamp * 1000);
@@ -85,12 +80,13 @@ export const InactiveAuction = () => {
       </Stack>
       <Stack
         direction={{ xs: "column", lg: "row" }}
-        spacing={{ xs: 3, sm: 4, lg: 2 }}
+        spacing={{ xs: 3, sm: 4, lg: 3 }}
+        alignItems={{ xs: "stretch", lg: "flex-start" }}
         sx={{
-          padding: { xs: 2, sm: 3, md: "24px 40px", lg: "24px 96px" },
+          padding: { xs: 2, sm: 3, lg: 0 },
         }}
       >
-        <Box sx={{ flex: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
           <Box mb={{ xs: 4, md: 6 }}>
             <Typography
               variant="h6"
@@ -138,37 +134,83 @@ export const InactiveAuction = () => {
           </Box>
         </Box>
 
-        <Box sx={{ width: { xs: "100%", lg: "auto" } }}>
+        <Stack
+          spacing={3}
+          sx={{
+            width: { xs: "100%", lg: 330 },
+            maxWidth: { xs: "100%", lg: 330 },
+            flexShrink: 0,
+          }}
+        >
+          <BubbleBase
+            sx={{
+              width: "100%",
+              "& .MuiCardHeader-root": {
+                p: 3,
+                pb: 0,
+              },
+              "& > .MuiCardContent-root": {
+                p: 3,
+                pt: 1.25,
+                pb: 1.25,
+              },
+              "& > .MuiCardActions-root": {
+                p: 3,
+                pt: 1.25,
+              },
+            }}
+            actions={
+              <Button
+                component={Link}
+                href="/spec-token"
+                variant="contained"
+                fullWidth
+                sx={{ borderRadius: "50px" }}
+              >
+                View Tokenomics
+              </Button>
+            }
+          >
+            <Typography
+              variant="h4"
+              component="h2"
+              color="primary.main"
+              sx={{
+                fontSize: { xs: "1.75rem", sm: "2.375rem" },
+                fontWeight: 400,
+                lineHeight: 1.15,
+              }}
+            >
+              Tokenomics
+            </Typography>
+          </BubbleBase>
+
           <Card
             variant="bubble"
             sx={{
-              backgroundColor: "transparent",
-              minWidth: { xs: "100%", sm: 330 },
-              maxWidth: { xs: "100%", lg: 400 },
+              backgroundColor: "background.bubble",
+              borderColor: "border.bubble",
+              borderRadius: "38px",
+              p: 3,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 2,
             }}
           >
-            <CardHeader
-              title={
-                <Stack
-                  direction="row"
-                  justifyContent="flex-end"
-                  sx={{
-                    mb: { xs: 3, sm: 5.5 },
-                  }}
-                >
-                  <Image
-                    src="/logo/logo-icon-dark.svg"
-                    alt="Society Protocol Logo"
-                    width={32}
-                    height={32}
-                    priority
-                    style={{ maxWidth: "100%", height: "auto" }}
-                  />
-                </Stack>
-              }
-            />
+            <Typography
+              sx={{
+                fontSize: "1.125rem",
+                fontWeight: 400,
+                lineHeight: 1.3,
+                color: "primary.main",
+              }}
+            >
+              Bid with USDC and get SPEC
+            </Typography>
+            <TokenIcon symbol="spec" size={38} />
           </Card>
-        </Box>
+        </Stack>
       </Stack>
     </Box>
   );

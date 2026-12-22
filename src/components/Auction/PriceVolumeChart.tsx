@@ -1,7 +1,7 @@
 "use client";
 
 import { formatAuto } from "@/utils/format";
-import { Paper, Stack, useTheme, Box } from "@mui/material";
+import { Paper, Stack, Typography, useTheme, Box } from "@mui/material";
 import {
   Area,
   AreaChart,
@@ -33,21 +33,74 @@ export const PriceVolumeChart = ({
       <Paper
         elevation={0}
         sx={{
-          padding: 0,
+          padding: { xs: "16px 12px", sm: "23px 18px" },
           backgroundColor: "transparent",
           border: (theme) => `1px solid ${theme.palette.border.area}`,
           borderRadius: "12px",
           display: "flex",
           flexDirection: "column",
-          gap: 3,
+          gap: 2,
           flex: 1,
           position: "relative",
         }}
       >
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          spacing={1.25}
+          sx={{ minHeight: 40 }}
+        >
+          <Typography
+            variant="subtitle1"
+            component="h3"
+            color="primary.main"
+            sx={{ fontSize: "1.125rem", fontWeight: 500, lineHeight: 1.2 }}
+          >
+            Price / Volume
+          </Typography>
+          <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={0.75} alignItems="center">
+              <Box
+                sx={{
+                  width: 10,
+                  height: 2,
+                  bgcolor: "chart.stroke",
+                  borderRadius: 1,
+                }}
+              />
+              <Typography
+                variant="caption"
+                sx={{ color: "text.primary", fontSize: "0.75rem" }}
+              >
+                Volume
+              </Typography>
+            </Stack>
+            {xReferenceLines.length > 0 && (
+              <Stack direction="row" spacing={0.75} alignItems="center">
+                <Box
+                  sx={{
+                    width: 10,
+                    height: 0,
+                    borderTop: (theme) =>
+                      `2px dashed ${theme.palette.error.main}`,
+                  }}
+                />
+                <Typography
+                  variant="caption"
+                  sx={{ color: "text.primary", fontSize: "0.75rem" }}
+                >
+                  Clearing Price
+                </Typography>
+              </Stack>
+            )}
+          </Stack>
+        </Stack>
+
         <Box
           sx={{
             width: "100%",
-            height: { xs: 300, sm: 350, md: 400 },
+            height: { xs: 280, sm: 330, md: 343 },
             "& svg:focus": {
               outline: "none",
             },
@@ -60,7 +113,7 @@ export const PriceVolumeChart = ({
             <AreaChart
               data={series}
               margin={{
-                top: 60,
+                top: 24,
                 right: 40,
                 bottom: 20,
                 left: 40,

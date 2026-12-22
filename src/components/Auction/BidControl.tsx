@@ -154,8 +154,9 @@ export const BidControl = () => {
       connectWalletMessage="Connect your wallet to place a bid."
       switchNetworkMessage="Please switch to the correct network to place a bid."
       sx={{
-        maxWidth: { xs: "100%", lg: 400 },
-        width: { xs: "100%", lg: "auto" },
+        maxWidth: { xs: "100%", lg: 442 },
+        width: { xs: "100%", lg: 442 },
+        flexShrink: 0,
         height: "100%",
       }}
     >
@@ -163,12 +164,13 @@ export const BidControl = () => {
         elevation={0}
         data-testid="auction-bid-form"
         sx={{
-          padding: { xs: 2, sm: 3 },
-          maxWidth: { xs: "100%", lg: 400 },
-          width: { xs: "100%", lg: "auto" },
+          padding: { xs: 2, sm: "23px 18px" },
+          maxWidth: { xs: "100%", lg: 442 },
+          width: { xs: "100%", lg: 442 },
           minWidth: {
             xs: "100%",
             sm: 400,
+            lg: 442,
           },
           backgroundColor: "transparent",
           border: (theme) => `1px solid ${theme.palette.border.area}`,

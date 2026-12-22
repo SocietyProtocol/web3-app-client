@@ -20,15 +20,15 @@ export const HeaderCell = ({ label, tooltip }: HeaderCellProps) => (
       sx={{
         fontSize: "12px",
         fontWeight: 400,
+        lineHeight: 1,
         color: "text.primary",
-        textTransform: "uppercase",
       }}
     >
       {label}
     </Typography>
     <Tooltip title={tooltip} arrow placement="top">
       <IconButton size="small" sx={{ padding: 0 }} aria-label={tooltip}>
-        <InfoOutlinedIcon sx={{ fontSize: "14px", color: "text.primary" }} />
+        <InfoOutlinedIcon sx={{ fontSize: "16px", color: "text.primary" }} />
       </IconButton>
     </Tooltip>
   </Box>

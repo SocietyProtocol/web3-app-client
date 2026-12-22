@@ -6,9 +6,11 @@ export const ProfileDataCardSkeleton = () => {
       elevation={1}
       sx={{
         p: 2,
-        borderRadius: 2,
+        borderRadius: "8px",
         boxShadow: "none",
         flex: 1,
+        width: "100%",
+        height: "100%",
       }}
     >
       <Grid

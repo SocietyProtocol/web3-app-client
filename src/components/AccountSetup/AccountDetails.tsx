@@ -1,4 +1,5 @@
-import { Stack, Button, Grid, Skeleton } from "@mui/material";
+import { Box, Stack, Button, Grid, Skeleton } from "@mui/material";
+import Link from "next/link";
 import { useAccount } from "wagmi";
 import { useMemo, useState } from "react";
 import { AccountDetailsEdit } from "./AccountDetailsEdit";
@@ -111,17 +112,16 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
     <Page
       title={`${username}'s Profile`}
       rightAction={
-        // Lock SPEC button for next phase.
-        // !readonly && !isEditing ? (
-        //   <Button
-        //     variant="contained"
-        //     component={Link}
-        //     href="/profile/lock-spec"
-        //   >
-        //     Lock SPEC →
-        //   </Button>
-        // ) : undefined
-        undefined
+        !readonly && !isEditing ? (
+          <Button
+            variant="contained"
+            component={Link}
+            href="/profile/lock-spec"
+            sx={{ flexShrink: 0 }}
+          >
+            Lock SPEC
+          </Button>
+        ) : undefined
       }
     >
       {isEditing ? (
@@ -140,7 +140,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
             container
             columns={{
               xs: 2,
-              md: 4,
+              sm: 3,
             }}
             spacing={{ xs: 2, sm: 3 }}
             overflow="hidden"
@@ -190,46 +190,58 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
             />
           </Grid>
           {/* Profile and Data Cards */}
-          <Grid
-            container
-            columns={{
-              xs: 1,
-              sm: 2,
-            }}
-            spacing={{
-              xs: 2,
-              sm: 3,
-            }}
-            overflow="hidden"
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={{ xs: 2, sm: 3 }}
+            alignItems="stretch"
+            sx={{ width: "100%", overflow: "hidden" }}
           >
-            <UserCard
-              imageUrl={data?.imageUrl}
-              bio={data?.bio}
-              name={username}
-              id={overrideAddress}
+            <Box
+              sx={{
+                flexShrink: 0,
+                width: { xs: "100%", sm: 214 },
+                display: "flex",
+                flexDirection: "column",
+              }}
             >
-              {canEdit && (
-                <Button
-                  onClick={toggleEditing}
-                  variant="outlined"
-                  size="small"
-                  sx={{ width: { xs: "100%", sm: "auto" } }}
-                >
-                  Edit
-                </Button>
-              )}
-            </UserCard>
+              <UserCard
+                imageUrl={data?.imageUrl}
+                bio={data?.bio}
+                name={username}
+                id={overrideAddress}
+              >
+                {canEdit && (
+                  <Button
+                    onClick={toggleEditing}
+                    variant="outlined"
+                    size="small"
+                    sx={{ width: { xs: "100%", sm: "auto" } }}
+                  >
+                    Edit
+                  </Button>
+                )}
+              </UserCard>
+            </Box>
 
-            {isLoading ? (
-              <ProfileDataCardSkeleton />
-            ) : (
-              <ProfileDataCard
-                address={overrideAddress}
-                profileId={data?.profile?.id}
-                readonly={readonly}
-              />
-            )}
-          </Grid>
+            <Box
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                display: "flex",
+                flexDirection: "column",
+              }}
+            >
+              {isLoading ? (
+                <ProfileDataCardSkeleton />
+              ) : (
+                <ProfileDataCard
+                  address={overrideAddress}
+                  profileId={data?.profile?.id}
+                  readonly={readonly}
+                />
+              )}
+            </Box>
+          </Stack>
 
           <CardRow
             title={
@@ -258,6 +270,7 @@ export const AccountDetails = ({ address, readonly }: AccountDetailsProps) => {
                 isOfficial={badge.isOfficial}
                 isCommunity={badge.isCommunity}
                 community={badge.community}
+                createdBy={badge.createdBy}
                 creatorAddress={badge.creatorAddress}
                 uri={badge.uri}
                 loading={badge.loading}

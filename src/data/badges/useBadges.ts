@@ -83,7 +83,11 @@ export const useBadges = () => {
           activeTab === TabOption.Managed ? userAddress : undefined,
         holderAddress:
           activeTab === TabOption.MyBadges ? userAddress : undefined,
-        orderBy: orderBy,
+        // Badge.id is a GraphQL ID (string), so the subgraph sorts it
+        // lexicographically ("50" before "113"). Query by createdAt so the
+        // highest numeric IDs are fetched first, then sort numerically on the client.
+        orderBy:
+          orderBy === BadgeSortOption.Id ? BadgeSortOption.Newest : orderBy,
         orderDirection: orderBy === BadgeSortOption.Name ? "asc" : "desc",
         categories,
       }),

@@ -15,6 +15,7 @@ import { HolderAmountChip } from "../Badges/HolderAmountChip";
 import { useChainVar } from "@/hooks/useChainVar";
 import { useMemo } from "react";
 import { ErrorDisplay } from "../ErrorBoundary/ErrorDisplay";
+import { SnapshotProposals } from "./Snapshot/SnapshotProposals";
 
 export const Governance = () => {
   const governorBadgeId = useChainVar(GOVERNOR_BADGE_ID);
@@ -122,6 +123,13 @@ export const Governance = () => {
           </Box>
         </Box>
       </Box>
+
+      <SnapshotProposals spaceKey="governance" title="Proposals" testId="governance-proposals" />
+      <SnapshotProposals
+        spaceKey="spec"
+        title="SPEC feedback proposals"
+        testId="governance-spec-proposals"
+      />
 
       {/* A failed query has no holders: show the error, not "No governors found". */}
       {isError && !data ? (

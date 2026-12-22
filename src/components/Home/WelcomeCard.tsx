@@ -1,31 +1,36 @@
 "use client";
 
 import { Box, Stack, Typography } from "@mui/material";
+import NorthEastIcon from "@mui/icons-material/NorthEast";
 import Image from "next/image";
+import Link from "next/link";
 
-export const WelcomeCard = () => {
+export interface WelcomeCardProps {
+  learnMoreUrl?: string;
+}
+
+export const WelcomeCard = ({ learnMoreUrl }: WelcomeCardProps) => {
   return (
     <Box
       sx={{
-        position: "relative",
         width: "100%",
         height: "100%",
-        minHeight: { xs: 320, md: 380 },
-        borderRadius: { xs: 5, md: 6 },
+        minHeight: { xs: 260, md: 288 },
+        borderRadius: "38px",
         border: (theme) => `1px solid ${theme.palette.border.bubble}`,
         backgroundColor: "background.page",
-        padding: { xs: 3, md: 5 },
+        padding: 3,
         display: "flex",
         flexDirection: "column",
+        gap: "10px",
       }}
     >
       <Box
         sx={{
-          position: "absolute",
-          top: { xs: 20, md: 28 },
-          right: { xs: 20, md: 28 },
-          width: { xs: 28, md: 36 },
-          height: { xs: 28, md: 36 },
+          position: "relative",
+          width: 32,
+          height: 32,
+          flexShrink: 0,
         }}
       >
         <Image
@@ -41,35 +46,67 @@ export const WelcomeCard = () => {
         component="h2"
         sx={{
           color: "primary.main",
-          fontSize: { xs: "2rem", md: "2.5rem" },
-          lineHeight: 1,
-          mt: { xs: 2, md: 4 },
-          mb: { xs: 3, md: 4 },
+          fontFamily: "var(--font-space-grotesk), sans-serif",
+          fontWeight: 400,
+          fontSize: { xs: "2rem", md: "2.375rem" },
+          lineHeight: 1.1,
         }}
       >
         Welcome
       </Typography>
 
-      <Stack spacing={1} sx={{ flexGrow: 1 }}>
-        <Typography
-          sx={{
-            color: "text.tertiary",
-            fontSize: { xs: "1rem", md: "1.0625rem" },
-            lineHeight: 1.55,
-          }}
-        >
-          We&apos;re building the coordination layer for a new kind of society.
-        </Typography>
-        <Typography
-          sx={{
-            color: "text.tertiary",
-            fontSize: { xs: "1rem", md: "1.0625rem" },
-            lineHeight: 1.55,
-          }}
-        >
-          This is where your contribution gets recorded — verifiably,
-          permanently, yours.
-        </Typography>
+      <Stack spacing={1.75} sx={{ flexGrow: 1, maxWidth: 364 }}>
+        <Stack spacing={0.25}>
+          <Typography
+            sx={{
+              color: "text.secondary",
+              fontFamily: "var(--font-inter), sans-serif",
+              fontSize: { xs: "1rem", md: "1.125rem" },
+              lineHeight: 1.35,
+            }}
+          >
+            We&apos;re building the coordination layer for a new kind of society.
+          </Typography>
+          <Typography
+            sx={{
+              color: "text.secondary",
+              fontFamily: "var(--font-inter), sans-serif",
+              fontSize: { xs: "1rem", md: "1.125rem" },
+              lineHeight: 1.35,
+            }}
+          >
+            This is where your contribution gets recorded — verifiably,
+            permanently, yours.
+          </Typography>
+        </Stack>
+
+        {learnMoreUrl && (
+          <Box
+            component={Link}
+            href={learnMoreUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            sx={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 0.5,
+              color: "primary.main",
+              textDecoration: "none",
+              fontFamily: "var(--font-space-grotesk), sans-serif",
+              fontWeight: 400,
+              fontSize: "0.75rem",
+              lineHeight: "24px",
+              letterSpacing: "normal",
+              width: "fit-content",
+              "&:hover": {
+                opacity: 0.8,
+              },
+            }}
+          >
+            Learn About Society Protocol
+            <NorthEastIcon sx={{ fontSize: 14 }} />
+          </Box>
+        )}
       </Stack>
     </Box>
   );

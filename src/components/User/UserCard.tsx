@@ -60,7 +60,7 @@ export const UserCard = ({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          px: size === "large" ? 2 : 1,
+          px: size === "large" ? 1.5 : 1,
           py: size === "large" ? 2 : 1,
           overflow: "hidden",
         }}
@@ -79,6 +79,7 @@ export const UserCard = ({
             address={id}
             size={size === "large" ? 54 : 36}
             loading={loading}
+            sx={{ flexShrink: 0 }}
           />
 
           {/* Name */}
@@ -91,6 +92,7 @@ export const UserCard = ({
                 variant="body2"
                 sx={{
                   fontWeight: 700,
+                  lineHeight: 1.2,
                   color: "text.primary",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -122,9 +124,14 @@ export const UserCard = ({
               variant="body2"
               sx={{
                 whiteSpace: "pre-wrap",
-                px: 1,
+                overflowWrap: "anywhere",
+                textAlign: "center",
+                px: 0.5,
+                width: "100%",
+                fontSize: (theme) => theme.typography.pxToRem(12),
+                lineHeight: 1.4,
                 color: "text.primary",
-                opacity: 0.6,
+                opacity: 0.7,
               }}
             >
               {loading ? <Skeleton variant="text" width={150} /> : bio}

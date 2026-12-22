@@ -24,7 +24,14 @@ export function CommunityActivityRow({ event }: CommunityActivityRowProps) {
       direction="row"
       spacing={2}
       alignItems="center"
-      sx={{ py: 1.5 }}
+      sx={{
+        px: 2,
+        py: 1.25,
+        minHeight: 40,
+        width: "100%",
+        borderRadius: "8px",
+        backgroundColor: "background.paperDark",
+      }}
       data-testid="community-activity-row"
       data-activity-type={event.__typename}
     >

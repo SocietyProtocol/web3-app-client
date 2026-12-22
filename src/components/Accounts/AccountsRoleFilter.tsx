@@ -49,7 +49,7 @@ export const AccountsRoleFilter = ({
       value={value}
       onChange={(_, next: AccountRole[]) => onChange(next ?? [])}
       aria-label="Filter by account role"
-      sx={{ flexWrap: "wrap", gap: 2 }}
+      sx={{ flexWrap: "wrap", gap: 1.5 }}
     >
       {ALL_ACCOUNT_ROLES.map((filter) => {
         const Icon = FILTER_ICONS[filter];

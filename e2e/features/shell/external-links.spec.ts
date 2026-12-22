@@ -4,38 +4,28 @@ import { expect, test } from "../../fixtures";
 import { ShellNavigationPage } from "../../support/pages/shell-navigation";
 
 /**
- * The Society Protocol links in the top bar (in the drawer below 900px) and
- * the docs banner at the bottom of the sidebar.
+ * The Society Protocol links in the footer (matching Figma 195:1449) and in
+ * the mobile drawer below 900px. Header SocialLinks and sidebar DocsBanner
+ * were removed to match Figma; Docs now lives in the Footer APP column.
  */
 
-/** Every link the design has, in its order. */
 const ALL_LINKS = [
-  { id: "website", name: "Society Protocol website", href: "https://societyprotocol.io", label: "Website" },
-  { id: "forum", name: "Forum", href: "https://forum.societyprotocol.io", label: "Forum" },
+  { id: "website", name: "Society Protocol website", href: URLS.WEBSITE, label: "Website" },
+  { id: "forum", name: "Forum", href: URLS.FORUM, label: "Forum" },
   { id: "youtube", name: "YouTube", href: URLS.YOUTUBE },
-  { id: "discord", name: "Discord", href: "https://discord.com/invite/fpk7eH7aWQ" },
-  { id: "x", name: "X", href: "https://x.com/ProtocolSociety" },
+  { id: "discord", name: "Discord", href: URLS.DISCORD },
+  { id: "x", name: "X", href: URLS.TWITTER },
 ] as const;
 
-/**
- * The links the app shows: YouTube is left out while its URL is null in
- * src/consts/urls.ts (the channel URL has not been supplied yet).
- */
 const LINKS = ALL_LINKS.filter((link) => link.href !== null);
-
 const NEW_TAB = " (opens in a new tab)";
-const DOCS_URL = "https://docs.societyprotocol.io";
-
-/** The design's "selected" fill: the theme's action.selected (white at 4.7%). */
-const SELECTED_FILL = "rgba(255, 255, 255, 0.047)";
-/** The outline colour of the links, brand.outline #F1EDE4. */
-const OUTLINE = "rgb(241, 237, 228)";
+const DOCS_URL = URLS.DOCS;
 
 /** The widest name a profile may have (src/validation/account.ts: 100 characters), with no break in it. */
 const LONG_NAME = `A14 ${"W".repeat(96)}`;
 
-/** Checks what every link must carry, in the group that is on screen. */
-async function expectAllLinks(nav: ShellNavigationPage) {
+/** Checks what every drawer link must carry. */
+async function expectAllDrawerLinks(nav: ShellNavigationPage) {
   for (const link of LINKS) {
     const anchor = nav.socialLink(link.id);
     await expect(anchor).toBeVisible();
@@ -52,108 +42,63 @@ function headerFits(page: Page): Promise<boolean> {
   return page.getByRole("banner").evaluate((header) => header.scrollWidth <= header.clientWidth);
 }
 
-/** The left and right edges of an element on screen. */
 async function edges(locator: Locator): Promise<{ left: number; right: number }> {
   const box = await locator.boundingBox();
   expect(box, "element is on screen").not.toBeNull();
   return { left: box!.x, right: box!.x + box!.width };
 }
 
-/** Moves the keyboard focus forward until `target` has it. */
-async function tabTo(page: Page, target: Locator) {
-  for (let i = 0; i < 15; i++) {
-    await page.keyboard.press("Tab");
-    if (await target.evaluate((el) => el === document.activeElement)) return;
-  }
-  throw new Error("Tab never reached the element");
-}
-
 test.describe("external links", () => {
   test(
-    "A12: the header links to the website, forum, Discord and X (YouTube once its URL is set), in that order, in a new tab",
+    "A12: the footer renders a semantic landmark with APP links, HELP Contact Support, and social icons in order",
     { tag: ["@smoke"] },
     async ({ page }) => {
       const nav = new ShellNavigationPage(page);
       await page.goto("/");
       await expect(nav.homeHeading).toBeVisible();
 
-      await expect(nav.headerSocialLinks).toBeVisible();
-      await expect(nav.socialLinks).toHaveCount(1);
-      const anchors = nav.socialLinks.getByRole("link");
+      // Header has no duplicated SocialLinks; Sidebar has no DocsBanner.
+      await expect(nav.headerSocialLinks).toHaveCount(0);
+      await expect(nav.docsBanner).toHaveCount(0);
+      await expect(nav.sidebarItems).toHaveCount(8);
+
+      // Semantic <footer> landmark.
+      const footer = page.getByRole("contentinfo");
+      await expect(footer).toBeVisible();
+      await expect(footer).toHaveAttribute("data-testid", "shell-footer");
+
+      // APP column links (Home, Badges, Communities, Docs).
+      await expect(footer.getByRole("heading", { name: "APP", exact: true })).toBeVisible();
+      await expect(footer.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("href", "/");
+      await expect(footer.getByRole("link", { name: "Badges", exact: true })).toHaveAttribute("href", "/badges");
+      await expect(footer.getByRole("link", { name: "Communities", exact: true })).toHaveAttribute(
+        "href",
+        "/communities",
+      );
+      const docs = footer.getByRole("link", { name: `Docs${NEW_TAB}`, exact: true });
+      await expect(docs).toHaveAttribute("href", DOCS_URL);
+      await expect(docs).toHaveAttribute("target", "_blank");
+      await expect(docs).toHaveAttribute("rel", /noopener/);
+
+      // HELP column Contact Support link.
+      await expect(footer.getByRole("heading", { name: "HELP", exact: true })).toBeVisible();
+      const support = footer.getByRole("link", { name: `Contact Support${NEW_TAB}`, exact: true });
+      await expect(support).toHaveAttribute("href", URLS.DISCORD);
+      await expect(support).toHaveAttribute("target", "_blank");
+      await expect(support).toHaveAttribute("rel", /noopener/);
+
+      // Social icons row in order.
+      const anchors = nav.footerSocialLinks.getByRole("link");
       await expect(anchors).toHaveCount(LINKS.length);
       for (const [index, link] of LINKS.entries()) {
-        await expect(anchors.nth(index)).toHaveAttribute("data-testid", `shell-social-link-${link.id}`);
-      }
-      await expectAllLinks(nav);
-
-      // The pills show their label; the circles only a glyph.
-      for (const link of LINKS) {
-        if ("label" in link) await expect(nav.socialLink(link.id)).toHaveText(link.label);
-        else await expect(nav.socialLink(link.id)).toHaveText("");
-      }
-    },
-  );
-
-  test(
-    "A13: keyboard focus and hover give a link the selected fill and focus an outline; no link claims to be the current page",
-    { tag: ["@core"] },
-    async ({ page }) => {
-      const nav = new ShellNavigationPage(page);
-      await page.goto("/");
-      await expect(nav.homeHeading).toBeVisible();
-
-      const website = nav.socialLink("website");
-      const websitePill = website.getByTestId("shell-social-pill");
-      const discord = nav.socialLink("discord");
-      const discordCircle = discord.getByTestId("shell-social-circle");
-
-      // At rest: no fill.
-      await expect(websitePill).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(discordCircle).toHaveCSS("box-shadow", "none");
-
-      // Keyboard focus: the selected fill and a visible outline.
-      await tabTo(page, website);
-      await expect(website).toBeFocused();
-      await expect(websitePill).toHaveCSS("background-color", SELECTED_FILL);
-      await expect(website).toHaveCSS("outline-style", "solid");
-      await expect(website).toHaveCSS("outline-width", "2px");
-      await expect(website).toHaveCSS("outline-color", OUTLINE);
-
-      // Focus moves on: the fill goes with it.
-      await page.keyboard.press("Tab");
-      await expect(website).not.toBeFocused();
-      await expect(websitePill).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-
-      // Hover on a circle: the same fill, laid over its opaque background.
-      await discord.hover();
-      await expect(discordCircle).toHaveCSS("box-shadow", new RegExp(`^${SELECTED_FILL.replace(/[().]/g, "\\$&")} .*inset$`));
-
-      // An external link is never "where the user is".
-      for (const anchor of await nav.socialLinks.getByRole("link").all()) {
+        const anchor = anchors.nth(index);
+        await expect(anchor).toHaveAttribute("data-testid", `footer-social-link-${link.id}`);
+        await expect(anchor).toHaveAttribute("href", link.href!);
+        await expect(anchor).toHaveAttribute("target", "_blank");
+        await expect(anchor).toHaveAttribute("rel", /noopener/);
+        await expect(anchor).toHaveAccessibleName(`${link.name}${NEW_TAB}`);
         await expect(anchor).not.toHaveAttribute("aria-current");
       }
-    },
-  );
-
-  test(
-    "A14: from 900 to 1199px the header shows compact links, a circle names itself on hover",
-    { tag: ["@core"] },
-    async ({ page }) => {
-      const nav = new ShellNavigationPage(page);
-      await page.setViewportSize({ width: 1024, height: 768 });
-      await page.goto("/");
-      await expect(nav.homeHeading).toBeVisible();
-
-      await expect(nav.headerSocialLinks).toBeVisible();
-      await expectAllLinks(nav);
-      // Compact: 40px circles instead of 48.
-      await expect.poll(async () => (await nav.socialLink("discord").boundingBox())?.width).toBe(40);
-
-      await nav.socialLink("discord").hover();
-      await expect(page.getByRole("tooltip").filter({ hasText: "Discord" })).toBeVisible();
-
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await expect.poll(async () => (await nav.socialLink("discord").boundingBox())?.width).toBe(48);
     },
   );
 
@@ -171,19 +116,13 @@ test.describe("external links", () => {
 
       for (const width of [900, 1024, 1199, 1200]) {
         await page.setViewportSize({ width, height: 900 });
-        await expect(nav.headerSocialLinks).toBeVisible();
-        await expectAllLinks(nav);
+        await expect(nav.headerSocialLinks).toHaveCount(0);
         await expect.poll(() => headerFits(page), `header fits at ${width}px`).toBe(true);
 
-        // Logo, links and account button side by side, all on screen.
         const logo = await edges(nav.headerLogoLink);
-        const links = await edges(nav.headerSocialLinks);
         const account = await edges(pages.shell.accountButton);
-        expect(links.left, `links clear the logo at ${width}px`).toBeGreaterThanOrEqual(logo.right);
-        expect(account.left, `account button clears the links at ${width}px`).toBeGreaterThanOrEqual(links.right);
+        expect(account.left, `account button clears the logo at ${width}px`).toBeGreaterThanOrEqual(logo.right);
         expect(account.right, `account button on screen at ${width}px`).toBeLessThanOrEqual(width);
-
-        // The name is cut short, not the layout.
         expect(
           await name.evaluate((el) => el.scrollWidth > el.clientWidth),
           `name is truncated at ${width}px`,
@@ -200,21 +139,20 @@ test.describe("external links", () => {
       test.use({ viewport });
 
       test(
-        `A14: at ${viewport.width}px the links leave the header for the drawer`,
+        `A14: at ${viewport.width}px the mobile drawer shows the social links`,
         { tag: ["@core"] },
         async ({ page, pages }) => {
           const nav = new ShellNavigationPage(page);
           await page.goto("/");
           await expect(nav.homeHeading).toBeVisible();
 
-          await expect(nav.headerSocialLinks).toBeHidden();
+          await expect(nav.headerSocialLinks).toHaveCount(0);
           await expect(nav.socialLinks).toHaveCount(0);
           await expect.poll(() => headerFits(page), "header fits").toBe(true);
 
           await pages.shell.menuButton.click();
           await expect(nav.socialLinks).toHaveCount(1);
-          await expectAllLinks(nav);
-          // Pills on one row, circles on the next.
+          await expectAllDrawerLinks(nav);
           const website = await nav.socialLink("website").boundingBox();
           const discord = await nav.socialLink("discord").boundingBox();
           const x = await nav.socialLink("x").boundingBox();
@@ -224,7 +162,7 @@ test.describe("external links", () => {
       );
 
       test(
-        `A14: at ${viewport.width}px a connected member's longest name fits the header, and the drawer's links fit the drawer`,
+        `A14: at ${viewport.width}px a connected member's longest name fits the header`,
         { tag: ["@core"] },
         async ({ page, pages, persona }) => {
           await persona("member", { name: LONG_NAME });
@@ -233,96 +171,38 @@ test.describe("external links", () => {
           await pages.shell.connect();
           await expect(pages.shell.accountButton.getByTitle(LONG_NAME)).toBeVisible();
 
-          await expect(nav.headerSocialLinks).toBeHidden();
+          await expect(nav.headerSocialLinks).toHaveCount(0);
           await expect.poll(() => headerFits(page), "header fits").toBe(true);
           const account = await edges(pages.shell.accountButton);
           expect(account.right, "account button on screen").toBeLessThanOrEqual(viewport.width);
           expect(account.left, "account button clears the logo").toBeGreaterThanOrEqual(
             (await edges(nav.headerLogoLink)).right,
           );
-
-          await pages.shell.menuButton.click();
-          await expect(nav.socialLinks).toHaveCount(1);
-          await expect(nav.docsBanner).toBeVisible();
-          // The banner spans the drawer's content; every link stays inside it.
-          // Polled: the drawer slides in, so each measurement must be taken
-          // once it is in place.
-          await expect
-            .poll(async () => {
-              const outside: string[] = [];
-              const banner = await edges(nav.docsBanner);
-              if (banner.left < 0 || banner.right > Math.min(viewport.width, 312)) outside.push("docs banner");
-              for (const link of LINKS) {
-                const box = await edges(nav.socialLink(link.id));
-                if (box.left < banner.left - 1 || box.right > banner.right + 1) outside.push(link.id);
-              }
-              return outside;
-            }, "links outside the drawer's content")
-            .toEqual([]);
         },
       );
     });
   }
 
   test(
-    "A15: the docs banner sits under the last nav item, collapses to a tile and opens the docs in a new tab",
+    "A15: the Docs link in the footer opens the docs in a new tab",
     { tag: ["@core"] },
     async ({ page, context }) => {
       const nav = new ShellNavigationPage(page);
       await page.goto("/");
       await expect(nav.homeHeading).toBeVisible();
+      await expect(nav.docsBanner).toHaveCount(0);
 
-      await expect(nav.docsBanner).toHaveCount(1);
-      await expect(nav.docsBanner).toHaveAttribute("href", DOCS_URL);
-      await expect(nav.docsBanner).toHaveAttribute("target", "_blank");
-      await expect(nav.docsBanner).toHaveAttribute("rel", /noopener/);
-      await expect(nav.docsBanner).toHaveAccessibleName(`Documentation${NEW_TAB}`);
-      await expect(nav.docsBanner.getByTestId("shell-docs-banner-label")).toHaveText("Documentation");
-      // Not a navigation entry: the sidebar still lists its eight.
-      await expect(nav.sidebarItems).toHaveCount(8);
-
-      // Below the last entry, above the Collapse button.
-      const lastItem = await nav.sidebarItem("Auction").boundingBox();
-      const banner = await nav.docsBanner.boundingBox();
-      const collapse = await nav.collapseButton.boundingBox();
-      expect(banner!.y).toBeGreaterThanOrEqual(lastItem!.y + lastItem!.height);
-      expect(collapse!.y).toBeGreaterThanOrEqual(banner!.y + banner!.height);
-
-      // Collapsed: a tile that names itself on hover.
-      await nav.collapseButton.click();
-      await expect(nav.expandButton).toBeVisible();
-      await expect.poll(async () => (await nav.docsBanner.boundingBox())?.width).toBeLessThan(86);
-      await nav.docsBanner.hover();
-      await expect(page.getByRole("tooltip").filter({ hasText: "Documentation" })).toBeVisible();
-
-      // A click opens the docs in a new tab and leaves the app where it was.
+      const docs = nav.footer.getByRole("link", { name: `Docs${NEW_TAB}`, exact: true });
+      await expect(docs).toHaveAttribute("href", DOCS_URL);
       await context.route(`${DOCS_URL}/**`, (route) =>
         route.fulfill({ status: 200, contentType: "text/html", body: "<title>docs</title>docs" }),
       );
       const popupPromise = page.waitForEvent("popup");
-      await nav.docsBanner.click();
+      await docs.click();
       const popup = await popupPromise;
       await expect(popup).toHaveURL((url) => url.origin === DOCS_URL);
       await popup.close();
       await expect(page).toHaveURL((url) => url.pathname === "/");
-      await expect(nav.homeHeading).toBeVisible();
     },
   );
-
-  test.describe("on a phone", () => {
-    test.use({ viewport: { width: 390, height: 844 } });
-
-    test("A15: the docs banner is in the drawer", { tag: ["@core"] }, async ({ page, pages }) => {
-      const nav = new ShellNavigationPage(page);
-      await page.goto("/");
-      await expect(nav.homeHeading).toBeVisible();
-      await expect(nav.docsBanner).toHaveCount(0);
-
-      await pages.shell.menuButton.click();
-      await expect(nav.docsBanner).toBeVisible();
-      await expect(nav.docsBanner).toHaveAttribute("href", DOCS_URL);
-      await expect(nav.docsBanner).toHaveAttribute("target", "_blank");
-      await expect(nav.docsBanner.getByTestId("shell-docs-banner-label")).toHaveText("Documentation");
-    });
-  });
 });

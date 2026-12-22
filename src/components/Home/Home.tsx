@@ -3,14 +3,18 @@
 import {
   Box,
   Button,
+  ButtonBase,
+  Collapse,
   Link as MuiLink,
   Stack,
   Typography,
 } from "@mui/material";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import NorthEastIcon from "@mui/icons-material/NorthEast";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useAccount } from "wagmi";
 import { useProfileId } from "@/data/users/useProfileId";
 import { useCheckWrongNetwork } from "@/hooks/useCheckWrongNetwork";
@@ -27,7 +31,7 @@ const LEARN_MORE_URL =
   "https://societyprotocol.io/articles/how-we-are-building-society-protocol/";
 
 const CardIcon = ({ src, alt }: { src: string; alt: string }) => (
-  <Image src={src} alt={alt} width={24} height={24} />
+  <Image src={src} alt={alt} width={20} height={20} />
 );
 
 export const Home = () => {
@@ -36,6 +40,7 @@ export const Home = () => {
   const { isConnected, address } = useAccount();
   const { isWrongNetwork } = useCheckWrongNetwork();
   const { data: profileId, isLoading: profileLoading } = useProfileId(address);
+  const [whatIsThisOpen, setWhatIsThisOpen] = useState(true);
 
   const needsAccountSetup =
     wagmiReady &&
@@ -56,7 +61,7 @@ export const Home = () => {
     <ConnectButton variant="contained" fullWidth />
   ) : needsAccountSetup ? (
     <Button variant="contained" fullWidth onClick={handleClaimAccount}>
-      Claim your account
+      Claim Your Account
     </Button>
   ) : (
     <Button
@@ -68,17 +73,21 @@ export const Home = () => {
     </Button>
   );
 
+  const heroVideoUrl = env.heroVideoUrl;
+  const hasHeroVideo = Boolean(heroVideoUrl);
+
   return (
     <Box sx={{ pt: { xs: 6, md: 8 } }}>
       <Typography
         variant="h4"
         component="h1"
         sx={{
-          color: "primary.main",
-          fontSize: { xs: "2rem", sm: "2.5rem", md: "3rem" },
-          lineHeight: 1.1,
-          maxWidth: 980,
-          mb: { xs: 4, md: 6 },
+          color: "text.primary",
+          fontFamily: "var(--font-space-grotesk), sans-serif",
+          fontWeight: 400,
+          fontSize: { xs: "1.75rem", sm: "2.125rem", md: "2.375rem" },
+          lineHeight: 1.15,
+          mb: { xs: 4, md: "44px" },
         }}
       >
         Your permanent place in the Society Protocol movement.
@@ -89,90 +98,129 @@ export const Home = () => {
           display: "grid",
           gridTemplateColumns: {
             xs: "1fr",
-            md: "minmax(0, 1fr) minmax(0, 1fr)",
+            md: hasHeroVideo
+              ? "minmax(0, 529fr) minmax(0, 520fr)"
+              : "minmax(0, 454fr) minmax(0, 520fr)",
           },
-          gap: { xs: 4, md: 6 },
+          gap: 3,
           alignItems: "start",
-          mb: { xs: 6, md: 8 },
+          mb: { xs: 4, md: "33px" },
         }}
       >
-        {env.heroVideoUrl ? (
-          <HeroVideoCard videoUrl={env.heroVideoUrl} />
+        {heroVideoUrl ? (
+          <HeroVideoCard videoUrl={heroVideoUrl} />
         ) : (
-          <WelcomeCard />
+          <WelcomeCard learnMoreUrl={LEARN_MORE_URL} />
         )}
 
-        <Stack spacing={2.5} sx={{ pt: { md: 1 } }}>
-          <Typography
+        <Box sx={{ py: { xs: 1, md: 3 } }}>
+          <ButtonBase
+            onClick={() => setWhatIsThisOpen((prev) => !prev)}
+            aria-expanded={whatIsThisOpen}
+            aria-controls="what-is-this-panel"
             sx={{
-              color: "primary.main",
-              fontFamily:
-                "var(--font-pptelegraf), var(--font-space-grotesk), sans-serif",
-              fontSize: "0.8125rem",
-              letterSpacing: "0.15em",
-              textTransform: "uppercase",
-            }}
-          >
-            What is this?
-          </Typography>
-          <Typography
-            sx={{
-              color: "primary.main",
-              fontSize: "1.0625rem",
-              lineHeight: 1.6,
-            }}
-          >
-            The Web3 Outpost is the first step.
-          </Typography>
-          <Typography
-            sx={{
-              color: "text.tertiary",
-              fontSize: "1rem",
-              lineHeight: 1.7,
-            }}
-          >
-            Society Protocol is a long-term project — a new foundation for how
-            humans coordinate, govern, and build together. It will take years to
-            build. The people who show up now are the ones who will have shaped
-            it.
-          </Typography>
-          <Typography
-            sx={{
-              color: "text.tertiary",
-              fontSize: "1rem",
-              lineHeight: 1.7,
-            }}
-          >
-            This app is your entry point. Create an account, earn badges, and
-            stake your place in the movement — before the world catches on.
-          </Typography>
-          <Box
-            component={Link}
-            href={LEARN_MORE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            sx={{
-              display: "inline-flex",
+              width: "100%",
+              display: "flex",
               alignItems: "center",
-              gap: 0.75,
-              mt: { xs: 1, md: 1.5 },
-              color: "primary.main",
-              textDecoration: "none",
-              fontFamily:
-                "var(--font-pptelegraf), var(--font-space-grotesk), sans-serif",
-              fontSize: { xs: "0.8125rem", md: "0.875rem" },
-              letterSpacing: "0.15em",
-              textTransform: "uppercase",
-              width: "fit-content",
-              "&:hover": {
-                opacity: 0.8,
-              },
+              justifyContent: "space-between",
+              gap: 3,
+              textAlign: "left",
+              borderRadius: 1,
             }}
           >
-            Learn about Society Protocol
-            <NorthEastIcon sx={{ fontSize: { xs: 16, md: 18 } }} />
-          </Box>
-        </Stack>
+            <Typography
+              sx={{
+                color: "primary.100",
+                fontFamily: "var(--font-space-grotesk), sans-serif",
+                fontWeight: 700,
+                fontSize: "1.125rem",
+                lineHeight: "24px",
+                textTransform: "uppercase",
+              }}
+            >
+              What is this?
+            </Typography>
+            <ChevronRightIcon
+              sx={{
+                width: 24,
+                height: 24,
+                fontSize: "1.5rem",
+                color: "common.white",
+                flexShrink: 0,
+                transform: whatIsThisOpen ? "rotate(90deg)" : "rotate(0deg)",
+                transition: "transform 0.2s ease",
+              }}
+            />
+          </ButtonBase>
+
+          <Collapse in={whatIsThisOpen} id="what-is-this-panel">
+            <Stack spacing={2} sx={{ pt: "10px" }}>
+              <Typography
+                sx={{
+                  color: "text.primary",
+                  fontFamily: "var(--font-inter), sans-serif",
+                  fontSize: "0.875rem",
+                  lineHeight: "20px",
+                }}
+              >
+                The Web3 Outpost is the first step.
+              </Typography>
+              <Typography
+                sx={{
+                  color: "text.primary",
+                  fontFamily: "var(--font-inter), sans-serif",
+                  fontSize: "0.875rem",
+                  lineHeight: "20px",
+                }}
+              >
+                Society Protocol is a long-term project — a new foundation for
+                how humans coordinate, govern, and build together. It will take
+                years to build. The people who show up now are the ones who will
+                have shaped it.
+              </Typography>
+              <Typography
+                sx={{
+                  color: "text.primary",
+                  fontFamily: "var(--font-inter), sans-serif",
+                  fontSize: "0.875rem",
+                  lineHeight: "20px",
+                }}
+              >
+                This app is your entry point. Create an account, earn badges,
+                and stake your place in the movement — before the world catches
+                on.
+              </Typography>
+
+              {hasHeroVideo && (
+                <Box
+                  component={Link}
+                  href={LEARN_MORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 0.5,
+                    color: "primary.main",
+                    textDecoration: "none",
+                    fontFamily: "var(--font-space-grotesk), sans-serif",
+                    fontWeight: 400,
+                    fontSize: "0.75rem",
+                    lineHeight: "24px",
+                    letterSpacing: "normal",
+                    width: "fit-content",
+                    "&:hover": {
+                      opacity: 0.8,
+                    },
+                  }}
+                >
+                  Learn About Society Protocol
+                  <NorthEastIcon sx={{ fontSize: 14 }} />
+                </Box>
+              )}
+            </Stack>
+          </Collapse>
+        </Box>
       </Box>
 
       <Box
@@ -183,7 +231,7 @@ export const Home = () => {
             sm: "repeat(2, minmax(0, 1fr))",
             lg: "repeat(3, minmax(0, 1fr))",
           },
-          gap: { xs: 2.5, md: 3 },
+          gap: { xs: 2.5, md: "33px" },
         }}
       >
         <FeatureCard
@@ -194,22 +242,18 @@ export const Home = () => {
           actions={identityActions}
         >
           {needsConnect && (
-            <Stack
-              direction="row"
-              alignItems="center"
-              spacing={1.25}
-              sx={{ mt: 1.5 }}
-            >
+            <Stack direction="row" alignItems="center" spacing={1.75}>
               <Image
                 src="/icons/metamask.svg"
                 alt="MetaMask"
-                width={24}
-                height={24}
+                width={26}
+                height={26}
               />
               <Typography
                 sx={{
-                  color: "text.tertiary",
-                  fontSize: "0.8125rem",
+                  color: "text.secondary",
+                  fontFamily: "var(--font-inter), sans-serif",
+                  fontSize: "0.75rem",
                   lineHeight: 1.4,
                 }}
               >
@@ -272,7 +316,7 @@ export const Home = () => {
               fullWidth
               onClick={() => router.push("/governance")}
             >
-              GOVERNANCE
+              Snapshot
             </Button>
           }
         />

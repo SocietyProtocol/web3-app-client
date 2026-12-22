@@ -30,12 +30,13 @@ const StyledCommunityCard = styled(Paper, {
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
-  gap: theme.spacing(1.5),
-  padding: theme.spacing(1.5),
+  gap: theme.spacing(1),
+  padding: theme.spacing(1.25),
   borderRadius: 8,
   boxShadow: "none",
   width: "100%",
-  minWidth: 240,
+  minWidth: 200,
+  minHeight: 200,
   background: theme.palette.background.page,
   border: `1px solid ${theme.palette.border.card}`,
 
@@ -132,11 +133,14 @@ export const CommunityCard = ({
           sx={{ flexShrink: 0 }}
         />
       ) : (
-        <OptionalLink href={readonly ? undefined : `/communities/${id}`}>
+        <OptionalLink
+          href={readonly ? undefined : `/communities/${id}`}
+          style={{ display: "flex", flexShrink: 0 }}
+        >
           <Avatar
             src={resolveImageSrc(imageUrl) ?? "/images/community.png"}
             alt={name}
-            sx={{ width: 52, height: 52 }}
+            sx={{ width: 52, height: 52, flexShrink: 0 }}
             slotProps={{
               img: {
                 referrerPolicy: "no-referrer",
@@ -159,10 +163,15 @@ export const CommunityCard = ({
           href={readonly ? undefined : `/communities/${id}`}
           style={{
             textAlign: "center",
-            maxWidth: "180px",
+            width: "100%",
+            maxWidth: "184px",
+            minHeight: 34,
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
             overflow: "hidden",
             textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
+            whiteSpace: "normal",
           }}
         >
           <Typography
@@ -170,6 +179,7 @@ export const CommunityCard = ({
             sx={{
               fontWeight: 700,
               fontSize: (theme) => theme.typography.pxToRem(14),
+              lineHeight: 1.2,
               color: "inherit",
               textAlign: "center",
             }}

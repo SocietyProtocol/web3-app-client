@@ -37,16 +37,14 @@ export const TierCard = ({
       sx={{
         flex: 1,
         bgcolor: (theme) =>
-          selected
-            ? theme.palette.background.paperDark
-            : theme.palette.background.paper,
-        border: "1px solid",
+          selected ? alpha(theme.palette.background.highContrast, 0.28) : "transparent",
+        border: "2px solid",
         borderColor: (theme) =>
           selected
-            ? theme.palette.success.light
-            : alpha(theme.palette.primary.main, 0.1),
+            ? theme.palette.success.contrastText
+            : alpha(theme.palette.primary.main, 0.12),
         borderRadius: 3,
-        transition: "border-color, background-color 0.2s",
+        transition: "border-color 0.2s, background-color 0.2s",
       }}
     >
       <CardActionArea
@@ -88,22 +86,19 @@ export const TierCard = ({
             />
           )}
 
-          <Stack spacing={0.5} sx={{ width: "100%" }}>
-            <Box sx={{ display: "flex", gap: 0.75, overflow: "hidden" }}>
-              <Typography
-                variant="caption"
-                color="primary.main"
-                sx={{
-                  lineHeight: 1.25,
-                  flexShrink: 0,
-                  fontSize: "11px",
-                  maxWidth: "100%",
-                }}
-              >
-                {description}
-              </Typography>
-            </Box>
-          </Stack>
+          <Box sx={{ width: "100%" }}>
+            <Typography
+              variant="caption"
+              color="primary.main"
+              component="p"
+              sx={{
+                lineHeight: 1.35,
+                fontSize: "11px",
+              }}
+            >
+              {description}
+            </Typography>
+          </Box>
         </Stack>
       </CardActionArea>
     </Card>

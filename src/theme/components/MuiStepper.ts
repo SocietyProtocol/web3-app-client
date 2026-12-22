@@ -5,25 +5,42 @@ export const MuiStepper: Components<
 >["MuiStepper"] = {
   styleOverrides: {
     root: ({ theme }) => ({
-      "& .MuiStepLabel-label": {
-        fontSize: "0.875rem",
-        fontWeight: 600,
-        textTransform: "uppercase",
-        letterSpacing: "0.05em",
-        color: theme.palette.text.disabled,
-        "&.Mui-completed": {
-          color: theme.palette.text.secondary,
-          fontWeight: 600,
+      "& .MuiStepIcon-root": {
+        width: 24,
+        height: 24,
+        color: "#2c2c2c",
+        "& .MuiStepIcon-text": {
+          fontFamily: "var(--font-inter), sans-serif",
+          fontSize: theme.typography.pxToRem(16),
+          fontWeight: 400,
+          fill: "#dadada",
         },
         "&.Mui-active": {
-          fontWeight: 700,
+          color: theme.palette.primary.main,
+          "& .MuiStepIcon-text": {
+            fontFamily: "var(--font-space-grotesk), sans-serif",
+            fill: theme.palette.background.highContrast,
+          },
+        },
+        "&.Mui-completed": {
+          color: theme.palette.primary.main,
+        },
+      },
+      "& .MuiStepLabel-label": {
+        fontFamily: "var(--font-space-grotesk), sans-serif",
+        fontSize: theme.typography.pxToRem(16),
+        lineHeight: "20px",
+        fontWeight: 400,
+        textTransform: "none",
+        letterSpacing: "normal",
+        color: "#878787",
+        "&.Mui-completed": {
+          color: theme.palette.text.primary,
+          fontWeight: 400,
+        },
+        "&.Mui-active": {
+          fontWeight: 400,
           color: `${theme.palette.primary.main} !important`,
-        },
-        [theme.breakpoints.up("sm")]: {
-          fontSize: "1rem",
-        },
-        [theme.breakpoints.up("md")]: {
-          fontSize: "1.125rem",
         },
       },
     }),

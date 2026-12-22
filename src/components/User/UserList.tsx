@@ -4,14 +4,18 @@ import { Skeleton, SxProps, Theme } from "@mui/material";
 import { truncateAddress } from "@/utils/string";
 import { Hex } from "viem";
 import { UserCard } from "../User/UserCard";
-import { UsersModal } from "./UsersModal";
+import { UsersModal, type UsersModalSortOption } from "./UsersModal";
 import { ReactNode, useState } from "react";
 import { User } from "../../../.graphclient";
 import { mergeSx } from "@/utils/sx";
 import { CardRow } from "../Cards/CardRow";
 
 export interface UserListProps {
-  users: Array<Pick<User, "id" | "name" | "imageUrl" | "bio">>;
+  users: Array<
+    Pick<User, "id" | "name" | "imageUrl" | "bio"> & {
+      createdAt?: number | string | null;
+    }
+  >;
   loading?: boolean;
   title: ReactNode;
   modalTitle?: ReactNode;
@@ -27,6 +31,14 @@ export interface UserListProps {
    * `${testId}-modal`.
    */
   testId?: string;
+  /** Shows a search input inside the View All modal. */
+  enableSearch?: boolean;
+  /** Shows a sort dropdown (`newest` / `name`) inside the View All modal. */
+  enableSort?: boolean;
+  /** Optional custom placeholder for the search input inside the View All modal. */
+  searchPlaceholder?: string;
+  /** Initial sort order inside the View All modal when `enableSort` is true. */
+  defaultSort?: UsersModalSortOption;
 }
 
 export const UserList = ({
@@ -40,6 +52,10 @@ export const UserList = ({
   sx,
   renderUserExtra,
   testId,
+  enableSearch,
+  enableSort,
+  searchPlaceholder,
+  defaultSort,
 }: UserListProps) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -110,6 +126,10 @@ export const UserList = ({
         link
         renderUserExtra={renderUserExtra}
         testId={testId}
+        enableSearch={enableSearch}
+        enableSort={enableSort}
+        searchPlaceholder={searchPlaceholder}
+        defaultSort={defaultSort}
       />
     </>
   );

@@ -14,33 +14,33 @@ export interface NavigationItem {
 export const navigationItems: NavigationItem[] = [
   {
     text: "Home",
-    icon: <Image src="/icons/home.svg" alt="Home" width={24} height={24} />,
+    icon: <Image src="/icons/home.svg" alt="Home" width={20} height={20} />,
     url: "/",
   },
   {
     text: "Profile",
     icon: (
-      <Image src="/icons/profile.svg" alt="Profile" width={24} height={24} />
+      <Image src="/icons/profile.svg" alt="Profile" width={20} height={20} />
     ),
     url: "/profile",
   },
   {
     text: "Accounts",
     icon: (
-      <Image src="/icons/accounts.svg" alt="Accounts" width={24} height={24} />
+      <Image src="/icons/accounts.svg" alt="Accounts" width={20} height={20} />
     ),
     url: "/accounts",
   },
   {
     text: "Badges",
-    icon: <Image src="/icons/badges.svg" alt="Badges" width={24} height={24} />,
+    icon: <Image src="/icons/badges.svg" alt="Badges" width={20} height={20} />,
     url: "/badges",
   },
 
   {
     text: "SPEC Token",
     icon: (
-      <Image src="/icons/spec.svg" alt="SPEC Token" width={24} height={24} />
+      <Image src="/icons/spec.svg" alt="SPEC Token" width={20} height={20} />
     ),
     url: "/spec-token",
   },
@@ -50,8 +50,8 @@ export const navigationItems: NavigationItem[] = [
       <Image
         src="/icons/governance.svg"
         alt="Governance"
-        width={24}
-        height={24}
+        width={20}
+        height={20}
       />
     ),
     url: "/governance",
@@ -62,8 +62,8 @@ export const navigationItems: NavigationItem[] = [
       <Image
         src="/icons/community.svg"
         alt="Communities"
-        width={24}
-        height={24}
+        width={20}
+        height={20}
       />
     ),
     url: "/communities",
@@ -71,10 +71,10 @@ export const navigationItems: NavigationItem[] = [
   {
     text: "Auction",
     icon: (
-      <Image src="/icons/auction.svg" alt="Auction" width={24} height={24} />
+      <Image src="/icons/auction.svg" alt="Auction" width={20} height={20} />
     ),
     url: "/auction",
-    badge: <AuctionStatus size="medium" />,
+    badge: <AuctionStatus size="small" />,
     showAuctionStatus: true,
   },
 ];

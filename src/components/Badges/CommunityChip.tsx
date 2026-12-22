@@ -1,5 +1,6 @@
 import { alpha, Stack, Typography } from "@mui/material";
 import { BadgeIcon } from "../icons/BadgeIcon";
+import { OFFICIAL_GOLD_MAIN } from "./officialGold";
 
 interface CommunityChipProps {
   size?: "small" | "medium";
@@ -30,9 +31,7 @@ export const CommunityChip = ({
           }),
           filter: (theme) =>
             `drop-shadow(0 0 1px ${alpha(
-              isOfficial
-                ? theme.palette.officialBlue.main
-                : theme.palette.success.main,
+              isOfficial ? OFFICIAL_GOLD_MAIN : theme.palette.success.main,
               0.8,
             )})`,
         }}

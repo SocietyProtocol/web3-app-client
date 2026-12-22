@@ -4,8 +4,7 @@ import { Suspense } from "react";
 
 export const metadata = {
   title: "Lock SPEC",
-  description:
-    "Lock your SPEC tokens to gain governance influence and community membership.",
+  description: "Lock your SPEC tokens for VIP community membership tiers.",
 };
 
 export default function LockSpecPage() {

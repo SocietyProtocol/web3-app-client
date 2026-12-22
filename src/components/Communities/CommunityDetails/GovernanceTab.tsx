@@ -9,7 +9,8 @@ export function GovernanceTab() {
     <Box sx={{ display: "flex", justifyContent: "center" }}>
       <BubbleBase
         sx={{
-          width: "500px",
+          width: "100%",
+          maxWidth: 441,
         }}
         actions={
           <Stack

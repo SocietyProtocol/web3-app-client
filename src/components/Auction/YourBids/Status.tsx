@@ -5,12 +5,13 @@ import { styled, Typography } from "@mui/material";
 export const Status = styled(Typography)<{
   status: "Placed" | "Pending" | "Cancelled";
 }>(({ theme, status }) => ({
-  fontSize: "14px",
-  fontWeight: 700,
+  fontSize: "12px",
+  fontWeight: 600,
+  lineHeight: 1,
   color:
     status === "Placed"
-      ? theme.palette.success.light
+      ? "#37ffdb"
       : status === "Pending"
-        ? theme.palette.warning.light
+        ? "#e8663d"
         : theme.palette.error.light,
 }));

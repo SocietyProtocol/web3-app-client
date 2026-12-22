@@ -63,7 +63,7 @@ export function CommunityActivities({ communityId }: CommunityActivitiesProps) {
   }
 
   return (
-    <Stack alignItems="flex-start">
+    <Stack alignItems="flex-start" spacing={1}>
       {events.map((event) => (
         <CommunityActivityRow key={event.id} event={event} />
       ))}

@@ -24,7 +24,7 @@ export const HeroVideo = () => {
         position: "relative",
         width: "100%",
         aspectRatio: { xs: "16 / 11", md: "16 / 9" },
-        borderRadius: { xs: 5, md: 6 },
+        borderRadius: "34px",
         overflow: "hidden",
         backgroundColor: "background.bubble",
         border: (theme) => `1px solid ${theme.palette.border.bubble}`,
@@ -64,8 +64,7 @@ export const HeroVideo = () => {
           <Typography
             sx={{
               color: "primary.main",
-              fontFamily:
-                "var(--font-pptelegraf), var(--font-space-grotesk), sans-serif",
+              fontFamily: "var(--font-space-grotesk), sans-serif",
               fontSize: { xs: "0.75rem", md: "0.8125rem" },
               letterSpacing: "0.15em",
               opacity: 0.85,

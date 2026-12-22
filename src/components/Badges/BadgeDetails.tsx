@@ -34,6 +34,7 @@ import {
 import { HolderAmountChip } from "./HolderAmountChip";
 import { badgeCreatorTag } from "./badgeCreator";
 import { useWagmiReady } from "@/atoms/wagmiReady";
+import { OFFICIAL_GOLD_BG, OFFICIAL_GOLD_TEXT } from "./officialGold";
 
 export interface BadgeDetailsProps {
   id: string;
@@ -113,17 +114,17 @@ export const BadgeDetails = ({
 
   return (
     <Stack
-      spacing={{ xs: 3, md: 4 }}
+      spacing={{ xs: 3, md: 3.5 }}
       sx={{
         py: { xs: 2, md: 3 },
         px: { xs: 2, sm: 0 },
         width: "100%",
-        alignItems: "center",
+        alignItems: { xs: "center", sm: "flex-start" },
         position: "relative",
       }}
     >
       {/* Badge Image */}
-      <Box sx={{ mt: { xs: 2, md: 5 } }}>
+      <Box sx={{ mt: { xs: 2, md: 3 } }}>
         {showLoader ? (
           <Skeleton
             variant="circular"
@@ -155,18 +156,22 @@ export const BadgeDetails = ({
       <Stack
         direction="row"
         alignItems="center"
-        justifyContent="center"
-        spacing={{ xs: 2, sm: 3, md: 4 }}
+        justifyContent={{ xs: "center", sm: "flex-start" }}
+        spacing={{ xs: 1, sm: 1.5 }}
         flexWrap="wrap"
-        sx={{ gap: { xs: 1, sm: 2 } }}
+        sx={{ gap: { xs: 1, sm: 1.5 } }}
       >
         <Chip
-          color={data?.badge?.isOfficial ? "officialBlue" : "default"}
+          color="default"
           label={`ID: #${id}`}
-          size="medium"
+          size="small"
           sx={{
-            height: { xs: 20, sm: 24 },
-            fontSize: { xs: "0.7rem", sm: "0.8125rem" },
+            height: { xs: 20, sm: 22 },
+            fontSize: { xs: "0.7rem", sm: "0.75rem" },
+            ...(data?.badge?.isOfficial && {
+              backgroundColor: OFFICIAL_GOLD_BG,
+              color: OFFICIAL_GOLD_TEXT,
+            }),
           }}
         />
 
@@ -189,11 +194,12 @@ export const BadgeDetails = ({
         component="h1"
         variant="h4"
         sx={{
-          fontSize: { xs: "1.5rem", sm: "2rem" },
-          fontWeight: 700,
+          fontSize: { xs: "1.5rem", sm: "2.0625rem" },
+          fontWeight: 400,
+          lineHeight: 1.15,
           color: "primary.main",
-          textAlign: "center",
-          px: 2,
+          textAlign: { xs: "center", sm: "left" },
+          px: { xs: 2, sm: 0 },
           wordBreak: "break-word",
           overflow: "hidden",
           textOverflow: "ellipsis",
@@ -201,7 +207,7 @@ export const BadgeDetails = ({
           maxWidth: {
             xs: "100%",
             sm: "80%",
-            md: 600,
+            md: 640,
             lg: 800,
             xl: 1000,
           },
@@ -215,9 +221,9 @@ export const BadgeDetails = ({
         variant="body1"
         color="text.secondary"
         sx={{
-          textAlign: "center",
-          px: 2,
-          maxWidth: { xs: "100%", sm: "80%", md: 600 },
+          textAlign: { xs: "center", sm: "left" },
+          px: { xs: 2, sm: 0 },
+          maxWidth: { xs: "100%", sm: 560 },
           wordBreak: "break-word",
           fontStyle: data?.badge?.description ? "normal" : "italic",
         }}
@@ -251,9 +257,9 @@ export const BadgeDetails = ({
       {/* Creator Handle and Manage Button */}
       <Stack
         direction={{ xs: "column", sm: "row" }}
-        spacing={{ xs: 2, sm: 5 }}
+        spacing={{ xs: 2, sm: 4 }}
         alignItems="center"
-        justifyContent="center"
+        justifyContent={{ xs: "center", sm: "flex-start" }}
         data-testid="badge-creator"
       >
         {creator && (
@@ -286,14 +292,10 @@ export const BadgeDetails = ({
 
       {/* Permissions */}
       <Stack
-        spacing={1}
+        spacing={1.5}
         sx={{
-          width: {
-            xs: "100%",
-            sm: "90%",
-            md: 560,
-          },
-          maxWidth: 560,
+          width: "100%",
+          maxWidth: 575,
         }}
       >
         <BadgePermissions
@@ -347,6 +349,8 @@ export const BadgeDetails = ({
         noUsersFoundText="No holders found"
         viewAllButtonText="View All Holders"
         andMoreText="And {count} more holders..."
+        enableSearch
+        enableSort
       />
     </Stack>
   );

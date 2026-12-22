@@ -1,4 +1,4 @@
-import { Button, Grid, Paper, Typography } from "@mui/material";
+import { Box, Button, Chip, Grid, Paper, Typography } from "@mui/material";
 import Link from "next/link";
 import NorthEastIcon from "@mui/icons-material/NorthEast";
 import { AddressDisplay } from "../AddressDisplay/AddressDisplay";
@@ -6,32 +6,41 @@ import { DataItem } from "./DataItem";
 import { CopyButton } from "../CopyButton/CopyButton";
 import { Address } from "viem";
 import { ReferredBy } from "./ReferredBy";
+import { ProtocolRole } from "../../../.graphclient";
+import { getRolePills } from "./rolePills";
 
 interface ProfileDataCardProps {
   address: Address;
   profileId?: string;
+  /** Optional protocol roles rendered as Figma pills once queried. */
+  protocolRoles?: readonly (ProtocolRole | string)[] | null;
   readonly?: boolean;
 }
 
 export const ProfileDataCard = ({
   address,
   profileId,
+  protocolRoles,
   readonly = false,
 }: ProfileDataCardProps) => {
+  const rolePills = getRolePills(protocolRoles);
+
   return (
     <Paper
       elevation={1}
       sx={{
         p: 2,
-        borderRadius: 2,
+        borderRadius: "8px",
         boxShadow: "none",
         flex: 1,
+        width: "100%",
+        minWidth: 0,
         overflow: "hidden",
       }}
     >
       <Grid
         container
-        spacing={2}
+        spacing={3}
         columns={{
           xs: 1,
           lg: 2,
@@ -44,7 +53,7 @@ export const ProfileDataCard = ({
           size={1}
           container
           direction="column"
-          spacing={4}
+          spacing={3}
           overflow="hidden"
         >
           <DataItem label="Associated address:">
@@ -57,6 +66,37 @@ export const ProfileDataCard = ({
               showLink
             />
           </DataItem>
+
+          {rolePills.length > 0 && (
+            <Box
+              data-testid="profile-role-pills"
+              sx={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 2,
+              }}
+            >
+              {rolePills.map((pill) => (
+                <Chip
+                  key={pill.role}
+                  label={pill.label}
+                  size="small"
+                  sx={{
+                    height: 27,
+                    borderRadius: "30px",
+                    backgroundColor: pill.backgroundColor,
+                    color: pill.color,
+                    fontSize: (theme) => theme.typography.pxToRem(14),
+                    fontWeight: 400,
+                    "& .MuiChip-label": {
+                      px: 1,
+                      py: 0.5,
+                    },
+                  }}
+                />
+              ))}
+            </Box>
+          )}
 
           <DataItem label="Profile ID:">
             <Typography
@@ -81,7 +121,7 @@ export const ProfileDataCard = ({
             </Typography>
           </DataItem>
         </Grid>
-        <Grid size={1} container direction="column" spacing={4}>
+        <Grid size={1} container direction="column" spacing={3}>
           <ReferredBy userAddress={address} />
           {!readonly && (
             <Button

@@ -41,10 +41,7 @@ export const UserTag = ({
       data-testid={loading ? "user-tag-skeleton" : "user-tag"}
       sx={{
         minWidth: 214,
-        maxWidth: {
-          xs: "none",
-          sm: 380,
-        },
+        width: "100%",
         flex: 0,
       }}
     >
@@ -61,7 +58,7 @@ export const UserTag = ({
           elevation={1}
           size="small"
           sx={{
-            px: 2,
+            px: 1.5,
             py: 1,
             width: "100%",
             minHeight: 74,
@@ -71,9 +68,11 @@ export const UserTag = ({
         >
           <Stack
             direction="row"
-            spacing={2}
+            spacing={1.5}
             alignItems="center"
             sx={{
+              width: "100%",
+              minWidth: 0,
               overflow: "hidden",
             }}
           >
@@ -84,11 +83,14 @@ export const UserTag = ({
               address={id}
               size={42}
               loading={loading}
+              sx={{ flexShrink: 0 }}
             />
 
             <Stack
               spacing={0.5}
               sx={{
+                minWidth: 0,
+                flex: 1,
                 overflow: "hidden",
               }}
             >
@@ -100,6 +102,7 @@ export const UserTag = ({
                   variant="body2"
                   sx={{
                     fontWeight: 700,
+                    lineHeight: 1.2,
                     color: "text.primary",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
@@ -120,6 +123,7 @@ export const UserTag = ({
                   opacity: 0.6,
                   overflow: "hidden",
                   textOverflow: "ellipsis",
+                  lineHeight: 1.25,
                   fontSize: (theme) => theme.typography.pxToRem(12),
                 }}
               >

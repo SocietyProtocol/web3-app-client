@@ -1,5 +1,6 @@
 import { alpha, Stack, Typography } from "@mui/material";
 import { BadgeIcon } from "../icons/BadgeIcon";
+import { OFFICIAL_GOLD_MAIN } from "./officialGold";
 
 interface OfficialChipProps {
   size?: "small" | "medium";
@@ -22,8 +23,7 @@ export const OfficialChip = ({ size = "small" }: OfficialChipProps) => {
         isOfficial
         sx={{
           fontSize: size === "small" ? 12 : 16,
-          filter: (theme) =>
-            `drop-shadow(0 0 1px ${alpha(theme.palette.officialBlue.main, 0.8)})`,
+          filter: `drop-shadow(0 0 1px ${alpha(OFFICIAL_GOLD_MAIN, 0.8)})`,
         }}
       />
     </Stack>

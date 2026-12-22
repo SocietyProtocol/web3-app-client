@@ -42,8 +42,18 @@ export const MuiButton: Components<
     {
       props: { variant: "wallet" },
       style: ({ theme }) => ({
-        background: theme.palette.background.subtle,
+        background: alpha(theme.palette.background.highContrast, 0.1),
         border: "none",
+        color: theme.palette.text.primary,
+        fontFamily: "var(--font-inter), sans-serif",
+        textTransform: "none",
+        [theme.breakpoints.up("md")]: {
+          height: 54,
+          padding: theme.spacing(1.5, 2),
+        },
+        "&:hover": {
+          background: alpha(theme.palette.background.highContrast, 0.2),
+        },
       }),
     },
     {
@@ -79,11 +89,37 @@ export const MuiButton: Components<
   ],
   styleOverrides: {
     root: {
-      fontFamily:
-        "var(--font-pptelegraf), var(--font-space-grotesk), sans-serif",
+      fontFamily: "var(--font-space-grotesk), sans-serif",
+      fontWeight: 400,
+      textTransform: "none",
       borderRadius: 50,
-      border: "1.48px solid currentColor",
+      border: "none",
     },
+    contained: {
+      border: "none",
+    },
+    containedPrimary: ({ theme }) => ({
+      "&.Mui-disabled": {
+        backgroundColor: alpha(theme.palette.primary.main, 0.5),
+        color: theme.palette.primary.contrastText,
+      },
+    }),
+    outlined: {
+      borderWidth: "1px",
+      borderStyle: "solid",
+      borderColor: "currentColor",
+    },
+    outlinedPrimary: ({ theme }) => ({
+      borderColor: theme.palette.primary.main,
+      color: theme.palette.primary.main,
+      "&:hover": {
+        borderColor: theme.palette.primary.main,
+      },
+      "&.Mui-disabled": {
+        borderColor: alpha(theme.palette.primary.main, 0.5),
+        color: alpha(theme.palette.primary.main, 0.5),
+      },
+    }),
     text: {
       border: "none",
       borderRadius: 50,
@@ -97,13 +133,14 @@ export const MuiButton: Components<
       [theme.breakpoints.up("sm")]: {
         height: 32,
         lineHeight: "24px",
-        padding: theme.spacing(0.75, 1.5),
+        padding: theme.spacing(0.5, 1),
         fontSize: theme.typography.pxToRem(12),
       },
       [theme.breakpoints.up("md")]: {
-        height: 36,
-        padding: theme.spacing(1, 2),
-        fontSize: theme.typography.pxToRem(13),
+        height: 32,
+        lineHeight: "24px",
+        padding: theme.spacing(0.5, 1),
+        fontSize: theme.typography.pxToRem(12),
       },
     }),
     sizeMedium: ({ theme, ownerState }) => ({
@@ -127,22 +164,24 @@ export const MuiButton: Components<
     }),
     sizeLarge: ({ theme, ownerState }) => ({
       height: 40,
-      lineHeight: "28px",
+      lineHeight: "24px",
       padding: theme.spacing(1, 1.5),
       fontSize: theme.typography.pxToRem(14),
       minWidth: "auto",
       [theme.breakpoints.up("sm")]: {
         height: 48,
-        lineHeight: "32px",
+        lineHeight: "24px",
         padding: theme.spacing(1.5, 2),
         fontSize: theme.typography.pxToRem(16),
         minWidth: ownerState.fullWidth ? "auto" : "120px",
       },
       [theme.breakpoints.up("md")]: {
         height: 56,
-        lineHeight: "36px",
+        lineHeight: "24px",
         padding: theme.spacing(2, 2.25),
-        fontSize: theme.typography.pxToRem(18),
+        fontSize: theme.typography.pxToRem(
+          ownerState.variant === "outlined" ? 18 : 20,
+        ),
       },
     }),
   },

@@ -62,8 +62,7 @@ export function MarkdownRenderer({
         {
           "& h1, & h2, & h3, & h4, & h5, & h6": {
             color: (theme) => theme.palette.primary[100],
-            fontFamily:
-              "var(--font-pptelegraf), var(--font-space-grotesk), sans-serif",
+            fontFamily: "var(--font-space-grotesk), sans-serif",
             fontWeight: 400,
             lineHeight: 1.2,
             mt: 5,

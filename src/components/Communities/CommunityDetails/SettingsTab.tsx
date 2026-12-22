@@ -63,7 +63,8 @@ export function SettingsTab() {
             p: 2,
             border: 1,
             borderColor: "divider",
-            borderRadius: 2,
+            borderRadius: "12px",
+            backgroundColor: "background.paperDark",
           }}
         >
           {/* Logo */}
@@ -149,6 +150,8 @@ export function SettingsTab() {
         icon={<ReportProblemOutlinedIcon />}
         sx={{
           p: 4,
+          borderRadius: "12px",
+          backgroundColor: "background.danger",
           border: (theme) => `1px solid ${theme.palette.error.dark}`,
         }}
         action={

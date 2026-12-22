@@ -62,7 +62,7 @@ export class ShellNavigationPage {
     return this.page.getByRole("button", { name: "Expand sidebar" });
   }
 
-  /** Width in pixels of an entry on screen: 86 minus padding when collapsed, 312 minus padding when expanded. */
+  /** Width in pixels of an entry on screen: 86 minus padding when collapsed, 225 minus padding when expanded. */
   async sidebarItemWidth(text: SidebarItemText): Promise<number> {
     return (await this.sidebarItem(text).boundingBox())?.width ?? 0;
   }
@@ -76,6 +76,16 @@ export class ShellNavigationPage {
 
   get footer(): Locator {
     return this.page.getByTestId("shell-footer");
+  }
+
+  /** The footer's row of Society Protocol social icon links. */
+  get footerSocialLinks(): Locator {
+    return this.footer.getByTestId("footer-social-links");
+  }
+
+  /** One link in the footer's social icon row: website, forum, youtube, discord or x. */
+  footerSocialLink(id: string): Locator {
+    return this.footer.getByTestId(`footer-social-link-${id}`);
   }
 
   /**
@@ -123,7 +133,7 @@ export class ShellNavigationPage {
     return this.main.getByRole("heading", { level: 3, name: title, exact: true });
   }
 
-  /** The button of a home card, by its label ("Badges", "Communities", "GOVERNANCE", "Fundraiser"). */
+  /** The button of a home card, by its label ("Badges", "Communities", "Snapshot", "Fundraiser"). */
   homeCardButton(label: string): Locator {
     return this.main.getByRole("button", { name: label, exact: true });
   }
@@ -135,7 +145,7 @@ export class ShellNavigationPage {
 
   /** On the identity card of a connected wallet that has no profile. */
   get claimAccountButton(): Locator {
-    return this.main.getByRole("button", { name: "Claim your account", exact: true });
+    return this.main.getByRole("button", { name: "Claim Your Account", exact: true });
   }
 
   /** On the identity card of a member. */

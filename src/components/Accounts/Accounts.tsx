@@ -95,6 +95,7 @@ export const Accounts = () => {
             flexDirection: { xs: "column", md: "row" },
             alignItems: { xs: "stretch", md: "center" },
             justifyContent: "space-between",
+            gap: 2,
           }}
         >
           <Box
@@ -103,6 +104,7 @@ export const Accounts = () => {
               flexDirection: { xs: "column", md: "row" },
               gap: 2,
               alignItems: { xs: "stretch", md: "center" },
+              minWidth: 0,
             }}
           >
             {/* Search */}
@@ -116,7 +118,8 @@ export const Accounts = () => {
                   xs: 1,
                   md: "unset",
                 },
-                minWidth: { xs: "100%", md: 300 },
+                minWidth: { xs: "100%", md: 240 },
+                maxWidth: { md: 320 },
               }}
             />
             {/* Sort */}
@@ -125,11 +128,16 @@ export const Accounts = () => {
               value={orderBy}
               options={sortOptions}
               onChange={setSortBy}
+              minWidth="auto"
             />
           </Box>
 
           {offersAccountSetup(user) && (
-            <Button variant="contained" onClick={handleSetupAccountClick}>
+            <Button
+              variant="contained"
+              onClick={handleSetupAccountClick}
+              sx={{ flexShrink: 0 }}
+            >
               Setup Account
             </Button>
           )}
@@ -142,8 +150,8 @@ export const Accounts = () => {
           data-testid="accounts-grid"
           sx={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
-            gap: 2,
+            gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
+            gap: 3,
             width: "100%",
           }}
         >

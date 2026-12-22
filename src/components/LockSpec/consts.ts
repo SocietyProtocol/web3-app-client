@@ -9,7 +9,7 @@ export const TIERS: TierConfig[] = [
     name: "Bronze",
     description:
       "(Serious community chat) Exclusive access to support from the core team. - Get away from the spam of a noisy unbarred community full of newbies into a more aligned and intimate space of people committed to make the Synchronized Network State movement happen.",
-    color: "warning.light",
+    color: "bronze.light",
     iconSrc: "/icons/tier-bronze.svg",
   },
   {
@@ -17,7 +17,7 @@ export const TIERS: TierConfig[] = [
     name: "Silver",
     description:
       "(Partner community hub) - Exclusive access to representatives of our partner communities - Opportunities to network, form real-life hub connections, and access an aligned community of Network States and Web3 experts––all traveling the same path.",
-    color: "text.primary",
+    color: "silver.light",
     iconSrc: "/icons/tier-silver.svg",
   },
   {

@@ -1,6 +1,7 @@
 import { Box, Typography } from "@mui/material";
 import { BadgeCard } from "../BadgeCard";
 import { useAccount } from "wagmi";
+import { useUserQuery } from "@/data/users/useUserQuery";
 
 interface BadgePreviewProps {
   name?: string;
@@ -16,10 +17,27 @@ export const BadgePreview = ({
   isCommunity,
 }: BadgePreviewProps) => {
   const { address } = useAccount();
+  const { data: user } = useUserQuery(address);
+
+  const createdBy = address
+    ? {
+        id: address.toLowerCase(),
+        name: user?.name ?? null,
+        bio: user?.bio ?? null,
+        imageUrl: user?.imageUrl ?? null,
+      }
+    : undefined;
 
   return (
     <Box>
-      <Typography variant="h6" mb={2}>
+      <Typography
+        sx={{
+          fontSize: "1rem",
+          fontWeight: 400,
+          color: "text.primary",
+          mb: 3,
+        }}
+      >
         Preview
       </Typography>
 
@@ -29,7 +47,7 @@ export const BadgePreview = ({
         imageUrl={imageUrl || undefined}
         isOfficial={isOfficial}
         isCommunity={isCommunity}
-        creatorAddress={address}
+        createdBy={createdBy}
         readonly
       />
     </Box>

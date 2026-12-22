@@ -10,7 +10,7 @@ export function CommunityDetailHeader() {
     useCommunityDetailsContext();
 
   return (
-    <Stack direction="row" spacing={1.5} alignItems="center">
+    <Stack direction="row" spacing={2.5} alignItems="center">
       {/* Logo */}
       {isLoading ? (
         <Skeleton

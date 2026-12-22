@@ -10,12 +10,12 @@ export const metadata = {
 export default function GovernancePage() {
   return (
     <Page>
-      <Box sx={{ maxWidth: 1100, mx: "auto" }}>
+      <Box sx={{ maxWidth: 1143, mx: "auto" }}>
         <Typography
           variant="h4"
           component="h1"
           color="primary.main"
-          sx={{ mb: 6 }}
+          sx={{ mb: 5.5 }}
         >
           Governance
         </Typography>

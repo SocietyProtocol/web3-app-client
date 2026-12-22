@@ -56,7 +56,7 @@ export const BadgeActions = ({
 
   if (loading) {
     return (
-      <Box padding={1} data-testid="badge-actions">
+      <Box data-testid="badge-actions">
         <WithTooltip
           variant="body1"
           sx={{
@@ -86,7 +86,7 @@ export const BadgeActions = ({
 
   if (!validTab) {
     return (
-      <Box padding={1} data-testid="badge-actions">
+      <Box data-testid="badge-actions">
         <WithTooltip
           variant="body1"
           sx={{
@@ -113,7 +113,7 @@ export const BadgeActions = ({
   }
 
   return (
-    <Box padding={1} data-testid="badge-actions">
+    <Box data-testid="badge-actions">
       <WithTooltip
         variant="body1"
         sx={{
@@ -170,15 +170,18 @@ export const BadgeActions = ({
                 label={a.label}
                 sx={{
                   textTransform: "none",
-                  fontWeight: 600,
+                  fontSize: "1.125rem",
+                  fontWeight: 400,
                   width: {
                     xs: "100%",
                     sm: 160,
                   },
-                  color: a.color ? `${a.color}.light` : "text.primary",
+                  color: a.color
+                    ? `${a.color}.light`
+                    : "rgba(255, 255, 255, 0.75)",
 
                   "&.Mui-selected": {
-                    color: a.color ? `${a.color}.main` : "primary.main",
+                    color: a.color ? `${a.color}.main` : "#ffffff",
                   },
                 }}
               />

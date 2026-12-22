@@ -147,13 +147,22 @@ export const ActiveAuction = () => {
       </Stack>
 
       <Stack>
-        <Typography variant="h6" gutterBottom color="primary.main">
+        <Typography
+          variant="h6"
+          color="primary.main"
+          sx={{
+            fontSize: { xs: "1.25rem", sm: "1.5rem" },
+            fontWeight: 400,
+            lineHeight: 1,
+            mb: "14px",
+          }}
+        >
           Place Bid
         </Typography>
 
         <Stack
           direction={{ xs: "column", lg: "row" }}
-          spacing={2}
+          spacing="18px"
           justifyContent="stretch"
           alignItems="stretch"
           flex={1}
@@ -167,7 +176,20 @@ export const ActiveAuction = () => {
       </Stack>
 
       <ContentGuard hideBubbles>
-        <YourBids />
+        <Stack spacing="10px">
+          <Typography
+            variant="h6"
+            color="primary.main"
+            sx={{
+              fontSize: { xs: "1.25rem", sm: "1.5rem" },
+              fontWeight: 400,
+              lineHeight: 1,
+            }}
+          >
+            Your Bids
+          </Typography>
+          <YourBids />
+        </Stack>
       </ContentGuard>
     </Box>
   );

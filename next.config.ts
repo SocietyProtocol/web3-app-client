@@ -33,6 +33,9 @@ const nextConfig: NextConfig = {
   // Almost every picture is an SVG, which Next.js never resizes. Without the
   // optimizer the server decodes no pictures at all and writes no files.
   images: { unoptimized: true, maximumDiskCacheSize: 0 },
+  // src/proxy.ts refuses every request with a body. The default keeps 10 MB of
+  // each one in memory. The routes it does not run for have their own limits.
+  experimental: { proxyClientMaxBodySize: "1kb" },
   outputFileTracingExcludes: { "*": ["node_modules/sharp/**", "node_modules/@img/**"] },
   headers: async () => [
     {

@@ -21,6 +21,17 @@ describe("proxy", () => {
     expect(response.headers.get("allow")).toBe("GET, HEAD");
   });
 
+  it("counts refused methods against the visitor, also on files", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    for (let i = 0; i < 300; i += 1) {
+      expect(visit("POST").status).toBe(405);
+      expect(visit("POST", undefined, "/icons/home.svg").status).toBe(405);
+    }
+    expect(visit("POST").status).toBe(429);
+    expect(visit("GET").status).toBe(429);
+    vi.restoreAllMocks();
+  });
+
   it("limits one visitor without affecting others", () => {
     vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
     const answers = Array.from({ length: 601 }, () => visit("GET").status);

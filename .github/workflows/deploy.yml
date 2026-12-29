@@ -49,6 +49,7 @@ jobs:
           fi
           printf '%s\n' "$PUBLIC_ENV" > .env.production
           docker build --tag web:build .
+          infra/stack/test.sh web:build
 
       - name: Push and deploy
         env:

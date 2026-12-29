@@ -16,7 +16,6 @@ Variables of the repo (Settings > Secrets and variables > Actions > Variables). 
 | Name | Value |
 | :-- | :-- |
 | `AWS_REGION`, `AWS_ACCOUNT_ID` | |
-| `STAGING_SERVER_ID`, `PRODUCTION_APP_SERVER_ID` | Instance ids |
 | `STAGING_PUBLIC_ENV`, `PRODUCTION_PUBLIC_ENV` | The `NEXT_PUBLIC_*` lines of `.env.example`. Every visitor can read them in the browser. Any other line is refused. |
 
 The deploy role `outpost-<environment>-web-deploy` accepts only `deploy.yml` on the right branch.

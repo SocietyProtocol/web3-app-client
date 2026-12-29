@@ -29,7 +29,7 @@ jobs:
     if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging') && github.run_attempt == 1
     needs: [ci, e2e]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
@@ -53,7 +53,6 @@ jobs:
       - name: Push and deploy
         env:
           OUTPOST_ENV: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
-          SERVER_ID: ${{ github.ref_name == 'main' && vars.PRODUCTION_APP_SERVER_ID || vars.STAGING_SERVER_ID }}
           AWS_REGION: ${{ vars.AWS_REGION }}
           AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
         run: .github/scripts/release.sh

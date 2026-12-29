@@ -75,9 +75,12 @@ async function serve(request: Request, cid: string, withBody: boolean) {
     let body: BodyInit | null;
     let length: string;
     if (declared && Number(declared) <= MAX_IMAGE_BYTES && !upstream.headers.has("content-encoding")) {
-      // Cleared at the end: it keeps the whole picture in memory when Next.js resizes it.
+      // Cleared when all is sent, and also when the reader stops early, as Next.js does with a picture too large to
+      // resize: until then the timer keeps what was read in memory.
       const transfer = setTimeout(() => controller.abort(), TRANSFER_TIMEOUT_MS).unref();
-      body = upstream.body?.pipeThrough(new TransformStream({ flush: () => clearTimeout(transfer) })) ?? null;
+      const done = () => clearTimeout(transfer);
+      // `as`: TypeScript does not know `cancel` yet.
+      body = upstream.body?.pipeThrough(new TransformStream({ flush: done, cancel: done } as Transformer)) ?? null;
       length = declared;
     } else {
       const bytes = await readBody(upstream, MAX_IMAGE_BYTES);

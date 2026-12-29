@@ -179,14 +179,17 @@ describe("GET /ipfs/[cid]", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(PNG);
   });
 
-  it("keeps no timer, and so no picture in memory, once all of it is sent", async () => {
+  it.each([
+    ["all of it is sent", (response: Response) => response.arrayBuffer()],
+    ["the reader stops early", (response: Response) => response.body!.cancel()],
+  ])("keeps no timer, and so no picture in memory, once %s", async (_when, finish) => {
     vi.useFakeTimers();
     try {
       const headers = { "content-type": "image/png", "content-length": String(PNG.byteLength) };
       vi.stubGlobal("fetch", upstream(PNG, { status: 200, headers }));
       const response = await GET(request(`/ipfs/${CID_V1}`), ctx(CID_V1));
       expect(vi.getTimerCount()).toBe(1);
-      await response.arrayBuffer();
+      await finish(response);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();

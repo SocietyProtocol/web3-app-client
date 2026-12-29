@@ -1,4 +1,4 @@
-import { createPublicClient, http, verifyMessage } from "viem";
+import { createPublicClient, http, isHex, verifyMessage } from "viem";
 import { mainnet, sepolia } from "viem/chains";
 import { NextRequest } from "next/server";
 import { env } from "@/lib/env";
@@ -13,6 +13,9 @@ export interface AuthPayload {
 }
 
 const MESSAGE_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
+// The device that signs may have a clock that runs a little ahead of ours.
+const MAX_CLOCK_AHEAD_MS = 60 * 1000;
+
 function authPublicClient() {
   const chain = env.environment === "production" ? mainnet : sepolia;
   return createPublicClient({
@@ -47,7 +50,7 @@ export async function verifyAuth(
     return { valid: false, error: "Message expired" };
   }
 
-  if (messageAge < 0) {
+  if (messageAge < -MAX_CLOCK_AHEAD_MS) {
     return { valid: false, error: "Invalid timestamp" };
   }
 
@@ -92,28 +95,37 @@ export async function authenticateRequest(
     return { authenticated: false, error: "Missing authentication" };
   }
 
-  let payload: AuthPayload;
+  let payload: Partial<Record<keyof AuthPayload, unknown>> | null;
   try {
     payload = JSON.parse(authHeader);
   } catch {
     return { authenticated: false, error: "Invalid authentication format" };
   }
 
-  // Validate required fields
-  if (
-    !payload.address ||
-    !payload.message ||
-    !payload.signature ||
-    !payload.timestamp
-  ) {
+  const { address, message, signature, timestamp } = payload ?? {};
+  if (!address || !message || !signature || !timestamp) {
     return { authenticated: false, error: "Missing authentication fields" };
   }
+  // The age check in verifyAuth compares numbers, so it needs a whole number.
+  if (
+    typeof address !== "string" ||
+    typeof message !== "string" ||
+    !isHex(signature) ||
+    !Number.isSafeInteger(timestamp)
+  ) {
+    return { authenticated: false, error: "Invalid authentication format" };
+  }
 
-  const verification = await verifyAuth(payload);
+  const verification = await verifyAuth({
+    address,
+    message,
+    signature,
+    timestamp: timestamp as number,
+  });
 
   if (!verification.valid) {
     return { authenticated: false, error: verification.error };
   }
 
-  return { authenticated: true, address: payload.address };
+  return { authenticated: true, address };
 }

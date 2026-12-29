@@ -62,8 +62,8 @@ with a bio of 500 characters:
 | :-- | --: | --: |
 | 24 pages (home, badges FAQ, communities, badges) | 144 MB | 217 MB |
 | The same and 40 queries through `/api/graphql` | 142 MB | 239 MB |
-| 24 pages, 40 queries and 20 large pictures | 146 MB | 441 MB |
-| 24 pages and 20 large pictures | 140 MB | 532 MB |
+| 24 pages, 40 queries and 20 large pictures | 149 MB | 464 MB |
+| 24 pages and 20 large pictures | 146 MB | 532 MB |
 | 100 badge pages and nothing else, for 40 seconds | 236 MB | 356 MB |
 
 The container was looked at once a second, so short peaks can be higher. With uploads at the same time it was not

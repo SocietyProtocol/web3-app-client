@@ -4,7 +4,7 @@ import { BROWSER_RPC_HOST, IPFS_GATEWAY, URLS } from "../../env/hermetic";
 /**
  * Network rules of a hermetic browser context. Nothing leaves the machine:
  *
- *   the app's own origin          continues; /api/ requests get this test's
+ *   the app's own origin          continues, with this test's
  *                                 x-forwarded-for and cf-connecting-ip, which
  *                                 key the server's in-memory rate limits
  *   the bundle's RPC host         answered by the local Anvil fork (a test
@@ -220,7 +220,6 @@ export async function installHermeticRoutes(
     if (url.protocol !== "http:" && url.protocol !== "https:") return route.continue();
 
     if (url.origin === appOrigin) {
-      if (!url.pathname.startsWith("/api/")) return route.continue();
       return route.continue({
         headers: {
           ...request.headers(),

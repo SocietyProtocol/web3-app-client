@@ -1,9 +1,15 @@
 import { takeGraphqlRequest } from "@/lib/graphql-rate-limit-budget";
-import { clientIp } from "@/lib/rate-limit";
+import { clientIp, VisitorLimiter } from "@/lib/rate-limit";
 import { NextResponse, type NextRequest } from "next/server";
 
 /** What a page loads from public/ and the build. Sending a file costs next to nothing. */
 const FILES = /^\/(?:_next\/static|fonts|icons|images|logo|tokens|videos)\//;
+
+/**
+ * Resizing a picture takes far more memory and time than a page, and pages wait while it runs. So it has its own
+ * allowance per visitor: 20 at once, then one a second. A page of the app asks for a few at most.
+ */
+const resizing = new VisitorLimiter(20, 20_000);
 
 /**
  * Runs before everything but the routes in src/app/api and src/app/ipfs,
@@ -21,7 +27,12 @@ export function proxy(request: NextRequest) {
   const reads = request.method === "GET" || request.method === "HEAD";
   if (reads && FILES.test(request.nextUrl.pathname)) return NextResponse.next();
 
-  const retryAfter = takeGraphqlRequest(clientIp(request.headers));
+  const ip = clientIp(request.headers);
+  // Next.js itself looks only at how the path starts.
+  const retryAfter =
+    reads && request.nextUrl.pathname.startsWith("/_next/image")
+      ? Math.ceil(resizing.take(ip) / 1000) || undefined
+      : takeGraphqlRequest(ip);
   if (retryAfter !== undefined) {
     return new NextResponse("Too many requests", {
       status: 429,

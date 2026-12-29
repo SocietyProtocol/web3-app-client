@@ -38,7 +38,7 @@ the container short-lived access to its one KMS key. Never store an AWS key for 
 | `POST /api/profile` | Whoever signs with a wallet, not older than 5 minutes | 30 uploads at once per visitor, then one a minute; two at a time, four in all; 10 seconds for the body and one more per 16 KB received, at most 60; body 3 MB |
 | `POST /api/upload-metadata` | The same | The same uploads; body 9 MB, 10 objects, 10 pictures of 2 MB, 100,000 characters of text |
 | `GET /ipfs/<cid>` | Everyone, pictures only | 1000 at once per visitor, then 1000 a minute; 10 MB a picture |
-| `GET /_next/image` | Everyone, only pictures of the app itself and `/ipfs/<cid>`, no SVG | The same allowance as pages; 2 MB a picture; above 16 megapixels it is passed on as it is |
+| `GET /_next/image` | Everyone, only pictures of the app itself and `/ipfs/<cid>`, no SVG | 20 at once per visitor, then one a second; for `/ipfs/<cid>` also 1000 at once and then 1000 a minute for all visitors together, because Next.js fetches it without their address; 2 MB a picture; above 16 megapixels it is passed on as it is |
 | `GET /api/copywriting/<name>` | Everyone, a fixed list of files | |
 | `/api/relay` | Off. When on: whoever signs with a wallet and has an invitation | See `src/lib/relay-limits.ts` |
 
@@ -55,9 +55,10 @@ has to look like one. The signature check of contract wallets asks the RPC to ca
 ## Pictures
 
 Next.js resizes pictures on the server, two at a time. `test.sh` asks for 200 different ones, 20 at a time and close
-to 2 MB each: that took up to about 510 MB and did not fit in 512 MB every time, so the container has 640 MB. Every
-picture that waits is held in memory whole. Far more than 20 large ones at the same moment can still use the memory up;
-then the container starts again.
+to 2 MB each: that took up to about 540 MB and did not fit in 512 MB every time, so the container has 640 MB. Every
+picture that waits is held in memory whole. One visitor cannot have more than about 20 waiting. Several visitors
+together can: pages then answer slowly, and far more than 20 large pictures at the same moment can still use the
+memory up; then the container starts again.
 
 The results are kept in `/app/.next/cache`, a tmpfs of 32 MB that counts towards the 640 MB. A volume would have no
 limit of its own size. A deploy empties it.

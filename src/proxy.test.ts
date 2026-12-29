@@ -40,4 +40,19 @@ describe("proxy", () => {
     expect(visit("GET", "203.0.113.5", "/icons/home.svg").status).toBe(200);
     vi.restoreAllMocks();
   });
+
+  it("lets one visitor resize 20 pictures at once, then one a second, apart from the pages", () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    const resize = (ip?: string) => visit("GET", ip, "/_next/image?url=%2Fimages%2Fcommunity.png&w=96&q=75");
+    for (let i = 0; i < 20; i += 1) expect(resize().status).toBe(200);
+    const refused = resize();
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("1");
+    expect(visit("GET").status).toBe(200);
+    expect(resize("203.0.113.6").status).toBe(200);
+    now.mockReturnValue(1_700_000_001_000);
+    expect(resize().status).toBe(200);
+    expect(resize().status).toBe(429);
+    vi.restoreAllMocks();
+  });
 });

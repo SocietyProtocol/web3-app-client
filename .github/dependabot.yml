@@ -1,0 +1,42 @@
+# Two kinds of pull requests:
+# - Security updates, for every dependency, as soon as a fix is out. They come only while "Dependabot security
+#   updates" is on (Settings > Advanced Security), always go to the default branch, and need no entry here.
+# - New versions, from the entries below, into staging. Those also come without that setting.
+version: 2
+updates:
+  # The packages that answer visitors' requests. Every day, because a fix for them must not wait.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: staging
+    schedule: { interval: daily }
+    allow:
+      - dependency-name: next
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: "@aws-sdk/*"
+      - dependency-name: zod
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      server: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directory: /
+    target-branch: staging
+    schedule: { interval: weekly }
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directory: /infra/stack
+    target-branch: staging
+    schedule: { interval: weekly }
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }

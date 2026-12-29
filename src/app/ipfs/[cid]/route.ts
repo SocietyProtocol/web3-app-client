@@ -75,9 +75,10 @@ async function serve(request: Request, cid: string, withBody: boolean) {
     let body: BodyInit | null;
     let length: string;
     if (declared && Number(declared) <= MAX_IMAGE_BYTES && !upstream.headers.has("content-encoding")) {
-      body = upstream.body;
+      // Cleared at the end: it keeps the whole picture in memory when Next.js resizes it.
+      const transfer = setTimeout(() => controller.abort(), TRANSFER_TIMEOUT_MS).unref();
+      body = upstream.body?.pipeThrough(new TransformStream({ flush: () => clearTimeout(transfer) })) ?? null;
       length = declared;
-      setTimeout(() => controller.abort(), TRANSFER_TIMEOUT_MS).unref();
     } else {
       const bytes = await readBody(upstream, MAX_IMAGE_BYTES);
       body = bytes;

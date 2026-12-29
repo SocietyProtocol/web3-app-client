@@ -179,6 +179,20 @@ describe("GET /ipfs/[cid]", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(PNG);
   });
 
+  it("keeps no timer, and so no picture in memory, once all of it is sent", async () => {
+    vi.useFakeTimers();
+    try {
+      const headers = { "content-type": "image/png", "content-length": String(PNG.byteLength) };
+      vi.stubGlobal("fetch", upstream(PNG, { status: 200, headers }));
+      const response = await GET(request(`/ipfs/${CID_V1}`), ctx(CID_V1));
+      expect(vi.getTimerCount()).toBe(1);
+      await response.arrayBuffer();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("counts all addresses of one IPv6 network as one visitor", async () => {
     vi.stubGlobal(
       "fetch",

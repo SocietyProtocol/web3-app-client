@@ -2,6 +2,7 @@ import { authenticateRequest } from "@/lib/auth";
 import { pinJson } from "@/lib/filebase";
 import { BodyTooLargeError, readText } from "@/lib/read-body";
 import { accountValidationSchema } from "@/validation/account";
+import { UploadRefusedError } from "@/validation/uploadImage";
 import { NextRequest, NextResponse } from "next/server";
 import { flattenError } from "zod";
 import { URLS } from "@/consts/urls";
@@ -77,6 +78,10 @@ export async function POST(request: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
+    // A name or bio that is written like a picture gets here.
+    if (error instanceof UploadRefusedError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("Account upload error:", error);
 
     return NextResponse.json(

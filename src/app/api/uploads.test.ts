@@ -15,8 +15,15 @@ const ROUTES = [
   ["/api/upload-metadata", postMetadata],
 ] as const;
 
+/** Each request comes from another visitor, so no allowance per visitor is used up. */
+let visitors = 0;
 const request = (body: BodyInit, init: object = {}) =>
-  new NextRequest("https://app.example/api", { method: "POST", body, ...init });
+  new NextRequest("https://app.example/api", {
+    method: "POST",
+    headers: { "cf-connecting-ip": `203.0.113.${(visitors += 1)}` },
+    body,
+    ...init,
+  });
 
 let stored: PutObjectCommand["input"][];
 
@@ -77,7 +84,42 @@ describe.each(ROUTES)("%s", (_route, post) => {
   });
 });
 
+describe("/api/profile", () => {
+  it.each(["name", "bio"])("refuses a picture as the %s with a plain message", async (field) => {
+    for (const text of ["data:image/ is how it starts", "  Data:image/ is how it starts"]) {
+      const response = await postProfile(request(JSON.stringify({ name: "Ada", [field]: text })));
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toContain("JPEG, PNG, WebP, or GIF");
+    }
+    expect(stored).toEqual([]);
+  });
+});
+
 describe("/api/upload-metadata", () => {
+  const png = `data:image/png;base64,${PICTURES["image/png"]}`;
+  const list = <T,>(length: number, item: T) => Array.from({ length }, () => item);
+
+  it("takes ten objects, or ten pictures in one object", async () => {
+    expect((await postMetadata(request(JSON.stringify(list(10, { name: "x" }))))).status).toBe(200);
+    expect(stored).toHaveLength(10);
+    expect((await postMetadata(request(JSON.stringify({ pictures: list(10, png) })))).status).toBe(200);
+    expect(stored).toHaveLength(21);
+  });
+
+  it.each([
+    ["too many objects", list(11, {})],
+    ["too many pictures in one object", { pictures: list(11, png) }],
+    ["too many pictures in all objects together", list(2, { pictures: list(6, png) })],
+    ["too many pictures written another way", { pictures: list(11, ` ${png.replace("data:image", "DATA:IMAGE")}`) }],
+    ["too much text", { description: "x".repeat(100_001) }],
+    ["a bad picture after a good one", [{ imageUrl: png }, { imageUrl: dataUri("image/svg+xml", "<svg/>") }]],
+    ["a bad picture after a good one in one object", { a: png, b: dataUri("image/png", "<svg/>") }],
+  ])("refuses %s and stores nothing", async (_name, metadata) => {
+    const response = await postMetadata(request(JSON.stringify(metadata)));
+    expect(response.status).toBe(400);
+    expect(stored).toEqual([]);
+  });
+
   it("takes a new community: three badges with a 2 MB picture each", async () => {
     const png = Buffer.from(PICTURES["image/png"], "base64");
     const imageUrl = dataUri("image/png", Buffer.concat([png, Buffer.alloc(2 * 1024 * 1024 - png.length)]));

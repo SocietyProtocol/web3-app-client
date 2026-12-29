@@ -23,6 +23,9 @@ export const UPLOAD_IMAGE_MESSAGE =
 /** A refusal whose message is meant for the person who uploads. */
 export class UploadRefusedError extends Error {}
 
+/** Whether a text in the metadata is meant as a picture to store. */
+export const isInlinePicture = (value: string) => /^\s*data:image\//i.test(value);
+
 const text = (bytes: Uint8Array, start: number, end: number) =>
   String.fromCharCode(...bytes.subarray(start, end));
 

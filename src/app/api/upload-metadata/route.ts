@@ -4,6 +4,7 @@ import { BodyTooLargeError, readText } from "@/lib/read-body";
 import { NextRequest, NextResponse } from "next/server";
 import { URLS } from "@/consts/urls";
 import { UploadRefusedError } from "@/validation/uploadImage";
+import { checkMetadata } from "@/validation/uploadMetadata";
 
 export interface UploadMetadataResponse {
   uris: string[];
@@ -65,6 +66,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    checkMetadata(items as object[]);
+
     const cids = await Promise.all(
       items.map((item) => pinJson(item as Record<string, unknown>)),
     );

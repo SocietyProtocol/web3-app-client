@@ -11,6 +11,7 @@ import { CID } from "multiformats/cid";
 import { URLS } from "@/consts/urls";
 import { e2eOverride } from "@/lib/e2e-overrides";
 import {
+  isInlinePicture,
   readImageDataUri,
   UPLOAD_IMAGE_MESSAGE,
   UploadRefusedError,
@@ -29,8 +30,6 @@ const FILEBASE_ENDPOINT = "https://s3.filebase.com";
 const FILEBASE_REGION = "us-east-1";
 const CID_ATTEMPTS = 8;
 const CID_RETRY_MS = 250;
-/** Deeper than any metadata the app writes. */
-const MAX_METADATA_DEPTH = 8;
 
 export type FilebaseClient = {
   send: (command: unknown) => Promise<unknown>;
@@ -170,28 +169,22 @@ async function pinDataUriImage(
 export async function rewriteDataUriImages(
   value: unknown,
   client?: FilebaseClient,
-  depth = 0,
 ): Promise<unknown> {
-  if (depth > MAX_METADATA_DEPTH) {
-    throw new UploadRefusedError("Metadata is nested too deeply");
-  }
   if (typeof value === "string") {
-    if (!/^\s*data:image\//i.test(value)) {
+    if (!isInlinePicture(value)) {
       return value;
     }
     const s3 = resolveClient(client);
     return pinDataUriImage(value, s3);
   }
   if (Array.isArray(value)) {
-    return Promise.all(
-      value.map((item) => rewriteDataUriImages(item, client, depth + 1)),
-    );
+    return Promise.all(value.map((item) => rewriteDataUriImages(item, client)));
   }
   if (value && typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>);
     const next: Record<string, unknown> = {};
     for (const [key, child] of entries) {
-      next[key] = await rewriteDataUriImages(child, client, depth + 1);
+      next[key] = await rewriteDataUriImages(child, client);
     }
     return next;
   }

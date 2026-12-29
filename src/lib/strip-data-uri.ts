@@ -22,6 +22,17 @@ function mappedEntityImage(id: unknown): string | null {
   return IMAGE_ENTITY_CIDS[id] ?? IMAGE_ENTITY_CIDS[id.toLowerCase()] ?? null;
 }
 
+/**
+ * The map was made from mainnet. A number in it is a mainnet badge, and a
+ * different badge on another network. An address is the same member on both.
+ */
+function isOnMapNetwork(id: unknown): boolean {
+  return (
+    process.env.NEXT_PUBLIC_ENVIRONMENT === "production" ||
+    !/^\d+$/.test(String(id))
+  );
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -47,8 +58,26 @@ export function stripDataUriImages<T>(value: T, depth = 0): T {
     }
     if (Object.hasOwn(next, "imageUrl")) {
       const mapped = mappedEntityImage(next.id);
-      if (mapped && isBlankImage(next.imageUrl)) {
-        next.imageUrl = mapped;
+      // The query gateway may have filled in the same mapped picture already.
+      if (
+        mapped &&
+        (isBlankImage(next.imageUrl) || next.imageUrl === mapped)
+      ) {
+        const fallback = isOnMapNetwork(next.id) ? mapped : null;
+        // The gateway copies it onto the metadata too.
+        if (
+          !fallback &&
+          isPlainObject(next.metadata) &&
+          next.metadata.imageUrl === mapped
+        ) {
+          next.metadata.imageUrl = null;
+        }
+        // The map holds the pictures of the migration. The metadata has the
+        // current one, unless that was a data URI the subgraph dropped.
+        const current = isPlainObject(next.metadata)
+          ? next.metadata.imageUrl
+          : null;
+        next.imageUrl = isBlankImage(current) ? fallback : current;
       }
     }
     const metadata = next.metadata;

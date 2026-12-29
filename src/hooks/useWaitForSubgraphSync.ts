@@ -47,7 +47,7 @@ enum Status {
   Timeout = "timeout",
 }
 
-/** A Status request that failed; `retryAfterMs` when the server asked us to wait. */
+/** A request to /api/graphql that failed; `retryAfterMs` when the server asked us to wait. */
 export class SubgraphStatusError extends Error {
   constructor(
     message: string,
@@ -66,32 +66,44 @@ function retryAfterMs(response: Response): number | undefined {
   return Math.min(Number(value) * 1000, MAX_RETRY_AFTER_MS);
 }
 
-const STATUS_QUERY = PERSISTED_GRAPH_DOCUMENTS.get("Status");
-
 /**
- * The block the subgraph has indexed, from the persisted Status query on
- * /api/graphql. Sent with fetch rather than the Graph Client so that the
- * answer's status and Retry-After are visible and `signal` cancels it.
- * Throws SubgraphStatusError when there is no block number in the answer.
+ * The answer to a persisted query on /api/graphql. Sent with fetch rather
+ * than the Graph Client so that the answer's status and Retry-After are
+ * visible and `signal` cancels it.
  */
-export async function fetchSubgraphStatus(signal?: AbortSignal): Promise<bigint> {
-  if (!STATUS_QUERY) throw new SubgraphStatusError("The Status query is not persisted");
+export async function fetchPersistedQuery<T>(
+  operationName: string,
+  variables: Record<string, unknown>,
+  signal?: AbortSignal,
+) {
+  const query = PERSISTED_GRAPH_DOCUMENTS.get(operationName);
+  if (!query) throw new SubgraphStatusError(`The ${operationName} query is not persisted`);
   const response = await fetch(BROWSER_GRAPH_ENDPOINT, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ query: STATUS_QUERY, operationName: "Status", variables: {} }),
+    body: JSON.stringify({ query, operationName, variables }),
     signal,
   });
   if (!response.ok) {
     throw new SubgraphStatusError(
-      `Status request failed with ${response.status}`,
+      `${operationName} request failed with ${response.status}`,
       retryAfterMs(response),
     );
   }
-  const body = (await response.json().catch(() => null)) as {
-    data?: { _meta?: { block?: { number?: unknown } } | null } | null;
+  return (await response.json().catch(() => null)) as {
+    data?: T | null;
     errors?: Array<{ message?: unknown }>;
   } | null;
+}
+
+/**
+ * The block the subgraph has indexed, from the persisted Status query.
+ * Throws SubgraphStatusError when there is no block number in the answer.
+ */
+export async function fetchSubgraphStatus(signal?: AbortSignal): Promise<bigint> {
+  const body = await fetchPersistedQuery<{
+    _meta?: { block?: { number?: unknown } } | null;
+  }>("Status", {}, signal);
   const number = body?.data?._meta?.block?.number;
   if (typeof number === "number" && Number.isSafeInteger(number) && number >= 0) {
     return BigInt(number);
@@ -119,25 +131,21 @@ function sleep(ms: number, signal: AbortSignal) {
 export type SyncOutcome = "synced" | "timeout" | "aborted";
 
 /**
- * Polls Status until the subgraph has indexed `targetBlock`, with back-off
- * (syncPollDelay) and never sooner than a Retry-After allows. Ends with
- * "timeout" once `timeout` ms have passed since it started, whether the
- * polls answered or failed, and with "aborted" when `signal` aborts.
+ * Asks until `poll` answers true, with back-off (syncPollDelay) and never
+ * sooner than a Retry-After allows. Ends with "timeout" once `timeout` ms
+ * have passed since it started, whether the polls answered or failed, and
+ * with "aborted" when `signal` aborts.
  */
-export async function waitForSubgraphSync({
-  targetBlock,
+export async function pollSubgraph({
+  poll,
   interval,
   timeout,
   signal,
-  onIndexedBlock,
-  fetchStatus = fetchSubgraphStatus,
 }: {
-  targetBlock: bigint;
+  poll: (signal: AbortSignal) => Promise<boolean>;
   interval: number;
   timeout: number;
   signal: AbortSignal;
-  onIndexedBlock?: (block: bigint) => void;
-  fetchStatus?: (signal: AbortSignal) => Promise<bigint>;
 }): Promise<SyncOutcome> {
   const deadline = Date.now() + timeout;
 
@@ -147,13 +155,12 @@ export async function waitForSubgraphSync({
 
     let retryAfter = 0;
     try {
-      const indexed = await fetchStatus(signal);
+      const done = await poll(signal);
       if (signal.aborted) return "aborted";
-      onIndexedBlock?.(indexed);
-      if (indexed >= targetBlock) return "synced";
+      if (done) return "synced";
     } catch (error) {
       if (signal.aborted) return "aborted";
-      console.error("Error polling subgraph status:", error);
+      console.error("Error polling the subgraph:", error);
       if (error instanceof SubgraphStatusError) {
         retryAfter = error.retryAfterMs ?? 0;
       }
@@ -165,6 +172,29 @@ export async function waitForSubgraphSync({
     await sleep(Math.min(delay, Math.max(0, deadline - Date.now())), signal);
   }
 }
+
+/** Polls Status until the subgraph has indexed `targetBlock`. */
+export const waitForSubgraphSync = ({
+  targetBlock,
+  onIndexedBlock,
+  fetchStatus = fetchSubgraphStatus,
+  ...options
+}: {
+  targetBlock: bigint;
+  interval: number;
+  timeout: number;
+  signal: AbortSignal;
+  onIndexedBlock?: (block: bigint) => void;
+  fetchStatus?: (signal: AbortSignal) => Promise<bigint>;
+}): Promise<SyncOutcome> =>
+  pollSubgraph({
+    ...options,
+    poll: async (signal) => {
+      const indexed = await fetchStatus(signal);
+      if (!signal.aborted) onIndexedBlock?.(indexed);
+      return indexed >= targetBlock;
+    },
+  });
 
 export const useWaitForSubgraphSync = (
   targetBlock?: bigint,

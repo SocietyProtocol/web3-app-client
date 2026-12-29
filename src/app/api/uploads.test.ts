@@ -85,6 +85,17 @@ describe.each(ROUTES)("%s", (_route, post) => {
 });
 
 describe("/api/profile", () => {
+  it("answers with the picture as the metadata names it", async () => {
+    const imageUrl = `data:image/png;base64,${PICTURES["image/png"]}`;
+    const response = await postProfile(request(JSON.stringify({ name: "Ada", imageUrl })));
+    const metadata = JSON.parse(String(stored[1].Body));
+    expect(metadata.imageUrl).toMatch(new RegExp(`/${CID}$`));
+    expect((await response.json()).imageUrl).toBe(metadata.imageUrl);
+
+    const without = await postProfile(request(JSON.stringify({ name: "Ada" })));
+    expect((await without.json()).imageUrl).toBeNull();
+  });
+
   it.each(["name", "bio"])("refuses a picture as the %s with a plain message", async (field) => {
     for (const text of ["data:image/ is how it starts", "  Data:image/ is how it starts"]) {
       const response = await postProfile(request(JSON.stringify({ name: "Ada", [field]: text })));

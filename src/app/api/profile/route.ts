@@ -1,5 +1,5 @@
 import { authenticateRequest } from "@/lib/auth";
-import { pinJson } from "@/lib/filebase";
+import { pinJson, rewriteDataUriImages } from "@/lib/filebase";
 import { BodyTooLargeError, readText } from "@/lib/read-body";
 import { accountValidationSchema } from "@/validation/account";
 import { UploadRefusedError } from "@/validation/uploadImage";
@@ -9,6 +9,8 @@ import { URLS } from "@/consts/urls";
 
 export interface ProfileResponse {
   uri: string;
+  /** The picture as the metadata names it, which the browser can't know after an upload. */
+  imageUrl: string | null;
 }
 
 export interface ProfileErrorResponse {
@@ -62,19 +64,23 @@ export async function POST(request: NextRequest) {
 
   const data = validation.data;
 
-  // Prepare metadata for IPFS
-  const metadata = {
-    name: data.name,
-    bio: data.bio || null,
-    imageUrl: data.imageUrl || null,
-    timestamp: new Date().toISOString(),
-  };
-
   try {
+    const imageUrl = (await rewriteDataUriImages(data.imageUrl || null)) as
+      | string
+      | null;
+
+    // Prepare metadata for IPFS
+    const metadata = {
+      name: data.name,
+      bio: data.bio || null,
+      imageUrl,
+      timestamp: new Date().toISOString(),
+    };
+
     const cid = await pinJson(metadata);
 
     return NextResponse.json(
-      { uri: `${URLS.IPFS_GATEWAY}/${cid}` } as ProfileResponse,
+      { uri: `${URLS.IPFS_GATEWAY}/${cid}`, imageUrl } as ProfileResponse,
       { status: 200 },
     );
   } catch (error) {

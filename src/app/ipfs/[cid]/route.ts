@@ -73,6 +73,9 @@ async function serve(request: Request, cid: string, withBody: boolean) {
         "content-disposition": "inline",
         "cross-origin-resource-policy": "cross-origin",
         etag,
+        // Opened directly, an SVG is saved instead of shown: it can look like
+        // a page of the app and hold links. An <img> ignores this.
+        ...(type === "image/svg+xml" && { "content-disposition": "attachment" }),
       },
     });
   } catch (error) {

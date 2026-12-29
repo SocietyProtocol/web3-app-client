@@ -16,7 +16,7 @@ export const PNG = Buffer.from(
 export const TWO_MEGABYTES = 2 * 1024 * 1024;
 
 /** The message under the image buttons for any picture the wizard does not take. */
-export const IMAGE_REFUSED = "Image must be a valid JPEG, PNG, WebP, SVG, or GIF and not exceed 2MB";
+export const IMAGE_REFUSED = "Image must be a valid JPEG, PNG, WebP, or GIF and not exceed 2MB";
 
 /** The uploads among the S3 fake's requests. */
 export const uploads = (requests: { method: string }[]) => requests.filter((request) => request.method === "PUT");

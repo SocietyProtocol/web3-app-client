@@ -20,7 +20,7 @@ a self-funded user operation): re-read `src/lib/outpost-routing.ts` before autom
 | I1 | /create-badge guard: logged out, then wrong network | LO, MEM | W | @core | `badge-create/create-badge.spec.ts` |
 | I2 | Create an individual badge end to end, with image, metadata, permissions and managers; redirect to /badges/<new id>. **Re-mapped:** the wallet pays through the Light Account (one signature for the upload, one transaction) | MEM (funded) | W S T I G C | @smoke | `badge-create/create-badge.spec.ts` |
 | I3 | Validation: name required and at most 100 characters, metadata must be JSON | MEM | W | @core | `badge-create/create-badge-form.spec.ts` |
-| I3 | Image constraints: at most 2 MB, JPEG / PNG / WebP / SVG / GIF; removing the image unblocks the wizard | MEM | W | @core | `badge-create/create-badge-form.spec.ts` |
+| I3 | Image constraints: at most 2 MB, JPEG / PNG / WebP / GIF; removing the image unblocks the wizard | MEM | W | @core | `badge-create/create-badge-form.spec.ts` |
 | I4 | No "Official Badge" checkbox without the role | MEM | W C | @core | `badge-create/create-badge.spec.ts` |
 | I4 | The role is on the Society address: checkbox offered, the official badge is created by the Light Account and paid by the wallet. **Re-mapped:** no self-funded user operation | OBC | W T C R | @core | `badge-create/create-badge.spec.ts` |
 | I4 | The role is on the wallet only: checkbox offered, the wallet itself sends createBadge and is the creator | MEM (funded) + role on the wallet | W T C R | @core | `badge-create/create-badge.spec.ts` |

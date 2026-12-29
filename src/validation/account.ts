@@ -1,13 +1,12 @@
 import { z } from "zod";
+import { readImageDataUri } from "./uploadImage";
 
-const MAX_AVATAR_SIZE = 2 * 1024 * 1024; // 2MB
-const ALLOWED_IMAGE_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/svg+xml",
-];
+/** Why an avatar sent as a data URI is refused, if it is. */
+function refusal(value: string | null | undefined) {
+  if (!value?.startsWith("data:image/")) return undefined;
+  const image = readImageDataUri(value);
+  return image.ok ? undefined : image.reason;
+}
 
 export const accountValidationSchema = z.object({
   name: z.string().max(100, "Name must be 100 characters or less").optional(),
@@ -27,34 +26,12 @@ export const accountValidationSchema = z.object({
       },
       { message: "Avatar must be a valid image" },
     )
-    .refine(
-      (value) => {
-        if (!value || !value.startsWith("data:image/")) return true;
-        const mimeMatch = value.match(
-          /^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/i,
-        );
-        if (!mimeMatch) return false;
-        const fullMimeType = `image/${mimeMatch[1]}`;
-        return ALLOWED_IMAGE_TYPES.includes(fullMimeType);
-      },
-      { message: "Avatar must be a JPEG, PNG, WebP, SVG, or GIF image" },
-    )
-    .refine(
-      (value) => {
-        if (!value || !value.startsWith("data:image/")) return true;
-        const base64Match = value.match(/^data:image\/[a-z+]+;base64,(.+)$/);
-        if (!base64Match) return false;
-        const base64String = base64Match[1];
-        const paddingCount = (base64String.match(/=/g) || []).length;
-        const sizeInBytes = (base64String.length * 3) / 4 - paddingCount;
-        return sizeInBytes <= MAX_AVATAR_SIZE;
-      },
-      {
-        message: `Avatar size must not exceed ${
-          MAX_AVATAR_SIZE / 1024 / 1024
-        }MB`,
-      },
-    ),
+    .refine((value) => refusal(value) !== "type", {
+      message: "Avatar must be a JPEG, PNG, WebP, or GIF image",
+    })
+    .refine((value) => refusal(value) !== "size", {
+      message: "Avatar size must not exceed 2MB",
+    }),
 });
 
 export type AccountData = z.infer<typeof accountValidationSchema>;

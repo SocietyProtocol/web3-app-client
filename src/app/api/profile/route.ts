@@ -1,5 +1,6 @@
 import { authenticateRequest } from "@/lib/auth";
 import { pinJson } from "@/lib/filebase";
+import { BodyTooLargeError, readText } from "@/lib/read-body";
 import { accountValidationSchema } from "@/validation/account";
 import { NextRequest, NextResponse } from "next/server";
 import { flattenError } from "zod";
@@ -13,6 +14,9 @@ export interface ProfileErrorResponse {
   error: string;
   details?: Record<string, string[]>;
 }
+
+/** One 2 MB picture as base64, and the text. */
+const MAX_BODY_BYTES = 3 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
   // Authenticate the request
@@ -28,8 +32,14 @@ export async function POST(request: NextRequest) {
   let body: unknown;
 
   try {
-    body = await request.json();
-  } catch {
+    body = JSON.parse(await readText(request, MAX_BODY_BYTES));
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return NextResponse.json(
+        { error: "The upload is too large. Each image can be up to 2MB." },
+        { status: 413 },
+      );
+    }
     return NextResponse.json(
       { error: "Invalid JSON in request body" },
       { status: 400 },

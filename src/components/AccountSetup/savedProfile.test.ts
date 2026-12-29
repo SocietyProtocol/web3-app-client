@@ -7,7 +7,6 @@ import { hydrateMetadata } from "@/lib/graph-response";
  * subgraph has indexed the transaction but not yet read the metadata file.
  * The hook runs outside React, as in nameMatchInvalidation.test.ts.
  */
-const ADDRESS = "0x1111111111111111111111111111111111111111";
 const OTHER = "0x2222222222222222222222222222222222222222";
 const PICTURE = "https://ipfs.example/ipfs/bafynewpicture";
 const OLD = { name: "Old name", bio: "Old bio", imageUrl: "https://ipfs.example/ipfs/bafyold" };
@@ -59,13 +58,16 @@ import { useProfileMutation } from "./useProfileMutation";
 // from mistaking this for a render.
 const runHookBody = useProfileMutation;
 
+// A new one for each test: the page remembers what an address saved.
+let testAddress: `0x${string}`;
+let testCount = 0;
 let client: QueryClient;
 let metadata: Metadata | null;
 let hasProfile: boolean;
 let unsubscribe: () => void;
 const fetchMock = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>();
 
-const answer = (id = ADDRESS) => ({
+const answer = (id: string = testAddress) => ({
   user: {
     id,
     name: null,
@@ -75,7 +77,7 @@ const answer = (id = ADDRESS) => ({
     profile: hasProfile ? { id: "7" } : null,
   },
 });
-const shown = (address = ADDRESS) => client.getQueryData<ReturnType<typeof answer>["user"]>(["user", address]);
+const shown = (address: string = testAddress) => client.getQueryData<ReturnType<typeof answer>["user"]>(["user", address]);
 
 /** Saves a profile, up to and including what useTransaction does on success. */
 async function save(data: { name: string; bio: string; imageUrl: string | null }) {
@@ -100,7 +102,8 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   client = new QueryClient();
   mocks.client = client;
-  mocks.account = ADDRESS;
+  testAddress = `0x${String(++testCount).padStart(40, "0")}`;
+  mocks.account = testAddress;
   metadata = OLD;
   hasProfile = true;
   mocks.execute.mockImplementation(async (_document, { id }: { id: string }) => ({ data: answer(id) }));
@@ -109,7 +112,7 @@ beforeEach(async () => {
   );
   vi.stubGlobal("fetch", fetchMock);
   // The connect button shows the user on every page.
-  unsubscribe = new QueryObserver(client, userQueryOptions(ADDRESS)).subscribe(() => {});
+  unsubscribe = new QueryObserver(client, userQueryOptions(testAddress)).subscribe(() => {});
   await vi.advanceTimersByTimeAsync(0);
 });
 
@@ -167,6 +170,77 @@ describe("after a profile is saved", () => {
     hasProfile = true;
     await succeed();
     expect(shown()).toMatchObject({ ...NEW, profile: { id: "7" } });
+  });
+
+  it("has a new member's profile before the success, and waits a second to ask again", async () => {
+    hasProfile = false;
+    metadata = null;
+    await client.invalidateQueries({ queryKey: ["user"] });
+    const succeed = await save(NEW);
+    hasProfile = true;
+    // The server is busy for whoever asks after the success.
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ errors: [] }, { status: 503, headers: { "retry-after": "30" } }),
+    );
+    await succeed();
+    expect(shown()).toMatchObject({ ...NEW, profile: { id: "7" } });
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(shown()).toMatchObject({ ...NEW, profile: { id: "7" } });
+  });
+
+  it("asks at once for a new member whom the subgraph did not have yet", async () => {
+    mocks.execute.mockResolvedValue({ data: { user: null } });
+    await client.invalidateQueries({ queryKey: ["user"] });
+    const succeed = await save(NEW);
+    metadata = null;
+    await succeed();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(shown()).toMatchObject({ ...NEW, profile: { id: "7" } });
+  });
+
+  it("keeps the new profile when something else refetches the user", async () => {
+    const succeed = await save(NEW);
+    metadata = null;
+    await succeed();
+    const seen: unknown[] = [];
+    const stop = client.getQueryCache().subscribe(() => seen.push(shown()?.name));
+
+    await vi.advanceTimersByTimeAsync(12_000);
+    await client.invalidateQueries({ queryKey: ["user", testAddress] });
+    expect(shown()).toMatchObject(NEW);
+    // The minute is over, the file still not read.
+    await vi.advanceTimersByTimeAsync(60_000);
+    await client.invalidateQueries({ queryKey: ["user", testAddress] });
+    expect(shown()).toMatchObject(NEW);
+    stop();
+    expect(new Set(seen)).toEqual(new Set([NEW.name]));
+  });
+
+  it("shows a later profile from elsewhere once the wait is over", async () => {
+    const succeed = await save(NEW);
+    metadata = NEW;
+    await succeed();
+    metadata = { ...NEW, name: "Changed elsewhere" };
+    await client.invalidateQueries({ queryKey: ["user", testAddress] });
+    expect(shown()).toMatchObject(metadata);
+  });
+
+  it("does not bring back a removed picture from a subgraph that lags", async () => {
+    const succeed = await save({ ...OLD, imageUrl: null });
+    await succeed();
+    expect(shown()).toMatchObject({ ...OLD, imageUrl: null });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(shown()).toMatchObject({ ...OLD, imageUrl: null });
+
+    metadata = { ...OLD, imageUrl: null } as unknown as Metadata;
+    await vi.advanceTimersByTimeAsync(5_000);
+    const asked = fetchMock.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetchMock).toHaveBeenCalledTimes(asked);
+    expect(shown()).toMatchObject({ ...OLD, imageUrl: null });
   });
 
   it("gives up after a minute and keeps showing what was saved", async () => {

@@ -12,10 +12,8 @@ import { useChainVar } from "@/hooks/useChainVar";
 import { contracts } from "@/consts/contracts";
 import { useUserQuery } from "@/data/users/useUserQuery";
 import { useProfileId } from "@/data/users/useProfileId";
-import {
-  type SavedProfile,
-  showSavedProfile,
-} from "@/data/users/showSavedProfile";
+import type { SavedProfile } from "@/data/users/savedProfile";
+import { showSavedProfile } from "@/data/users/showSavedProfile";
 import { capturePostHogEvent } from "@/lib/posthog";
 import { PREVIEW_METADATA_URI } from "@/lib/payment-label";
 import { NAME_MATCH_QUERY_KEY_PREFIX } from "@/data/community-members/queryKeys";
@@ -106,9 +104,13 @@ export const useProfileMutation = (
   const transaction = useTransaction({
     preview,
     relayInvite: profileId === undefined ? relayInvite : undefined,
-    // Not the user: refetched here it would come back without a name and a
-    // picture until the subgraph has them. showSavedProfile refetches it.
+    // A new member has no profile to show until the user is refetched, so
+    // that comes before the success. An existing one would lose the name and
+    // picture until the subgraph has them: showSavedProfile refetches it.
     queryKeysToInvalidateOnSuccess: [
+      ...(profileId === undefined
+        ? [["user", userAddress?.toLowerCase()]]
+        : []),
       ["users"],
       // A new or changed display name changes who a member search matches.
       [...NAME_MATCH_QUERY_KEY_PREFIX],
@@ -123,6 +125,7 @@ export const useProfileMutation = (
           queryClient,
           sentProfile.address,
           sentProfile.saved,
+          { justRefetched: profileId === undefined },
         );
       }
 

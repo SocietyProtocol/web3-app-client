@@ -5,7 +5,10 @@ import { fetchPersistedQuery } from "@/hooks/useWaitForSubgraphSync";
 import { requireGraphData } from "@/lib/graph-response";
 import { badgeQueryKey } from "./badgeQuery";
 
-/** Refetches a badge until the subgraph has read the metadata file at `uri`. */
+/**
+ * Refetches a badge until the subgraph has read the metadata file at `uri`.
+ * For after the transaction has invalidated the badge.
+ */
 export const refetchSavedBadge = (
   queryClient: QueryClient,
   id: string,
@@ -19,6 +22,7 @@ export const refetchSavedBadge = (
       const body = await fetchPersistedQuery<BadgeQuery>("Badge", { id }, signal);
       return requireGraphData(body?.data, "Badge");
     },
+    refetched: queryClient.getQueryData<BadgeQuery>(badgeQueryKey(id)),
     hasSavedMetadata: ({ badge }) => badge?.uri === uri && !!badge.metadata,
     queryKeysToInvalidate,
   });

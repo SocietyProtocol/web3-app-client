@@ -13,6 +13,11 @@ interface RefetchUntilMetadataOptions<T> {
   queryClient: QueryClient;
   queryKey: QueryKey;
   fetchData: (signal: AbortSignal) => Promise<T>;
+  /**
+   * An answer from just now, after the save: it is looked at instead of
+   * asking at once a second time.
+   */
+  refetched?: T;
   /** Whether the answer has the metadata that was just saved. */
   hasSavedMetadata: (data: T) => boolean;
   /** What to show of an answer without it; undefined keeps what is shown. */
@@ -30,6 +35,7 @@ export async function refetchUntilMetadata<T>({
   queryClient,
   queryKey,
   fetchData,
+  refetched,
   hasSavedMetadata,
   whilePending = (data) => data,
   queryKeysToInvalidate,
@@ -39,11 +45,17 @@ export async function refetchUntilMetadata<T>({
   const controller = new AbortController();
   waits.set(key, controller);
 
+  let known = refetched ?? undefined;
   const outcome = await pollSubgraph({
     interval: defaultSyncInterval(),
     timeout: TIMEOUT_MS,
     signal: controller.signal,
     poll: async (signal) => {
+      if (known !== undefined) {
+        const done = hasSavedMetadata(known);
+        known = undefined;
+        return done;
+      }
       const data = await fetchData(signal);
       if (signal.aborted) return false;
       const done = hasSavedMetadata(data);

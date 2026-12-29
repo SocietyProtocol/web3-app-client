@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryKey, QueryObserver } from "@tanstack/react-query";
 
 /** What an edited badge shows while the subgraph has not read its metadata file. */
 const URI = "https://ipfs.example/ipfs/bafynewmetadata";
@@ -71,15 +71,24 @@ describe.each([
     ["community", "5"],
   ],
 ])("after a badge is edited on %s", (_name, runHook, related) => {
-  const succeed = () => {
+  /** What useTransaction does on success. */
+  const succeed = async () => {
     runHook();
-    (mocks.useTransaction.mock.calls.at(-1)![0] as { onSuccess: (receipt: object) => void }).onSuccess({});
+    const options = mocks.useTransaction.mock.calls.at(-1)![0] as {
+      queryKeysToInvalidateOnSuccess: QueryKey[];
+      onSuccess: (receipt: object) => void;
+    };
+    await Promise.all(
+      options.queryKeysToInvalidateOnSuccess.map((queryKey) => client.invalidateQueries({ queryKey })),
+    );
+    options.onSuccess({});
+    await vi.advanceTimersByTimeAsync(0);
   };
 
   it("asks again until the badge has the metadata of the saved URI", async () => {
     badge = { id: "42", uri: URI, metadata: null };
+    await succeed();
     client.setQueryData(related, "pending");
-    succeed();
     await vi.advanceTimersByTimeAsync(15_000);
     expect(client.getQueryState(related)?.isInvalidated).toBe(false);
 
@@ -95,9 +104,37 @@ describe.each([
     expect(fetchMock).toHaveBeenCalledTimes(asked);
   });
 
+  it("does not ask twice in a row for a badge on screen", async () => {
+    badge = { id: "42", uri: "https://ipfs.example/ipfs/bafyoldmetadata", metadata: null };
+    const refetch = vi.fn(async () => ({ badge }));
+    const unsubscribe = new QueryObserver(client, { queryKey: ["badge", "42"], queryFn: refetch }).subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    refetch.mockClear();
+
+    badge = { id: "42", uri: URI, metadata: null };
+    await succeed();
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it("does not ask again when the refetched badge has the metadata", async () => {
+    badge = { id: "42", uri: URI, metadata: { description: "New", imageUrl: "https://ipfs.example/ipfs/bafynew" } };
+    const unsubscribe = new QueryObserver(client, {
+      queryKey: ["badge", "42"],
+      queryFn: async () => ({ badge }),
+    }).subscribe(() => {});
+    await succeed();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
   it("does not wait for metadata when the badge has none", async () => {
     mocks.uri = "";
-    succeed();
+    await succeed();
     await vi.advanceTimersByTimeAsync(120_000);
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { GOVERNOR_BADGE } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
 
@@ -18,8 +18,8 @@ import { expect, test } from "../../fixtures";
  * ("Something went wrong"), the message of a failed query ("... data is
  * unavailable. Please try again.") or a retry offer.
  */
-const errorState = (page: Page) =>
-  page.getByText(/something went wrong|is unavailable|could not be loaded|failed to load|try again/i).first();
+const errorState = (root: Page | Locator) =>
+  root.getByText(/something went wrong|is unavailable|could not be loaded|failed to load|try again/i).first();
 
 /** Every request for this persisted query fails for the rest of the test. */
 const DOWN = { kind: "http-error", status: 503, count: 1_000 } as const;
@@ -90,25 +90,27 @@ test.describe("pages while the subgraph is down", () => {
       await expect(page.getByRole("link", { name: "Check Snapshot →" })).toBeVisible();
 
       // The list settles once the app has given up retrying.
-      await expect(pages.governance.emptyState.or(errorState(page)).first()).toBeVisible();
+      const governors = pages.governance.governors.section;
+      const retry = governors.getByRole("button", { name: "Retry" });
+      await expect(pages.governance.emptyState.or(errorState(governors)).first()).toBeVisible();
       const asked = (await subgraph.requests()).filter((request) => request.operationName === "Badge");
       expect(asked.length, "the page asked for the Governor badge and was refused").toBeGreaterThan(0);
       await expect(pages.governance.governors.rows).toHaveCount(0);
 
       // A failed query is not an empty list: the Governors are on chain, the
       // page just could not load them, and it says so and offers a retry.
-      await expect(errorState(page)).toBeVisible();
-      await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+      await expect(errorState(governors)).toBeVisible();
+      await expect(retry).toBeVisible();
       await expect(pages.governance.emptyState).toBeHidden();
-      await expect(pages.governance.governors.section).toBeVisible();
-      await expect(pages.governance.governors.section).not.toContainText("Governors (0)");
+      await expect(governors).toBeVisible();
+      await expect(governors).not.toContainText("Governors (0)");
 
       // The subgraph is back: Retry loads the Governors.
       await subgraph.clearFaults();
-      await page.getByRole("button", { name: "Retry" }).click();
+      await retry.click();
       await expect(pages.governance.governors.rows.first()).toBeVisible();
-      await expect(errorState(page)).toBeHidden();
-      await expect(page.getByRole("button", { name: "Retry" })).toBeHidden();
+      await expect(errorState(governors)).toBeHidden();
+      await expect(retry).toBeHidden();
     },
   );
 });

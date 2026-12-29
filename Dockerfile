@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:22-bookworm-slim AS deps
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS deps
 
 WORKDIR /app
 RUN apt-get update \
@@ -36,7 +36,7 @@ ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN --mount=type=cache,target=/app/.next/cache \
   node --input-type=module -e 'import { readFileSync } from "node:fs"; import { spawnSync } from "node:child_process"; const text = readFileSync(".env.production","utf8"); for (const line of text.split(/\n/)) { if (!line || line.startsWith("#")) continue; const eq = line.indexOf("="); if (eq < 1) continue; const key = line.slice(0, eq); let value = line.slice(eq + 1); if ((value.startsWith("\"") && value.endsWith("\"")) || (value.startsWith("\x27") && value.endsWith("\x27"))) value = value.slice(1, -1); process.env[key] = value; } if (!process.env.NEXT_PUBLIC_GRAPH_URL) { console.error("NEXT_PUBLIC_GRAPH_URL missing"); process.exit(1); } const result = spawnSync("yarn", ["build"], { stdio: "inherit", env: process.env }); process.exit(result.status ?? 1);'
 
-FROM node:22-bookworm-slim AS runner
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runner
 
 WORKDIR /app
 ENV NODE_ENV=production
@@ -55,9 +55,7 @@ COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/src/copywriting ./src/copywriting
 
-# The server runs without root rights and cannot change its own code. The only
-# place it may write to is the cache of resized images.
-RUN mkdir -p .next/cache && chown node:node .next/cache
+# The server runs without root rights, cannot change its own code and writes no files.
 USER node
 
 EXPOSE 3000

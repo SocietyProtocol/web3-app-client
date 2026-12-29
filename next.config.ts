@@ -32,8 +32,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Almost every picture is an SVG, which Next.js never resizes. Without the
   // optimizer the server decodes no pictures at all and writes no files.
-  images: { unoptimized: true },
-  outputFileTracingExcludes: { "/*": ["node_modules/sharp/**", "node_modules/@img/**"] },
+  images: { unoptimized: true, maximumDiskCacheSize: 0 },
+  outputFileTracingExcludes: { "*": ["node_modules/sharp/**", "node_modules/@img/**"] },
   headers: async () => [
     {
       // Pictures from IPFS set their own, stricter ones.

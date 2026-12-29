@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetGraphqlRateLimit } from "@/lib/graphql-rate-limit-budget";
 import { proxy } from "./proxy";
 
-const visit = (method: string, ip = "203.0.113.5") =>
-  proxy(new NextRequest("https://app.example/badges/1", { method, headers: { "cf-connecting-ip": ip } }));
+const visit = (method: string, ip = "203.0.113.5", path = "/badges/1") =>
+  proxy(new NextRequest(`https://app.example${path}`, { method, headers: { "cf-connecting-ip": ip } }));
 
 describe("proxy", () => {
   beforeEach(() => resetGraphqlRateLimit());
@@ -26,6 +26,7 @@ describe("proxy", () => {
     const answers = Array.from({ length: 601 }, () => visit("GET").status);
     expect(answers.filter((status) => status === 429)).toHaveLength(1);
     expect(visit("GET", "203.0.113.6").status).toBe(200);
+    expect(visit("GET", "203.0.113.5", "/icons/home.svg").status).toBe(200);
     vi.restoreAllMocks();
   });
 });

@@ -2,8 +2,12 @@ import { takeGraphqlRequest } from "@/lib/graphql-rate-limit-budget";
 import { clientIp } from "@/lib/rate-limit";
 import { NextResponse, type NextRequest } from "next/server";
 
+/** What a page loads from public/ and the build. Sending a file costs next to nothing. */
+const FILES = /^\/(?:_next\/static|fonts|icons|images|logo|tokens|videos)\//;
+
 /**
- * Runs before every page, not before API routes or files.
+ * Runs before everything but the routes in src/app/api and src/app/ipfs,
+ * which have rules of their own.
  *
  * Pages are only ever read: the app has no server actions, so anything but
  * GET and HEAD is refused before Next.js looks at the body. And because badge
@@ -17,6 +21,8 @@ export function proxy(request: NextRequest) {
       headers: { allow: "GET, HEAD" },
     });
   }
+  if (FILES.test(request.nextUrl.pathname)) return NextResponse.next();
+
   const retryAfter = takeGraphqlRequest(clientIp(request.headers));
   if (retryAfter !== undefined) {
     return new NextResponse("Too many requests", {
@@ -28,5 +34,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: "/((?!api/|ipfs/|_next/static/).*)",
+  matcher: "/((?!api/|ipfs/).*)",
 };

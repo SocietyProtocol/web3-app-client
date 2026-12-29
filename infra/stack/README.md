@@ -1,0 +1,63 @@
+# The app on its own server
+
+One deploy is one small release image. It holds `compose.yml`, `settings.txt`, `check.sh` and `images.env`, which
+names the app image by digest. The server gets only the digest of that release image. The scripts on the server, which
+fetch the settings, start the release and go back when it fails, are not in this repo.
+
+`.github/workflows/deploy-aws.yml` is a separate deployment and knows nothing of this folder.
+
+## Deploying
+
+Actions > **Deploy to the app server** > Run workflow. The branch decides: `staging` deploys to staging, `main` to
+production. The stack `graph` has to run on that server first, because it owns the network `outpost-graph`.
+
+Variables of the repo (Settings > Secrets and variables > Actions > Variables). None of them is a secret:
+
+| Name | Value |
+| :-- | :-- |
+| `AWS_REGION`, `AWS_ACCOUNT_ID` | |
+| `STAGING_SERVER_ID`, `PRODUCTION_APP_SERVER_ID` | Instance ids |
+| `STAGING_PUBLIC_ENV`, `PRODUCTION_PUBLIC_ENV` | The `NEXT_PUBLIC_*` lines of `.env.example`. Every visitor can read them in the browser. Any other line is refused. |
+
+The deploy role `outpost-<environment>-web-deploy` accepts only `deploy.yml` on the right branch.
+
+## Settings on the server
+
+`settings.txt` is the whole list. The gateway's and kubo's addresses are in `compose.yml`.
+
+Sponsored gas (`SPONSORSHIP_ENABLED`, `RELAY_*`) is off and not in the list. To switch it on, add its settings and give
+the container short-lived access to its one KMS key. Never store an AWS key for it.
+
+## Who may call what
+
+| Route | Who | Limits |
+| :-- | :-- | :-- |
+| Pages | Everyone, GET and HEAD only | 600 at once per visitor, then 10 a second |
+| `POST /api/graphql` | Everyone, only the queries of `src/queries` | The same allowance, counted apart; body 128 KB |
+| `POST /api/profile` | Whoever signs with a wallet, not older than 5 minutes | 30 uploads at once per visitor, then one a minute; four at a time in all; body 3 MB |
+| `POST /api/upload-metadata` | The same | The same uploads; body 9 MB, 10 objects, 10 pictures of 2 MB, 100,000 characters of text |
+| `GET /ipfs/<cid>` | Everyone, pictures only | 1000 at once per visitor, then 1000 a minute; 10 MB a picture |
+| `GET /api/copywriting/<name>` | Everyone, a fixed list of files | |
+| `/api/relay` | Off. When on: whoever signs with a wallet and has an invitation | See `src/lib/relay-limits.ts` |
+
+A visitor is the address in `CF-Connecting-IP`, for IPv6 its /64 network. Cloudflare sets that header itself, so it can
+be trusted only while nothing but the tunnel reaches the container. The counts are in memory: a deploy resets them, and
+a second container would count on its own.
+
+No route fetches an address that a visitor chooses. The nearest to it is `/ipfs/<cid>`: the host is fixed, and the CID
+has to look like one. The signature check of contract wallets asks the RPC to call the wallet's address.
+
+## Outgoing connections
+
+For a filter on the way out. The browser's own connections (wallets, analytics, RPC) are not in here.
+
+| From | To | Port | For |
+| :-- | :-- | :-- | :-- |
+| web | `eth-mainnet.g.alchemy.com` (production), `eth-sepolia.g.alchemy.com` (staging) | 443 | Signatures of contract wallets |
+| web | `<bucket>.s3.filebase.com` | 443 | Uploads |
+| web | `ipfs.filebase.io` | 443 | Pictures |
+| web | `gateway`, `kubo-proxy` | 8080, 5002 | Network `outpost-graph`, never leaves the server |
+| cloudflared | `region1.v2.argotunnel.com`, `region2.v2.argotunnel.com` | 7844, TCP and UDP | The tunnel. A filter that reads TLS names also has to allow `cftunnel.com`, `h2.cftunnel.com` and `quic.cftunnel.com`. |
+| both | The server's DNS | 53 | |
+
+With sponsored gas on, also `kms.<region>.amazonaws.com`, port 443.

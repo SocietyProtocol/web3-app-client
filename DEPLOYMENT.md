@@ -418,6 +418,11 @@ GraphQL errors, or introspection responses without `data.__schema`.
 - **Push to `main` or `staging`:** `.github/workflows/deploy-aws.yml` runs `ci.yml` and the
   full `e2e.yml` on the pushed commit, and deploys it (`main` to prod, `staging` to staging)
   only if both pass and the commit is still the tip of its branch.
+- **By hand:** `.github/workflows/deploy.yml` deploys to a server of the app's own. Its files, settings,
+  limits per route and outgoing connections are in [infra/stack/README.md](infra/stack/README.md).
+- **Dependencies:** `.github/dependabot.yml` opens pull requests for new versions of the packages that
+  answer requests, the images and the actions. Security updates for all other packages need
+  "Dependabot security updates" in the settings of the repo.
 
 Details, including how runs queue and cancel, are in `e2e/README.md` under "CI". The example
 below is a generic template for other setups, not what this repository runs.

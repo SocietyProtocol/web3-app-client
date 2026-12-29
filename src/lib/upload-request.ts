@@ -65,7 +65,9 @@ export async function handleUpload(
     try {
       body = JSON.parse(await readText(request, maxBytes, bodyTimeout));
     } catch (error) {
-      if (error instanceof BodyTooLargeError) return uploadError("Request body is too large", 413);
+      if (error instanceof BodyTooLargeError) {
+        return uploadError("The upload is too large. Each image can be up to 2MB.", 413);
+      }
       if (error instanceof BodyTooSlowError) return uploadError("The upload took too long", 408);
       return uploadError("Invalid JSON in request body", 400);
     }

@@ -199,16 +199,20 @@ export const AccountSetupProvider = ({
     return undefined;
   };
 
-  // Prefill from the existing profile when editing.
+  // Prefill from the existing profile when editing. Only a change of these
+  // values resets the form: the user is asked for again for a while after a
+  // save, and that must not undo what the member types meanwhile.
+  const hasProfile = user.isFetched && user.data?.profile?.id !== undefined;
+  const { name, bio, imageUrl } = user.data ?? {};
   useEffect(() => {
-    if (!user.isFetched || user.data?.profile?.id === undefined) return;
+    if (!hasProfile) return;
 
     form.reset({
-      name: user.data.name || "",
-      bio: user.data.bio || "",
-      imageUrl: user.data.imageUrl || null,
+      name: name || "",
+      bio: bio || "",
+      imageUrl: imageUrl || null,
     });
-  }, [user.isFetched, user.data, form]);
+  }, [hasProfile, name, bio, imageUrl, form]);
 
   return (
     <AccountSetupContext.Provider

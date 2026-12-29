@@ -110,7 +110,8 @@ every avatar and badge picture blank for their users. The app rewrites IPFS
 image references to `/ipfs/<cid>` (`src/components/Avatar/ImageDisplay.tsx`),
 and that route (`src/app/ipfs/[cid]/route.ts`) fetches the CID from Filebase
 and passes it on **only if it is an image** (PNG, JPEG, GIF, WebP, AVIF or a
-sandboxed SVG). Anything else, such as HTML or JSON, is refused, so the
+sandboxed SVG, from before uploads were limited to PNG, JPEG, WebP and GIF).
+Anything else, such as HTML or JSON, is refused, so the
 domain cannot be used to host phishing pages and land on those lists
 itself. Stored URIs (on chain, in the subgraph) still name the Filebase
 gateway; only display changes.

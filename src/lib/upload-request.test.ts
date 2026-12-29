@@ -8,6 +8,7 @@ vi.mock("@/lib/env", () => ({ env: { environment: "development", alchemyApiKey: 
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import { POST } from "@/app/api/upload-metadata/route";
 import { generateAuthMessage } from "@/lib/auth";
+import { PICTURES } from "@/validation/uploadImage.samples";
 import { handleUpload, resetUploadLimits } from "./upload-request";
 
 const account = privateKeyToAccount(generatePrivateKey());
@@ -26,7 +27,7 @@ async function upload(body: unknown, { auth, ip = "203.0.113.9" }: { auth?: stri
   });
 }
 
-const PICTURE = "data:image/png;base64,AAAA";
+const PICTURE = `data:image/png;base64,${PICTURES["image/png"]}`;
 
 describe("uploads", () => {
   beforeEach(() => {

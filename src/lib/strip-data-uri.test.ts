@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { dataUriKey, stripDataUriImages } from "./strip-data-uri";
-import imageEntityCids from "./image-entity-cids.generated.json";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { hydrateMetadata } from "./graph-response";
+import { stripDataUriImages } from "./strip-data-uri";
 
 describe("stripDataUriImages", () => {
   it("replaces data-URI strings with null and keeps HTTP URLs", () => {
@@ -24,27 +24,28 @@ describe("stripDataUriImages", () => {
     expect(stripped.users[0]?.name).toBe("Ada");
   });
 
-  it("fills null photos from the entity id map and copies them onto metadata", () => {
-    const entityId = Object.keys(imageEntityCids).find((key) =>
-      key.startsWith("0x"),
-    );
-    expect(entityId).toBeDefined();
-    const mapped = imageEntityCids[entityId as keyof typeof imageEntityCids];
+  describe("for a badge that once had a data-URI picture", () => {
+    // What the UI shows: the server's strip, then the browser's hydrate.
+    const shown = (metadata: object | null) => {
+      vi.stubEnv("NEXT_PUBLIC_ENVIRONMENT", "production");
+      return hydrateMetadata(
+        stripDataUriImages({ badge: { id: "17", imageUrl: null, metadata } }),
+      ).badge.imageUrl;
+    };
 
-    const stripped = stripDataUriImages({
-      users: [
-        {
-          id: entityId,
-          name: "Ada",
-          imageUrl: null,
-          metadata: { name: "Ada", imageUrl: null },
-          profile: { id: "48" },
-        },
-      ],
+    afterEach(() => {
+      vi.unstubAllEnvs();
     });
 
-    expect(stripped.users[0]?.imageUrl).toBe(mapped);
-    expect(stripped.users[0]?.metadata.imageUrl).toBe(mapped);
-    expect(stripped.users[0]?.profile).toEqual({ id: "48" });
+    it("shows the picture of the metadata", () => {
+      const picture = "https://ipfs.example/ipfs/bafypicture";
+      expect(shown({ imageUrl: picture })).toBe(picture);
+    });
+
+    it("shows none when the metadata has none", () => {
+      expect(shown({ imageUrl: null })).toBeNull();
+      expect(shown({ imageUrl: "" })).toBeNull();
+      expect(shown(null)).toBeNull();
+    });
   });
 });

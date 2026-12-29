@@ -220,14 +220,14 @@ export async function throwResponseError(response: Response): Promise<never> {
     );
   }
 
-  if (response.status === 400) {
+  if (response.status === 400 || response.status === 413) {
     const errorData = await response.json();
     if (errorData?.details) {
       throw new ValidationError("Validation failed", errorData.details);
     } else {
       throw new ResponseError(
         errorData.error || "Bad request.",
-        400,
+        response.status,
         response.statusText,
         errorData,
       );

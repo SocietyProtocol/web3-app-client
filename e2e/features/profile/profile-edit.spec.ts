@@ -2,7 +2,7 @@ import { decodeFunctionData } from "viem";
 import { SocietyProtocolBadgesABI } from "../../../src/abis/SocietyProtocolBadges";
 import { BADGES_ADDRESS } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
-import { cidOf } from "../../support/backends/s3";
+import { appImageSrc, cidOf } from "../../support/backends/s3";
 import { ProfileDetails } from "../../support/pages/profile-details";
 import { asked, expectOwnerSentDirectly } from "../../support/write-route";
 
@@ -19,6 +19,12 @@ type UserQuery = {
     metadata: { name: string | null; bio: string | null } | null;
   } | null;
 };
+
+/** A valid 1x1 PNG. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 /** What was pinned: the PUT requests the S3 fake has seen. */
 const uploads = (requests: { method: string }[]) => requests.filter((request) => request.method === "PUT");
@@ -88,6 +94,70 @@ test.describe("profile edit", () => {
       await page.reload();
       await expect(pages.profile.details).toContainText(newName);
       await expect(pages.profile.details).toContainText(newBio);
+    },
+  );
+
+  test(
+    "D8: the new name and picture show at once and stay while the subgraph has not read the metadata file yet",
+    { tag: ["@core", "@owner-tx"] },
+    async ({ persona, pages, page, chain, s3 }) => {
+      // The page's clock is ours from the start; until it is moved, time runs as usual.
+      await page.clock.install();
+      const me = await persona("fundedMember", { name: "Lena Late", bio: "Waits for nothing." });
+      const badgeId = me.profile!.badgeId;
+      const uriBefore = await chain.read("uri", [badgeId]);
+      const newName = `Lena Later ${me.address.slice(2, 8)}`;
+
+      await pages.profile.open();
+      await pages.shell.connect();
+      await pages.profile.startEditing();
+      await pages.profile.editNameInput.fill(newName);
+      await page.getByTestId("avatar-input-file").setInputFiles({
+        name: "avatar.png",
+        mimeType: "image/png",
+        buffer: PNG,
+      });
+
+      // From here the subgraph answers as it does until it has read the file:
+      // the user points at the new metadata, which is not there.
+      let fileRead = false;
+      let answers = 0;
+      await page.route("**/api/graphql", async (route) => {
+        const { operationName, variables } = route.request().postDataJSON() ?? {};
+        if (operationName !== "User" || variables.id !== me.address.toLowerCase()) return route.fallback();
+        const response = await route.fetch();
+        const body = await response.json();
+        answers += 1;
+        if (!fileRead) body.data.user.metadata = null;
+        return route.fulfill({ response, json: body });
+      });
+
+      await pages.profile.saveButton.click();
+      await expect(pages.shell.transactionToast("success")).toBeVisible({ timeout: 60_000 });
+      const picture = pages.profile.details.getByLabel(`Avatar for ${me.address}`).getByRole("img");
+      const showsNewProfile = async () => {
+        await expect(new ProfileDetails(page).heading(newName)).toBeVisible();
+        await expect(pages.profile.details).toContainText("Waits for nothing.");
+        const uri = await chain.read("uri", [badgeId]);
+        expect(uri).not.toBe(uriBefore);
+        const metadata = await s3.getJson<{ imageUrl: string }>(cidOf(uri));
+        await expect(picture).toHaveAttribute("src", appImageSrc(metadata!.imageUrl));
+      };
+      await showsNewProfile();
+      await expect.poll(() => answers, "the app keeps asking").toBeGreaterThanOrEqual(3);
+      await showsNewProfile();
+
+      // Once the file is read the app stops asking. The request below makes
+      // one round trip through the page's routes, so another User query sent
+      // during that half minute would have been counted by now.
+      fileRead = true;
+      const asked = answers;
+      await expect.poll(() => answers).toBeGreaterThan(asked);
+      const answersWhenRead = answers;
+      await page.clock.fastForward(30_000);
+      await page.evaluate(() => fetch("/api/graphql", { method: "POST" }).then(() => undefined));
+      expect(answers).toBe(answersWhenRead);
+      await showsNewProfile();
     },
   );
 

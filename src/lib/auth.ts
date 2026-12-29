@@ -13,6 +13,9 @@ export interface AuthPayload {
 }
 
 const MESSAGE_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
+// The device that signs may have a clock that runs a little ahead of ours.
+const MAX_CLOCK_AHEAD_MS = 60 * 1000;
+
 function authPublicClient() {
   const chain = env.environment === "production" ? mainnet : sepolia;
   return createPublicClient({
@@ -47,7 +50,7 @@ export async function verifyAuth(
     return { valid: false, error: "Message expired" };
   }
 
-  if (messageAge < 0) {
+  if (messageAge < -MAX_CLOCK_AHEAD_MS) {
     return { valid: false, error: "Invalid timestamp" };
   }
 
@@ -103,7 +106,7 @@ export async function authenticateRequest(
   if (!address || !message || !signature || !timestamp) {
     return { authenticated: false, error: "Missing authentication fields" };
   }
-  // A timestamp that is not a number would pass every age check below.
+  // The age check in verifyAuth compares numbers, so it needs a whole number.
   if (
     typeof address !== "string" ||
     typeof message !== "string" ||

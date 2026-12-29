@@ -4,6 +4,7 @@ import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 vi.mock("server-only", () => ({}));
 
 import { mirrorToKubo, pinJson, toIndexedCid } from "./filebase";
+import { PICTURES } from "@/validation/uploadImage.samples";
 
 function setFilebaseEnv() {
   process.env.FILEBASE_KEY = "key";
@@ -117,7 +118,6 @@ describe("pinJson", () => {
 
   it("pins data-URI photos as files and stores a gateway URL in JSON", async () => {
     setFilebaseEnv();
-    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString("base64");
 
     const send = vi.fn(async (command: unknown) => {
       if (!(command instanceof PutObjectCommand)) {
@@ -153,7 +153,7 @@ describe("pinJson", () => {
 
     await expect(
       pinJson(
-        { name: "Ada", imageUrl: `data:image/png;base64,${png}` },
+        { name: "Ada", imageUrl: `data:image/png;base64,${PICTURES["image/png"]}` },
         { send },
       ),
     ).resolves.toBe(

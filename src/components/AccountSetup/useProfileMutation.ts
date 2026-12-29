@@ -1,7 +1,7 @@
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import { ProfileResponse } from "@/app/api/profile/route";
 import { useAuth } from "@/hooks/useAuth";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef } from "react";
 import { useAccount } from "wagmi";
 import { AccountData } from "@/validation/account";
@@ -12,6 +12,8 @@ import { useChainVar } from "@/hooks/useChainVar";
 import { contracts } from "@/consts/contracts";
 import { useUserQuery } from "@/data/users/useUserQuery";
 import { useProfileId } from "@/data/users/useProfileId";
+import type { SavedProfile } from "@/data/users/savedProfile";
+import { showSavedProfile } from "@/data/users/showSavedProfile";
 import { capturePostHogEvent } from "@/lib/posthog";
 import { PREVIEW_METADATA_URI } from "@/lib/payment-label";
 import { NAME_MATCH_QUERY_KEY_PREFIX } from "@/data/community-members/queryKeys";
@@ -30,9 +32,15 @@ export const useProfileMutation = (
   const { address } = useAccount();
   const userAddress = overrideAddress || address;
   const { generateAuthPayload } = useAuth();
+  const queryClient = useQueryClient();
   const pendingProfileEventRef = useRef<{
     data: AccountData;
     profileExists: boolean;
+  } | null>(null);
+  // Whose profile was sent: the account can change before it is confirmed.
+  const sentProfileRef = useRef<{
+    address: Address;
+    saved: SavedProfile;
   } | null>(null);
 
   const user = useUserQuery(userAddress);
@@ -96,8 +104,13 @@ export const useProfileMutation = (
   const transaction = useTransaction({
     preview,
     relayInvite: profileId === undefined ? relayInvite : undefined,
+    // A new member has no profile to show until the user is refetched, so
+    // that comes before the success. An existing one would lose the name and
+    // picture until the subgraph has them: showSavedProfile refetches it.
     queryKeysToInvalidateOnSuccess: [
-      ["user", userAddress?.toLowerCase()],
+      ...(profileId === undefined
+        ? [["user", userAddress?.toLowerCase()]]
+        : []),
       ["users"],
       // A new or changed display name changes who a member search matches.
       [...NAME_MATCH_QUERY_KEY_PREFIX],
@@ -105,6 +118,17 @@ export const useProfileMutation = (
       onChainProfileId.queryKey,
     ],
     onSuccess: (transactionReceipt) => {
+      const sentProfile = sentProfileRef.current;
+      if (sentProfile) {
+        sentProfileRef.current = null;
+        void showSavedProfile(
+          queryClient,
+          sentProfile.address,
+          sentProfile.saved,
+          { justRefetched: profileId === undefined },
+        );
+      }
+
       const pendingProfileEvent = pendingProfileEventRef.current;
 
       if (!pendingProfileEvent) {
@@ -145,6 +169,17 @@ export const useProfileMutation = (
         ...data,
       });
 
+      if (userAddress) {
+        sentProfileRef.current = {
+          address: userAddress,
+          saved: {
+            name: data.name,
+            bio: data.bio,
+            imageUrl: ipfsData.imageUrl,
+          },
+        };
+      }
+
       const trimmedName = data.name?.trim();
       await transaction.execute({
         address: contractAddress,
@@ -162,7 +197,14 @@ export const useProfileMutation = (
             : "Create profile",
       });
     },
-    [user, uploadIpfsResult, transaction, contractAddress, relayInvite],
+    [
+      user,
+      userAddress,
+      uploadIpfsResult,
+      transaction,
+      contractAddress,
+      relayInvite,
+    ],
   );
 
   const reset = useCallback(() => {

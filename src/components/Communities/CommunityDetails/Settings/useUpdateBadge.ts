@@ -1,8 +1,11 @@
 import { useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { TransactionReceipt } from "viem";
 import { useAccount } from "wagmi";
 import { CommunityRegistryAbi } from "@/abis/CommunityRegistry";
 import { contracts } from "@/consts/contracts";
+import { decodeBadgeModified } from "@/data/badges/decodeUtils";
+import { refetchSavedBadge } from "@/data/badges/refetchSavedBadge";
 import { useChainVar } from "@/hooks/useChainVar";
 import { useMutateMetadata } from "@/hooks/useMutateMetadata";
 import { useTransaction } from "@/hooks/useTransaction";
@@ -31,10 +34,19 @@ export function useUpdateBadge({
 }: UseUpdateBadgeProps) {
   const registryAddress = useChainVar(contracts.communityRegistry);
   const { address } = useAccount();
+  const queryClient = useQueryClient();
 
   const uploadMetadata = useMutateMetadata({ onError });
 
   const hasArgs = !!communityId && !!badgeId && !!badgeName;
+
+  // What shows the badge's picture besides the badge itself.
+  const relatedQueryKeys = [
+    ["community", communityId],
+    ["communities"],
+    ["badges"],
+    ["user", address?.toLowerCase()],
+  ];
 
   const transaction = useTransaction({
     address: registryAddress,
@@ -48,14 +60,17 @@ export function useUpdateBadge({
     simulate: enabled && hasArgs,
     waitForSync: true,
     successMessage: `${BADGE_ROLE_LABELS[badgeRole]} updated successfully`,
-    queryKeysToInvalidateOnSuccess: [
-      ["community", communityId],
-      ["communities"],
-      ["badge", badgeId],
-      ["badges"],
-      ["user", address?.toLowerCase()],
-    ],
+    queryKeysToInvalidateOnSuccess: [["badge", badgeId], ...relatedQueryKeys],
     onSuccess: (receipt) => {
+      const modified = decodeBadgeModified(receipt);
+      if (modified?.metadataURI) {
+        void refetchSavedBadge(
+          queryClient,
+          modified.id.toString(),
+          modified.metadataURI,
+          relatedQueryKeys,
+        );
+      }
       capturePostHogEvent(`community_${badgeRole}_badge_updated`, {
         community_id: communityId,
         badge_id: badgeId,

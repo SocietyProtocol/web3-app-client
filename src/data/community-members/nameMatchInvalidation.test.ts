@@ -43,6 +43,7 @@ vi.mock("react", async (importOriginal) => ({
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
   useMutation: () => ({ mutateAsync: vi.fn(), reset: vi.fn() }),
+  useQueryClient: () => ({}),
 }));
 
 const { fetchCachedNameMatchedMemberIds } = await import("./utils");

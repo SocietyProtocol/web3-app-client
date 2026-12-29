@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { BadgeEditTransformedData } from "@/validation/badgeEdit";
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import { useMutateMetadata } from "@/hooks/useMutateMetadata";
@@ -9,6 +10,7 @@ import { useTransaction } from "@/hooks/useTransaction";
 import { capturePostHogEvent } from "@/lib/posthog";
 import { useAccount } from "wagmi";
 import { decodeBadgeModified } from "@/data/badges/decodeUtils";
+import { refetchSavedBadge } from "@/data/badges/refetchSavedBadge";
 import type { WritePayment } from "@/lib/payment-label";
 import { BadgeDraft, badgeEditPreviewArgs } from "@/lib/write-previews";
 import { useDebounceValue } from "@/hooks/useDebounceValue";
@@ -22,6 +24,7 @@ interface UseUpdateBadgeProps {
 export const useUpdateBadge = ({ badgeId, draft }: UseUpdateBadgeProps) => {
   const contractAddress = useChainVar(contracts.badges);
   const { address } = useAccount();
+  const queryClient = useQueryClient();
   const { data: badgeData } = useBadge(badgeId);
 
   const uploadIpfsResult = useMutateMetadata({ showNotifications: false });
@@ -50,6 +53,11 @@ export const useUpdateBadge = ({ badgeId, draft }: UseUpdateBadgeProps) => {
     queryKeysToInvalidateOnSuccess: [["badge", badgeId], ["badges"]],
     onSuccess: (receipt) => {
       const modified = decodeBadgeModified(receipt);
+      if (modified?.metadataURI) {
+        void refetchSavedBadge(queryClient, badgeId, modified.metadataURI, [
+          ["badges"],
+        ]);
+      }
       capturePostHogEvent("badge_updated", {
         wallet_address: address?.toLowerCase(),
         tx_hash: receipt.transactionHash,

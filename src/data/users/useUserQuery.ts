@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { Address, isAddress } from "viem";
 import { execute, UserDocument, UserQuery } from "../../../.graphclient";
 import { requireGraphData } from "@/lib/graph-response";
+import { keepSavedProfile } from "./savedProfile";
 
 // The User document is heavy (badges, managed badges and communities) and is
 // mounted on every page through the connect button. Returning to the tab must
@@ -18,7 +19,10 @@ export const userQueryOptions = (address?: Address) =>
         id: address.toLowerCase(),
       });
 
-      return requireGraphData(res.data as UserQuery | undefined, "User").user;
+      return keepSavedProfile(
+        address,
+        requireGraphData(res.data as UserQuery | undefined, "User").user,
+      );
     },
     enabled: !!address && isAddress(address),
     refetchOnWindowFocus: false,

@@ -107,7 +107,7 @@ test.describe("onboarding: the form", () => {
 
       // An image of a type the app does not take.
       await pages.onboarding.chooseAvatar({ name: "picture.bmp", mimeType: "image/bmp", buffer: Buffer.from("BM") });
-      await expect(pages.onboarding.avatarMessage).toHaveText("Avatar must be a JPEG, PNG, WebP, SVG, or GIF image");
+      await expect(pages.onboarding.avatarMessage).toHaveText("Avatar must be a JPEG, PNG, WebP, or GIF image");
       await expect(pages.onboarding.nextButton).toBeDisabled();
 
       await pages.onboarding.removePhotoButton.click();

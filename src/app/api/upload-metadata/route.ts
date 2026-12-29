@@ -1,7 +1,10 @@
 import { authenticateRequest } from "@/lib/auth";
 import { pinJson } from "@/lib/filebase";
+import { BodyTooLargeError, readText } from "@/lib/read-body";
 import { NextRequest, NextResponse } from "next/server";
 import { URLS } from "@/consts/urls";
+import { UploadRefusedError } from "@/validation/uploadImage";
+import { checkMetadata } from "@/validation/uploadMetadata";
 
 export interface UploadMetadataResponse {
   uris: string[];
@@ -10,6 +13,9 @@ export interface UploadMetadataResponse {
 export interface UploadMetadataErrorResponse {
   error: string;
 }
+
+/** A new community sends the most: three badges with a 2 MB picture each. */
+const MAX_BODY_BYTES = 9 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
   const auth = await authenticateRequest(request);
@@ -24,8 +30,14 @@ export async function POST(request: NextRequest) {
   let body: unknown;
 
   try {
-    body = await request.json();
-  } catch {
+    body = JSON.parse(await readText(request, MAX_BODY_BYTES));
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return NextResponse.json(
+        { error: "The upload is too large. Each image can be up to 2MB." },
+        { status: 413 },
+      );
+    }
     return NextResponse.json(
       { error: "Invalid JSON in request body" },
       { status: 400 },
@@ -54,6 +66,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    checkMetadata(items as object[]);
+
     const cids = await Promise.all(
       items.map((item) => pinJson(item as Record<string, unknown>)),
     );
@@ -62,6 +76,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json<UploadMetadataResponse>({ uris }, { status: 200 });
   } catch (error) {
+    if (error instanceof UploadRefusedError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("Error uploading to IPFS:", error);
 
     return NextResponse.json(

@@ -132,7 +132,7 @@ test.describe("/api/profile and /api/upload-metadata", () => {
         },
         {
           data: { name: "Ada", imageUrl: "data:image/bmp;base64,Qk0=" },
-          details: { imageUrl: ["Avatar must be a JPEG, PNG, WebP, SVG, or GIF image"] },
+          details: { imageUrl: ["Avatar must be a JPEG, PNG, WebP, or GIF image"] },
         },
         {
           data: { name: "Ada", imageUrl: oversizedPng },
@@ -243,11 +243,11 @@ test.describe("/api/profile and /api/upload-metadata", () => {
     await expectError(response, 500, "Failed to upload metadata to IPFS");
     await s3.failNext(0);
 
-    // An inline picture of a type that cannot be pinned fails the whole upload.
+    // An inline picture of a type that cannot be pinned is refused, with the reason.
     const badImage = await api.post("/api/upload-metadata", {
       headers: await authPayloadHeader(nextAccount()),
       data: { name: "Bitmap", imageUrl: "data:image/bmp;base64,Qk0=" },
     });
-    await expectError(badImage, 500, "Failed to upload metadata to IPFS");
+    await expectError(badImage, 400, "Image must be a valid JPEG, PNG, WebP, or GIF and not exceed 2MB");
   });
 });

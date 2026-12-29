@@ -207,7 +207,7 @@ and `src/lib/e2e-timing.ts` uses it in place of those intervals:
 | Receipt of a sponsored user operation (`send-sponsored-user-operation.ts`) | 4 s, viem's default | 200 ms |
 | Retry after AA10 (`AA10_RETRY_MS`) | 3 s | 200 ms |
 | Status of a `wallet_sendCalls` batch (`account-capabilities.ts`) | 3 s | 200 ms |
-| Subgraph sync (`useWaitForSubgraphSync`) | 1 s, then 2 s, 3 s and every 5 s; never sooner than a 429's or 503's Retry-After | 500 ms, then 1 s, 1.5 s and every 2.5 s (each poll is a request to `/api/graphql`, which allows a visitor a burst of 600 that refills ten a second); Retry-After as in a deployment |
+| Subgraph sync (`useWaitForSubgraphSync`), and the wait for a saved metadata file after it (`refetchUntilMetadata`) | 1 s, then 2 s, 3 s and every 5 s; never sooner than a 429's or 503's Retry-After | 500 ms, then 1 s, 1.5 s and every 2.5 s (each poll is a request to `/api/graphql`, which allows a visitor a burst of 600 that refills ten a second); Retry-After as in a deployment |
 
 The value is compiled into the bundle and ignored unless the bundle is the suite's own build
 (see "The lock on the test switches"), when it is not a whole number from 50 to 1000, and when
@@ -681,7 +681,7 @@ moment; a new one would be listed in the fourth column until someone has run it 
 | A Shell, navigation, static content | `shell` | 29 tests: A1 to A9, A10 (Welcome card), A11 to A15 (the top-bar links, the drawer below 900px and the docs banner; one A5 test is fixme: the "What is this?" copy, the owner's decision) | – | A10 hero video: `NEXT_PUBLIC_HERO_VIDEO_URL` is a build-time value and the suite's build leaves it empty; it needs a second build and a served video. |
 | B Wallet connection and network | `connect` | 20 tests: B-1 to B-9, B-12 to B-15; B-10 and B-11 identity only | – | Writes as a contract wallet (ERC-1271) or a 7702 wallet: the test wallet signs as a plain key, the `contractWallet` and `eip7702` personas do not exist. Real MetaMask: the `extension` layer. WalletConnect, Coinbase, Safe: no layer. |
 | C Onboarding | `onboarding` | 22 tests: C1 to C19 | – | A profile signature by another key through the UI (C13): the wallet signs with its own key; the route's answer is P4. |
-| D Profile view and edit | `profile` | 7 tests: D1 to D4, D7; D5 (as G8 in `badges`), D6 (in `tx-failures`) | – | – |
+| D Profile view and edit | `profile` | 8 tests: D1 to D4, D7, D8; D5 (as G8 in `badges`), D6 (in `tx-failures`) | – | – |
 | E Invites and referrals | `referrals` | 15 tests: E1 to E10 | – | E11 (a legacy inviter): by reading it is the same path as E2 and E5, so no test claims it. The "Invitation Accepted!" label of E5: whether it is ever painted could not be settled by reading. |
 | F Accounts directory, public profiles | `accounts` | 19 tests: F1 to F12 | – | – |
 | G Badges: list, page, amounts | `badges` | 26 tests: G1 to G12 | – | G12 with only `totalSupply` failing. |

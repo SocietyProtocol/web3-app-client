@@ -49,6 +49,7 @@ describe("GET /ipfs/[cid]", () => {
     expect(response.headers.get("content-security-policy")).toContain("sandbox");
     expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
     expect(response.headers.get("etag")).toBe(`"${CID_V1}"`);
+    expect(response.headers.get("content-disposition")).toBe("inline");
   });
 
   it("accepts CIDv0 and strips media type parameters", async () => {
@@ -64,6 +65,8 @@ describe("GET /ipfs/[cid]", () => {
     const response = await GET(request(`/ipfs/${CID_V1}`), ctx(CID_V1));
     expect(response.status).toBe(200);
     expect(response.headers.get("content-security-policy")).toMatch(/default-src 'none'.*sandbox/);
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("content-disposition")).toBe("attachment");
   });
 
   it.each([

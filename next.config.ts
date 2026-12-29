@@ -14,6 +14,10 @@ const optionalWalletModules = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  // Almost every picture is an SVG, which Next.js never resizes. Without the
+  // optimizer the server decodes no pictures at all and writes no files.
+  images: { unoptimized: true, maximumDiskCacheSize: 0 },
+  outputFileTracingExcludes: { "*": ["node_modules/sharp/**", "node_modules/@img/**"] },
   // Enabled inside Docker builds (`NEXT_OUTPUT_STANDALONE=1`) so the runtime
   // image ships a minimal standalone server (~250 MB instead of ~6.45 GB)
   // without affecting local `next start` or the hermetic E2E launcher.

@@ -7,6 +7,7 @@ import {
 } from "@mui/material";
 import { useRef } from "react";
 import { useSnackbar } from "notistack";
+import { UPLOAD_IMAGE_ACCEPT } from "@/validation/uploadImage";
 
 interface AvatarInputProps {
   value: string | null;
@@ -106,7 +107,7 @@ export const AvatarInput = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept={UPLOAD_IMAGE_ACCEPT}
             style={{ display: "none" }}
             data-testid="avatar-input-file"
             onChange={handleFileChange}

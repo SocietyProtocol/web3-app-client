@@ -28,7 +28,7 @@ const PNG = Buffer.from(
 const TWO_MEGABYTES = 2 * 1024 * 1024;
 const EXPLORER_TX = "https://sepolia.etherscan.io/tx/";
 const LOGO_HINT = "Used as the manager badge image and to represent the community";
-const IMAGE_ERROR = "Image must be a valid JPEG, PNG, WebP, SVG, or GIF and not exceed 2MB";
+const IMAGE_ERROR = "Image must be a valid JPEG, PNG, WebP, or GIF and not exceed 2MB";
 const JSON_HINT = "Optional: Additional metadata in JSON format";
 
 /** The one CommunityCreated event of a receipt. */

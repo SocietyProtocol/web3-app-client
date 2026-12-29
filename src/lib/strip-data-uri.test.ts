@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hydrateMetadata } from "./graph-response";
 import { dataUriKey, stripDataUriImages } from "./strip-data-uri";
 import imageEntityCids from "./image-entity-cids.generated.json";
 
@@ -46,5 +47,37 @@ describe("stripDataUriImages", () => {
     expect(stripped.users[0]?.imageUrl).toBe(mapped);
     expect(stripped.users[0]?.metadata.imageUrl).toBe(mapped);
     expect(stripped.users[0]?.profile).toEqual({ id: "48" });
+  });
+
+  describe("for an entity in the id map", () => {
+    const [id, mapped] = Object.entries(imageEntityCids)[0]!;
+    const current = "https://ipfs.example/ipfs/bafycurrent";
+    // What the UI shows: the server's strip, then the browser's hydrate.
+    const shown = (imageUrl: string | null, metadata: object | null) =>
+      hydrateMetadata(
+        stripDataUriImages({ user: { id, imageUrl, metadata } }),
+      ).user.imageUrl;
+
+    it("shows the current metadata picture instead of the mapped one", () => {
+      expect(shown(null, { imageUrl: current })).toBe(current);
+    });
+
+    it("shows the current metadata picture when the gateway already filled in the mapped one", () => {
+      expect(shown(mapped, { imageUrl: current })).toBe(current);
+    });
+
+    it("keeps the entity's own picture", () => {
+      const own = "https://ipfs.example/ipfs/bafyown";
+      expect(shown(own, { imageUrl: current })).toBe(own);
+    });
+
+    it("falls back to the mapped picture when the metadata has none", () => {
+      expect(shown(null, null)).toBe(mapped);
+      expect(shown(null, { imageUrl: null })).toBe(mapped);
+      expect(shown(null, { imageUrl: "" })).toBe(mapped);
+      expect(shown(null, { imageUrl: "data:image/png;base64,abc" })).toBe(
+        mapped,
+      );
+    });
   });
 });

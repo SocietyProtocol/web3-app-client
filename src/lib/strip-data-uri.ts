@@ -47,8 +47,17 @@ export function stripDataUriImages<T>(value: T, depth = 0): T {
     }
     if (Object.hasOwn(next, "imageUrl")) {
       const mapped = mappedEntityImage(next.id);
-      if (mapped && isBlankImage(next.imageUrl)) {
-        next.imageUrl = mapped;
+      // The query gateway may have filled in the same mapped picture already.
+      if (
+        mapped &&
+        (isBlankImage(next.imageUrl) || next.imageUrl === mapped)
+      ) {
+        // The map holds the pictures of the migration. The metadata has the
+        // current one, unless that was a data URI the subgraph dropped.
+        const current = isPlainObject(next.metadata)
+          ? next.metadata.imageUrl
+          : null;
+        next.imageUrl = isBlankImage(current) ? mapped : current;
       }
     }
     const metadata = next.metadata;

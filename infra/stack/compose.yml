@@ -22,8 +22,13 @@ services:
       GRAPH_QUERY_GATEWAY_URL: http://gateway:8080/graphql
       KUBO_API_URL: http://kubo-proxy:5002
       NODE_OPTIONS: --max-old-space-size=320
+      # Two pictures are resized at a time, and their memory is given back right after.
+      UV_THREADPOOL_SIZE: 2
+      MALLOC_MMAP_THRESHOLD_: 131072
     networks: [default, outpost-graph]
-    mem_limit: 512m
+    mem_limit: 640m # README.md, Pictures
+    # Resized pictures. In memory, because only there Docker can limit the size. Next.js uses at most half of it.
+    tmpfs: '/app/.next/cache:size=32m,uid=1000,mode=0700'
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 15s

@@ -55,7 +55,9 @@ COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/src/copywriting ./src/copywriting
 
-# The server runs without root rights, cannot change its own code and writes no files.
+# The server runs without root rights and cannot change its own code. The only
+# place it may write to is the cache of resized images.
+RUN mkdir -p .next/cache && chown node:node .next/cache
 USER node
 
 EXPOSE 3000

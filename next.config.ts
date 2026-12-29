@@ -30,13 +30,16 @@ const securityHeaders = {
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  // Almost every picture is an SVG, which Next.js never resizes. Without the
-  // optimizer the server decodes no pictures at all and writes no files.
-  images: { unoptimized: true, maximumDiskCacheSize: 0 },
+  // Every picture being resized is held in memory whole, so none may be larger
+  // than what people can upload (MAX_UPLOAD_IMAGE_BYTES).
+  images: { maximumResponseBody: 2 * 1024 * 1024 },
   // src/proxy.ts refuses every request with a body. The default keeps 10 MB of
   // each one in memory. The routes it does not run for have their own limits.
-  experimental: { proxyClientMaxBodySize: "1kb" },
-  outputFileTracingExcludes: { "*": ["node_modules/sharp/**", "node_modules/@img/**"] },
+  experimental: {
+    proxyClientMaxBodySize: "1kb",
+    // Some pictures are decoded as a whole, 4 bytes a pixel: 64 MB at most. Larger ones are passed on as they are.
+    imgOptMaxInputPixels: 16_000_000,
+  },
   headers: async () => [
     {
       // Pictures from IPFS set their own, stricter ones.

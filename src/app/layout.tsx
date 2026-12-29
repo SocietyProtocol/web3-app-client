@@ -12,6 +12,7 @@ import { getQueryClient } from "@/lib/tanstack-query";
 import { fetchAuctionStatus } from "@/data/auction/utils";
 import { auctionStatusQueryKey } from "@/data/auction/queryKeys";
 import { env } from "@/lib/env";
+import { releaseRenderWhenDone } from "@/lib/release-render";
 import PostHogPageView from "@/components/PostHogPageView";
 
 export const metadata: Metadata = {
@@ -42,6 +43,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  releaseRenderWhenDone();
   const queryClient = getQueryClient();
 
   if (env.auctionId !== undefined) {

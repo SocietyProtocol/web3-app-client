@@ -151,6 +151,45 @@ describe("GET /ipfs/[cid]", () => {
     expect(response.status).toBe(413);
   });
 
+  it("passes a picture of declared length on while it is still coming in", async () => {
+    let finish = () => {};
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(PNG.slice(0, 4));
+        finish = () => {
+          controller.enqueue(PNG.slice(4));
+          controller.close();
+        };
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      upstream(body, {
+        status: 200,
+        headers: { "content-type": "image/png", "content-length": String(PNG.byteLength) },
+      }),
+    );
+    const response = await GET(request(`/ipfs/${CID_V1}`), ctx(CID_V1));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-length")).toBe(String(PNG.byteLength));
+    finish();
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(PNG);
+  });
+
+  it("counts all addresses of one IPv6 network as one visitor", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response(PNG, { status: 200, headers: { "content-type": "image/png" } })),
+    );
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    let last = 0;
+    for (let i = 0; i < 1001; i += 1) {
+      const from = { "cf-connecting-ip": `2001:db8:1:2::${i.toString(16)}` };
+      last = (await GET(request(`/ipfs/${CID_V1}`, from), ctx(CID_V1))).status;
+    }
+    expect(last).toBe(429);
+  });
+
   it("answers HEAD with the headers and no body", async () => {
     vi.stubGlobal("fetch", upstream(PNG, { status: 200, headers: { "content-type": "image/png" } }));
     const response = await HEAD(request(`/ipfs/${CID_V1}`), ctx(CID_V1));

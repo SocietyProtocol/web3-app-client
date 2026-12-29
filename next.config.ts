@@ -13,7 +13,34 @@ const optionalWalletModules = [
   "@solana/kit",
 ] as const;
 
+// No limits on scripts and connections: wallets and analytics bring their own.
+const securityHeaders = {
+  "Content-Security-Policy": [
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+    // Safe opens the app in a frame (safeWallet in src/lib/wallets.ts).
+    "frame-ancestors 'self' https://app.safe.global",
+  ].join("; "),
+  "Permissions-Policy": "camera=(), geolocation=(), microphone=()",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Strict-Transport-Security": "max-age=31536000",
+  "X-Content-Type-Options": "nosniff",
+};
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  // Almost every picture is an SVG, which Next.js never resizes. Without the
+  // optimizer the server decodes no pictures at all and writes no files.
+  images: { unoptimized: true },
+  outputFileTracingExcludes: { "/*": ["node_modules/sharp/**", "node_modules/@img/**"] },
+  headers: async () => [
+    {
+      // Pictures from IPFS set their own, stricter ones.
+      source: "/((?!ipfs/).*)",
+      headers: Object.entries(securityHeaders).map(([key, value]) => ({ key, value })),
+    },
+  ],
   // Enabled inside Docker builds (`NEXT_OUTPUT_STANDALONE=1`) so the runtime
   // image ships a minimal standalone server (~250 MB instead of ~6.45 GB)
   // without affecting local `next start` or the hermetic E2E launcher.

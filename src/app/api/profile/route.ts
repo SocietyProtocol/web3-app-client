@@ -1,5 +1,5 @@
-import { authenticateRequest } from "@/lib/auth";
 import { pinJson } from "@/lib/filebase";
+import { handleUpload, uploadError } from "@/lib/upload-request";
 import { accountValidationSchema } from "@/validation/account";
 import { NextRequest, NextResponse } from "next/server";
 import { flattenError } from "zod";
@@ -14,28 +14,14 @@ export interface ProfileErrorResponse {
   details?: Record<string, string[]>;
 }
 
-export async function POST(request: NextRequest) {
-  // Authenticate the request
-  const auth = await authenticateRequest(request);
+/** One 2 MB picture as base64, and the text. */
+const MAX_BODY_BYTES = 3 * 1024 * 1024;
 
-  if (!auth.authenticated) {
-    return NextResponse.json(
-      { error: auth.error || "Authentication required" },
-      { status: 401 },
-    );
-  }
+export function POST(request: NextRequest) {
+  return handleUpload(request, MAX_BODY_BYTES, pinProfile);
+}
 
-  let body: unknown;
-
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON in request body" },
-      { status: 400 },
-    );
-  }
-
+async function pinProfile(body: unknown) {
   // Validate request body
   const validation = accountValidationSchema.safeParse(body);
 
@@ -69,9 +55,6 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Account upload error:", error);
 
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+    return uploadError("Internal server error", 500);
   }
 }

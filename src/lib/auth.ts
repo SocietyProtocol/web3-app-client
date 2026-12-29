@@ -1,4 +1,4 @@
-import { createPublicClient, http, verifyMessage } from "viem";
+import { createPublicClient, http, isHex, verifyMessage } from "viem";
 import { mainnet, sepolia } from "viem/chains";
 import { NextRequest } from "next/server";
 import { env } from "@/lib/env";
@@ -92,28 +92,37 @@ export async function authenticateRequest(
     return { authenticated: false, error: "Missing authentication" };
   }
 
-  let payload: AuthPayload;
+  let payload: Partial<Record<keyof AuthPayload, unknown>> | null;
   try {
     payload = JSON.parse(authHeader);
   } catch {
     return { authenticated: false, error: "Invalid authentication format" };
   }
 
-  // Validate required fields
-  if (
-    !payload.address ||
-    !payload.message ||
-    !payload.signature ||
-    !payload.timestamp
-  ) {
+  const { address, message, signature, timestamp } = payload ?? {};
+  if (!address || !message || !signature || !timestamp) {
     return { authenticated: false, error: "Missing authentication fields" };
   }
+  // A timestamp that is not a number would pass every age check below.
+  if (
+    typeof address !== "string" ||
+    typeof message !== "string" ||
+    !isHex(signature) ||
+    !Number.isSafeInteger(timestamp)
+  ) {
+    return { authenticated: false, error: "Invalid authentication format" };
+  }
 
-  const verification = await verifyAuth(payload);
+  const verification = await verifyAuth({
+    address,
+    message,
+    signature,
+    timestamp: timestamp as number,
+  });
 
   if (!verification.valid) {
     return { authenticated: false, error: verification.error };
   }
 
-  return { authenticated: true, address: payload.address };
+  return { authenticated: true, address };
 }

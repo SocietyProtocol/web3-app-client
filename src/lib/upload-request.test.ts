@@ -1,0 +1,102 @@
+import { NextRequest, NextResponse } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { pinJson } = vi.hoisted(() => ({ pinJson: vi.fn() }));
+vi.mock("@/lib/filebase", () => ({ pinJson }));
+vi.mock("@/lib/env", () => ({ env: { environment: "development", alchemyApiKey: "test" } }));
+
+import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
+import { POST } from "@/app/api/upload-metadata/route";
+import { generateAuthMessage } from "@/lib/auth";
+import { handleUpload, resetUploadLimits } from "./upload-request";
+
+const account = privateKeyToAccount(generatePrivateKey());
+
+async function proof(timestamp: unknown = Date.now()) {
+  const message = generateAuthMessage(account.address, timestamp as number);
+  const signature = await account.signMessage({ message });
+  return JSON.stringify({ address: account.address, message, signature, timestamp });
+}
+
+async function upload(body: unknown, { auth, ip = "203.0.113.9" }: { auth?: string; ip?: string } = {}) {
+  return new NextRequest("https://app.example/api/upload-metadata", {
+    method: "POST",
+    headers: { "x-auth-payload": auth ?? (await proof()), "cf-connecting-ip": ip },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+const PICTURE = "data:image/png;base64,AAAA";
+
+describe("uploads", () => {
+  beforeEach(() => {
+    resetUploadLimits();
+    pinJson.mockReset().mockResolvedValue("bafy");
+  });
+
+  it("pins what a new community sends", async () => {
+    const badge = { name: "Member", imageUrl: PICTURE };
+    const response = await POST(await upload([badge, badge, badge]));
+    expect(response.status).toBe(200);
+    expect(pinJson).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["too many items", Array.from({ length: 11 }, () => ({ name: "x" }))],
+    ["too many pictures in one item", { pictures: Array.from({ length: 11 }, () => PICTURE) }],
+    ["too much text", { description: "x".repeat(100_001) }],
+  ])("refuses %s without pinning anything", async (_name, body) => {
+    expect((await POST(await upload(body))).status).toBe(400);
+    expect(pinJson).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body larger than the limit", async () => {
+    const pin = vi.fn();
+    const response = await handleUpload(await upload("x".repeat(101)), 100, pin);
+    expect(response.status).toBe(413);
+    expect(pin).not.toHaveBeenCalled();
+  });
+
+  it.each([["never"], [{}], [1.5]])("refuses a signed proof whose time is %j", async (timestamp) => {
+    const response = await POST(await upload({ name: "x" }, { auth: await proof(timestamp) }));
+    expect(response.status).toBe(401);
+    expect(pinJson).not.toHaveBeenCalled();
+  });
+
+  it.each(["null", "7", '{"address":{},"message":[1],"signature":1,"timestamp":1}'])(
+    "refuses the proof %s instead of failing",
+    async (auth) => {
+      expect((await POST(await upload({ name: "x" }, { auth }))).status).toBe(401);
+    },
+  );
+
+  it("gives each visitor 30 uploads, whatever the wallet", async () => {
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const auth = "{}"; // refused after the allowance is taken
+    for (let i = 0; i < 30; i += 1) {
+      expect((await POST(await upload({}, { auth }))).status).toBe(401);
+    }
+    const refused = await POST(await upload({}, { auth }));
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("60");
+    expect((await refused.json()).resetTime).toBe(now + 60_000);
+    expect((await POST(await upload({}, { auth, ip: "203.0.113.10" }))).status).toBe(401);
+    vi.restoreAllMocks();
+  });
+
+  it("handles four at the same time and frees the places again", async () => {
+    let finish = () => {};
+    const done = new Promise<void>((resolve) => (finish = resolve));
+    const pin = async () => {
+      await done;
+      return NextResponse.json({});
+    };
+    const requests = await Promise.all(Array.from({ length: 5 }, () => upload({})));
+    const answers = requests.map((request) => handleUpload(request, 1000, pin));
+    expect((await Promise.race(answers)).status).toBe(503);
+    finish();
+    expect((await Promise.all(answers)).map(({ status }) => status).sort()).toEqual([200, 200, 200, 200, 503]);
+    expect((await handleUpload(await upload({}), 1000, pin)).status).toBe(200);
+  });
+});

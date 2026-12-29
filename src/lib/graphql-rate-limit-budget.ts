@@ -1,4 +1,4 @@
-import { TokenBucketLimiter } from "@/lib/rate-limit";
+import { TokenBucketLimiter, ipSubnetKey } from "@/lib/rate-limit";
 
 /**
  * The per-visitor budget of /api/graphql (src/app/api/graphql/route.ts): a
@@ -100,8 +100,9 @@ function graphqlLimiter() {
  */
 export function takeGraphqlRequest(ip: string, now = Date.now()): number | undefined {
   const { buckets } = graphqlLimiter();
-  if (buckets.take(ip, now)) return undefined;
-  return graphqlRetryAfterSeconds(buckets.msUntilToken(ip, now));
+  const visitor = ipSubnetKey(ip) ?? ip;
+  if (buckets.take(visitor, now)) return undefined;
+  return graphqlRetryAfterSeconds(buckets.msUntilToken(visitor, now));
 }
 
 /** The budget in force, for logs and tests. */

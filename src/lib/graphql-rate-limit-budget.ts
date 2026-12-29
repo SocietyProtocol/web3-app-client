@@ -1,4 +1,4 @@
-import { TokenBucketLimiter, ipSubnetKey } from "@/lib/rate-limit";
+import { VisitorLimiter } from "@/lib/rate-limit";
 
 /**
  * The per-visitor budget of /api/graphql (src/app/api/graphql/route.ts): a
@@ -78,7 +78,7 @@ export function graphqlRetryAfterSeconds(msUntilToken: number) {
   return Math.max(1, Math.ceil(msUntilToken / 1_000));
 }
 
-let limiter: { budget: GraphqlRateLimitBudget; buckets: TokenBucketLimiter } | undefined;
+let limiter: { budget: GraphqlRateLimitBudget; visitors: VisitorLimiter } | undefined;
 
 /**
  * The route's limiter, built on first use from the environment. Bounded by
@@ -89,7 +89,7 @@ let limiter: { budget: GraphqlRateLimitBudget; buckets: TokenBucketLimiter } | u
 function graphqlLimiter() {
   if (!limiter) {
     const budget = graphqlRateLimitFromEnv();
-    limiter = { budget, buckets: new TokenBucketLimiter(budget.burst, graphqlRefillMs(budget)) };
+    limiter = { budget, visitors: new VisitorLimiter(budget.burst, graphqlRefillMs(budget)) };
   }
   return limiter;
 }
@@ -99,10 +99,8 @@ function graphqlLimiter() {
  * served, or the Retry-After in seconds when it is refused.
  */
 export function takeGraphqlRequest(ip: string, now = Date.now()): number | undefined {
-  const { buckets } = graphqlLimiter();
-  const visitor = ipSubnetKey(ip) ?? ip;
-  if (buckets.take(visitor, now)) return undefined;
-  return graphqlRetryAfterSeconds(buckets.msUntilToken(visitor, now));
+  const waitMs = graphqlLimiter().visitors.take(ip, now);
+  return waitMs === 0 ? undefined : graphqlRetryAfterSeconds(waitMs);
 }
 
 /** The budget in force, for logs and tests. */

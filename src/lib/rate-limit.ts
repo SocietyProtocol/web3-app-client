@@ -90,6 +90,39 @@ export class TokenBucketLimiter {
 }
 
 /**
+ * An allowance per visitor. One IPv6 customer often gets a whole /48, which
+ * is 65,536 networks of the size ipSubnetKey counts as one visitor, so all
+ * visitors of a /48 together also have an allowance: ten times that of one.
+ */
+export class VisitorLimiter {
+  private readonly visitors: TokenBucketLimiter;
+  private readonly networks: TokenBucketLimiter;
+
+  constructor(capacity: number, refillMs: number) {
+    this.visitors = new TokenBucketLimiter(capacity, refillMs);
+    this.networks = new TokenBucketLimiter(capacity * 10, refillMs);
+  }
+
+  /** Takes one token. Returns 0 when there was one, or the milliseconds until there is. */
+  take(ip: string, now = Date.now()) {
+    const visitor = ipSubnetKey(ip) ?? ip;
+    // First, so a refused network cannot fill the other store with new visitors.
+    const network = ip.includes(":") ? ipSubnetKey(ip, 48) : undefined;
+    if (network && !this.networks.take(network, now)) {
+      return Math.max(1, this.networks.msUntilToken(network, now));
+    }
+    if (this.visitors.take(visitor, now)) return 0;
+    if (network) this.networks.give(network, now);
+    return Math.max(1, this.visitors.msUntilToken(visitor, now));
+  }
+
+  reset() {
+    this.visitors.reset();
+    this.networks.reset();
+  }
+}
+
+/**
  * The visitor's IP as Cloudflare reports it. Behind Cloudflare and Caddy the
  * first x-forwarded-for hop is the Cloudflare edge, so it would put every
  * visitor on that edge in one bucket. The last hop is the one our own proxy
@@ -107,11 +140,11 @@ export function clientIp(headers: Headers) {
  * Normalizes a visitor IP into a rate-limit key. IPv4 addresses are kept as
  * is; IPv6 addresses are collapsed to their /64 prefix (the block one
  * subscriber usually gets), so rotating addresses inside it does not bypass
- * per-visitor limits. Returns undefined for "unknown" (no client IP header
+ * per-visitor limits; with `prefix` 48, to the larger block around it. Returns undefined for "unknown" (no client IP header
  * reached the app) so callers can avoid putting all unknown visitors in one
  * shared per-IP bucket.
  */
-export function ipSubnetKey(ip: string): string | undefined {
+export function ipSubnetKey(ip: string, prefix: 48 | 64 = 64): string | undefined {
   if (ip === "unknown") return undefined;
   if (!ip.includes(":")) return ip;
   const [head, tail = ""] = ip.toLowerCase().split("::");
@@ -123,7 +156,7 @@ export function ipSubnetKey(ip: string): string | undefined {
     groups.push(...tailGroups);
   }
   return `${groups
-    .slice(0, 4)
+    .slice(0, prefix / 16)
     .map((group) => group.replace(/^0+(?=.)/, ""))
-    .join(":")}::/64`;
+    .join(":")}::/${prefix}`;
 }

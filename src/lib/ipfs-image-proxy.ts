@@ -18,7 +18,7 @@
  * directly). Everything else is refused.
  */
 import { URLS } from "@/consts/urls";
-import { TokenBucketLimiter, ipSubnetKey } from "@/lib/rate-limit";
+import { VisitorLimiter } from "@/lib/rate-limit";
 import { e2eOverride } from "@/lib/e2e-overrides";
 
 /** Images the proxy passes on. Anything else is refused with 415. */
@@ -67,10 +67,10 @@ export function isSupportedCid(value: string): boolean {
  * shows at most about a hundred pictures, and Cloudflare answers repeat
  * requests from its cache, so only floods from one address are stopped.
  */
-const limiter = new TokenBucketLimiter(1000, 60_000);
+const limiter = new VisitorLimiter(1000, 60_000);
 
 export function takeImageRequest(ip: string): boolean {
-  return limiter.take(ipSubnetKey(ip) ?? ip);
+  return limiter.take(ip) === 0;
 }
 
 /** The gateway the server fetches images from (the hermetic suite's fake S3 in e2e). */

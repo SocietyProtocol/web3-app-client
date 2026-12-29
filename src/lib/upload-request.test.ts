@@ -85,6 +85,52 @@ describe("uploads", () => {
     vi.restoreAllMocks();
   });
 
+  it("handles two of one visitor at the same time", async () => {
+    let finish = () => {};
+    const done = new Promise<void>((resolve) => (finish = resolve));
+    const pin = async () => {
+      await done;
+      return NextResponse.json({});
+    };
+    // Three networks of the same /48.
+    const requests = await Promise.all([1, 2, 3].map((i) => upload({}, { ip: `2001:db8:1:${i}::1` })));
+    const answers = requests.map((request) => handleUpload(request, 1000, pin));
+    expect((await Promise.race(answers)).status).toBe(503);
+    finish();
+    expect((await Promise.all(answers)).map(({ status }) => status).sort()).toEqual([200, 200, 503]);
+  });
+
+  it("gives up on a body that hardly arrives, and frees the place", async () => {
+    const cancelled = vi.fn();
+    const slow = async (sendBytes: number) => {
+      const body = new ReadableStream({
+        start: (controller) => controller.enqueue(new Uint8Array(sendBytes)),
+        cancel: cancelled,
+      });
+      const headers = (await upload({})).headers;
+      headers.delete("content-length");
+      return new NextRequest("https://app.example/", { method: "POST", headers, body, duplex: "half" });
+    };
+    const requests = [await slow(1), await slow(160_000)];
+    const next = await upload({});
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: Date.now() });
+    try {
+      const statuses: number[] = [];
+      for (const request of requests) {
+        void handleUpload(request, 1_000_000, vi.fn()).then(({ status }) => statuses.push(status));
+      }
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(2));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(statuses).toEqual([408]);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(statuses).toEqual([408, 408]);
+      expect(cancelled).toHaveBeenCalledTimes(2);
+      expect((await handleUpload(next, 1000, async () => NextResponse.json({}))).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("handles four at the same time and frees the places again", async () => {
     let finish = () => {};
     const done = new Promise<void>((resolve) => (finish = resolve));
@@ -92,7 +138,7 @@ describe("uploads", () => {
       await done;
       return NextResponse.json({});
     };
-    const requests = await Promise.all(Array.from({ length: 5 }, () => upload({})));
+    const requests = await Promise.all(Array.from({ length: 5 }, (_, i) => upload({}, { ip: `203.0.113.${i}` })));
     const answers = requests.map((request) => handleUpload(request, 1000, pin));
     expect((await Promise.race(answers)).status).toBe(503);
     finish();

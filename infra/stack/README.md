@@ -4,6 +4,8 @@ One deploy is one small release image. It holds `compose.yml`, `settings.txt`, `
 names the app image by digest. The server gets only the digest of that release image. The scripts on the server, which
 fetch the settings, start the release and go back when it fails, are not in this repo.
 
+The workflow runs `test.sh` on the built image before anything is pushed. It needs only Docker.
+
 `.github/workflows/deploy-aws.yml` is a separate deployment and knows nothing of this folder.
 
 ## Deploying
@@ -31,15 +33,18 @@ the container short-lived access to its one KMS key. Never store an AWS key for 
 
 | Route | Who | Limits |
 | :-- | :-- | :-- |
-| Pages | Everyone, GET and HEAD only | 600 at once per visitor, then 10 a second |
+| Pages | Everyone, GET and HEAD only | 600 requests at once per visitor, then 10 a second |
 | `POST /api/graphql` | Everyone, only the queries of `src/queries` | The same allowance, counted apart; body 128 KB |
-| `POST /api/profile` | Whoever signs with a wallet, not older than 5 minutes | 30 uploads at once per visitor, then one a minute; four at a time in all; body 3 MB |
+| `POST /api/profile` | Whoever signs with a wallet, not older than 5 minutes | 30 uploads at once per visitor, then one a minute; two at a time, four in all; 10 seconds for the body and one more per 16 KB received, at most 60; body 3 MB |
 | `POST /api/upload-metadata` | The same | The same uploads; body 9 MB, 10 objects, 10 pictures of 2 MB, 100,000 characters of text |
 | `GET /ipfs/<cid>` | Everyone, pictures only | 1000 at once per visitor, then 1000 a minute; 10 MB a picture |
 | `GET /api/copywriting/<name>` | Everyone, a fixed list of files | |
 | `/api/relay` | Off. When on: whoever signs with a wallet and has an invitation | See `src/lib/relay-limits.ts` |
 
-A visitor is the address in `CF-Connecting-IP`, for IPv6 its /64 network. Cloudflare sets that header itself, so it can
+A visitor is the address in `CF-Connecting-IP`, for IPv6 its /64 network. All visitors of one IPv6 /48 together get ten
+times the allowance of one, and two uploads at a time. This does not stop someone with many IPv4 addresses or /48
+networks: what holds then are the gateway's own limit and the four uploads at a time, which such a person can keep
+busy. Cloudflare sets that header itself, so it can
 be trusted only while nothing but the tunnel reaches the container. The counts are in memory: a deploy resets them, and
 a second container would count on its own.
 

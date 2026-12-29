@@ -14,7 +14,7 @@ async function loadConfig(marker: string | undefined): Promise<NextConfig> {
 /** What `next build` replaces `process.env.NEXT_PUBLIC_E2E_BUILD` with, in server and client bundles. */
 async function inlinedMarker(marker: string | undefined): Promise<unknown> {
   const config = await loadConfig(marker);
-  const env = getStaticEnv({ ...config, configFileName: "next.config.ts" } as Parameters<typeof getStaticEnv>[0]);
+  const env = getStaticEnv({ ...config, configFileName: "next.config.ts" } as Parameters<typeof getStaticEnv>[0], "");
   const key = "process.env.NEXT_PUBLIC_E2E_BUILD";
   return Object.prototype.hasOwnProperty.call(env, key) ? env[key as keyof typeof env] : "NOT INLINED";
 }

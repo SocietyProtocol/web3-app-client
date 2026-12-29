@@ -68,15 +68,9 @@ describe("the badge page", () => {
     await expect(render("404")).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("answers not found when the subgraph request fails", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const failure = new Error("gateway down");
-    graph.fetchBadge.mockImplementation(async () => {
-      throw failure;
-    });
-    await expect(render("91")).rejects.toThrow("NEXT_NOT_FOUND");
+  it("does not say that the badge does not exist when the gateway fails", async () => {
+    graph.fetchBadge.mockRejectedValue(new Error("gateway down"));
+    await expect(render("91")).rejects.toThrow("gateway down");
     expect(graph.fetchBadge).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenCalledTimes(1);
-    error.mockRestore();
   });
 });

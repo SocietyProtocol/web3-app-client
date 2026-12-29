@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../.graphclient", () => ({
-  BadgeDocument: {},
+  BadgeDetailsDocument: {},
   BadgesDocument: {},
   CommunitiesDocument: {},
   CommunityDocument: {},

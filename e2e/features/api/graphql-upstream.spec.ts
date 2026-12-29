@@ -81,7 +81,7 @@ test.describe("pages while the subgraph is down", () => {
     { tag: ["@edge"] },
     async ({ pages, page, subgraph }) => {
       expect((await subgraph.holdersOf(GOVERNOR_BADGE)).length, "there are Governors").toBeGreaterThan(0);
-      await subgraph.injectFaults({ ...DOWN, operation: "Badge" });
+      await subgraph.injectFaults({ ...DOWN, operation: "BadgeDetails" });
 
       await pages.governance.open();
 
@@ -91,7 +91,7 @@ test.describe("pages while the subgraph is down", () => {
 
       // The list settles once the app has given up retrying.
       await expect(pages.governance.emptyState.or(errorState(page)).first()).toBeVisible();
-      const asked = (await subgraph.requests()).filter((request) => request.operationName === "Badge");
+      const asked = (await subgraph.requests()).filter((request) => request.operationName === "BadgeDetails");
       expect(asked.length, "the page asked for the Governor badge and was refused").toBeGreaterThan(0);
       await expect(pages.governance.governors.rows).toHaveCount(0);
 
@@ -111,4 +111,29 @@ test.describe("pages while the subgraph is down", () => {
       await expect(page.getByRole("button", { name: "Retry" })).toBeHidden();
     },
   );
+
+  for (const [what, entity, operation, folder] of [
+    ["badge", "Badge", "BadgeDetails", "badges"],
+    ["community", "Community", "Community", "communities"],
+  ] as const) {
+    test(
+      `P6: a ${what} that cannot be loaded gives an error with a retry, not "404"`,
+      { tag: ["@edge"] },
+      async ({ page, subgraph }) => {
+        const [{ id, name }] = await subgraph.entities(entity);
+        await subgraph.injectFaults({ ...DOWN, operation });
+
+        const response = await page.goto(`/${folder}/${id}`);
+        expect(response?.status()).toBe(500);
+        await expect(errorState(page)).toBeVisible();
+        await expect(page.getByRole("heading", { name: "404" })).toHaveCount(0);
+
+        // The subgraph is back: Retry loads the page.
+        await subgraph.clearFaults();
+        await page.getByRole("button", { name: "Retry" }).click();
+        await expect(page.getByRole("heading", { name: name! }).first()).toBeVisible();
+        await expect(errorState(page)).toBeHidden();
+      },
+    );
+  }
 });

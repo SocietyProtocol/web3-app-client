@@ -1,5 +1,5 @@
 import { QueryClient, QueryKey } from "@tanstack/react-query";
-import { BadgeQuery } from "../../../.graphclient";
+import { BadgeDetailsQuery } from "../../../.graphclient";
 import { refetchUntilMetadata } from "@/data/refetchUntilMetadata";
 import { fetchPersistedQuery } from "@/hooks/useWaitForSubgraphSync";
 import { requireGraphData } from "@/lib/graph-response";
@@ -15,14 +15,14 @@ export const refetchSavedBadge = (
   uri: string,
   queryKeysToInvalidate: QueryKey[],
 ) =>
-  refetchUntilMetadata<BadgeQuery>({
+  refetchUntilMetadata<BadgeDetailsQuery>({
     queryClient,
     queryKey: badgeQueryKey(id),
     fetchData: async (signal) => {
-      const body = await fetchPersistedQuery<BadgeQuery>("Badge", { id }, signal);
+      const body = await fetchPersistedQuery<BadgeDetailsQuery>("BadgeDetails", { id }, signal);
       return requireGraphData(body?.data, "Badge");
     },
-    refetched: queryClient.getQueryData<BadgeQuery>(badgeQueryKey(id)),
+    refetched: queryClient.getQueryData<BadgeDetailsQuery>(badgeQueryKey(id)),
     hasSavedMetadata: ({ badge }) => badge?.uri === uri && !!badge.metadata,
     queryKeysToInvalidate,
   });

@@ -1,4 +1,4 @@
-// The app's persisted Badge document, run against the subgraph fake (which
+// The app's persisted BadgeDetails document, run against the subgraph fake (which
 // applies graph-node's default of 100 rows to a list without `first`).
 // Unit tests: they run with vitest (`yarn test`), not with Playwright.
 import { describe, expect, it } from "vitest";
@@ -59,7 +59,7 @@ function storeWithManyHolders() {
 async function badgeQuery(id) {
   const executor = createExecutor({ store: storeWithManyHolders() });
   const result = await executor.execute(
-    { query: PERSISTED_GRAPH_DOCUMENTS.get("Badge"), operationName: "Badge", variables: { id } },
+    { query: PERSISTED_GRAPH_DOCUMENTS.get("BadgeDetails"), operationName: "BadgeDetails", variables: { id } },
     { block: { number: 1 } },
   );
   expect(result.errors).toBeUndefined();
@@ -67,7 +67,7 @@ async function badgeQuery(id) {
   return requireGraphData(result.data, "Badge").badge;
 }
 
-describe("the Badge document", () => {
+describe("the BadgeDetails document", () => {
   it("brings the creator's profile name, bio and image (from its metadata), so the page needs no User request", async () => {
     const badge = await badgeQuery(BADGE);
     expect(badge.createdBy).toMatchObject({

@@ -6,6 +6,7 @@ const root = process.cwd();
 const queryFiles = [
   "badges.graphql",
   "badge.graphql",
+  "badgeDetails.graphql",
   "user.graphql",
   "users.graphql",
   "status.graphql",

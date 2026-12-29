@@ -21,7 +21,7 @@ services:
     environment:
       GRAPH_QUERY_GATEWAY_URL: http://gateway:8080/graphql
       KUBO_API_URL: http://kubo-proxy:5002
-      NODE_OPTIONS: --max-old-space-size=320
+      NODE_OPTIONS: --max-old-space-size=320 # README.md, Memory
       # Two pictures are resized at a time, and their memory is given back right after.
       UV_THREADPOOL_SIZE: 2
       MALLOC_MMAP_THRESHOLD_: 131072

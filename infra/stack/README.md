@@ -52,6 +52,22 @@ a second container would count on its own.
 No route fetches an address that a visitor chooses. The nearest to it is `/ipfs/<cid>`: the host is fixed, and the CID
 has to look like one. The signature check of contract wallets asks the RPC to call the wallet's address.
 
+## Memory
+
+The container has 640 MB, of which Node's heap may take 320. Measured on a laptop with 2 processor cores for the
+container, without swap, and an invented gateway answer of 40 badges with 1,000 holders and 1,000 managers each, all
+with a bio of 500 characters:
+
+| At the same time, for 75 seconds | Heap, at most | Container, at most |
+| :-- | --: | --: |
+| 24 pages (home, badges FAQ, communities, badges) | 144 MB | 217 MB |
+| The same and 40 queries through `/api/graphql` | 142 MB | 239 MB |
+| The same and 20 large pictures | 146 MB | 441 MB |
+| 100 badge pages and nothing else, for 40 seconds | 236 MB | 356 MB |
+
+The container was looked at once a second, so short peaks can be higher. With uploads at the same time it was not
+measured. A lower limit for the heap (256 MB) saved nothing.
+
 ## Pictures
 
 Next.js resizes pictures on the server, two at a time. `test.sh` asks for 200 different ones, 20 at a time and close

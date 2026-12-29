@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { GOVERNOR_BADGE } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
+import { fakeCommunity } from "../community-detail/steps";
 
 /**
  * P6 in the browser: what a page shows while the subgraph behind
@@ -120,6 +121,8 @@ test.describe("pages while the subgraph is down", () => {
       `P6: a ${what} that cannot be loaded gives an error with a retry, not "404"`,
       { tag: ["@edge"] },
       async ({ page, subgraph }) => {
+        // The baseline has badges, but no community.
+        await subgraph.overlay(fakeCommunity({ id: 9_100_190, name: "P6 Harbour" }).ops);
         const [{ id, name }] = await subgraph.entities(entity);
         await subgraph.injectFaults({ ...DOWN, operation });
 

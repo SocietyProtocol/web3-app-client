@@ -179,5 +179,8 @@ export const fetchCommunities = async (options?: CommunityQueryOptions) => {
  */
 export const fetchCommunity = async (id: string): Promise<CommunityQuery> => {
   const res = await execute(CommunityDocument, { id });
-  return requireGraphData(res.data as CommunityQuery | undefined, "Community");
+  const data = res.data as CommunityQuery | undefined;
+  // Null together with errors is a failed lookup, not a community that does not exist.
+  const failed = !data?.community && res.errors?.length;
+  return requireGraphData(failed ? undefined : data, "Community");
 };

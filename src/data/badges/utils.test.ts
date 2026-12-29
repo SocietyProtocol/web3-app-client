@@ -79,6 +79,14 @@ describe("fetchBadge", () => {
     execute.mockResolvedValue({ data: { badge: null } });
     expect(await fetchBadge("404")).toEqual({ badge: null });
   });
+
+  it("fails when the badge is missing because of an error", async () => {
+    execute.mockResolvedValue({
+      data: { badge: null },
+      errors: [new Error("Upstream GraphQL error")],
+    });
+    await expect(fetchBadge("13")).rejects.toThrow("Badge data is unavailable");
+  });
 });
 
 describe("badge manager filter and permissions", () => {

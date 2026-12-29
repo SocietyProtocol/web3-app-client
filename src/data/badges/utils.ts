@@ -195,10 +195,10 @@ export const fetchBadge = async (id: string) => {
     id,
   });
 
-  const { badge } = requireGraphData(
-    res.data as BadgeDetailsQuery | undefined,
-    "Badge",
-  );
+  const data = res.data as BadgeDetailsQuery | undefined;
+  // Null together with errors is a failed lookup, not a badge that does not exist.
+  const failed = !data?.badge && res.errors?.length;
+  const { badge } = requireGraphData(failed ? undefined : data, "Badge");
   return {
     badge: badge && {
       ...badge,

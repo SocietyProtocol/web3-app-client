@@ -56,15 +56,20 @@ has to look like one. The signature check of contract wallets asks the RPC to ca
 
 The container has 640 MB, of which Node's heap may take 320. Measured on a laptop with 2 processor cores for the
 container, without swap, and an invented gateway answer of 40 badges with 1,000 holders and 1,000 managers each, all
-with a bio of 500 characters:
+with a bio of 500 characters, and 40 communities with 1,000 badges each. A click is a page opened by a link inside the
+app: the server then renders less than for a whole page. "Mixed" is half whole pages (home, badges FAQ, communities,
+badges) and half clicks (on a badge, a community, its form for a new badge, a user):
 
 | At the same time, for 75 seconds | Heap, at most | Container, at most |
 | :-- | --: | --: |
-| 24 pages (home, badges FAQ, communities, badges) | 144 MB | 217 MB |
-| The same and 40 queries through `/api/graphql` | 142 MB | 239 MB |
-| 24 pages, 40 queries and 20 large pictures | 149 MB | 464 MB |
-| 24 pages and 20 large pictures | 146 MB | 532 MB |
-| 100 badge pages and nothing else, for 40 seconds | 236 MB | 356 MB |
+| 24 pages, mixed | 140 MB | 189 MB |
+| 24 pages, mixed, and 40 queries through `/api/graphql` | 137 MB | 217 MB |
+| 24 pages, mixed, 40 queries and 20 large pictures | 140 MB | 454 MB |
+| 24 pages, mixed, and 20 large pictures | 140 MB | 509 MB |
+| 24 whole pages and 20 large pictures | 146 MB | 532 MB |
+| 24 clicks on badges and nothing else | 155 MB | 205 MB |
+| 100 clicks on badges and nothing else, for 40 seconds | 183 MB | 245 MB |
+| 100 whole badge pages and nothing else, for 40 seconds | 237 MB | 356 MB |
 
 The container was looked at once a second, so short peaks can be higher. With uploads at the same time it was not
 measured. A lower limit for the heap (256 MB) saved nothing.

@@ -28,7 +28,7 @@ test.describe("/api/graphql", () => {
     async ({ graphql, chain }) => {
       const result = await graphql<{
         badge: { id: string; name: string; holdersCount: string; holders: { id: string }[] } | null;
-      }>("Badge", { id: GOVERNOR_BADGE });
+      }>("BadgeDetails", { id: GOVERNOR_BADGE });
       expect(result.status).toBe(200);
       const governor = result.data?.badge;
       expect(governor?.id).toBe(GOVERNOR_BADGE);

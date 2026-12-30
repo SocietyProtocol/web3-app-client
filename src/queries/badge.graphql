@@ -1,3 +1,4 @@
+# Only for tabs that were open before badgeDetails.graphql replaced this. Remove it with a later release.
 query Badge($id: ID!) {
   badge(id: $id) {
     id

@@ -3,15 +3,16 @@ import {
   ALLOWED_IMAGE_TYPES,
   baseHeaders,
   IMMUTABLE_CACHE,
-  ImageTooLargeError,
   imageUpstreamBase,
   isSupportedCid,
+  MAX_IMAGE_BYTES,
   mediaType,
   NOT_FOUND_CACHE,
-  readLimited,
   takeImageRequest,
+  TRANSFER_TIMEOUT_MS,
   UPSTREAM_TIMEOUT_MS,
 } from "@/lib/ipfs-image-proxy";
+import { BodyTooLargeError, readBody } from "@/lib/read-body";
 
 // Images from IPFS, served from the app's own origin so browser blockers do
 // not block them. Images only: see src/lib/ipfs-image-proxy.ts for why.
@@ -43,7 +44,11 @@ async function serve(request: Request, cid: string, withBody: boolean) {
   const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
   try {
     const upstream = await fetch(`${imageUpstreamBase()}/${cid}`, {
-      headers: { accept: [...ALLOWED_IMAGE_TYPES].join(", ") },
+      headers: {
+        accept: [...ALLOWED_IMAGE_TYPES].join(", "),
+        // Not compressed: the declared length is then the length of the picture.
+        "accept-encoding": "identity",
+      },
       signal: controller.signal,
     });
 
@@ -63,13 +68,33 @@ async function serve(request: Request, cid: string, withBody: boolean) {
       return refuse(415, "Only images are served here", NOT_FOUND_CACHE);
     }
 
-    const body = await readLimited(upstream);
-    return new Response(withBody ? (body as BodyInit) : null, {
+    // With a declared length the picture is passed on as it comes in, so many
+    // large ones at once cannot fill the server's memory. Without one it has
+    // to be read first, to refuse it when it turns out too large.
+    const declared = upstream.headers.get("content-length");
+    let body: BodyInit | null;
+    let length: string;
+    if (declared && Number(declared) <= MAX_IMAGE_BYTES && !upstream.headers.has("content-encoding")) {
+      // Cleared when all is sent, and also when the reader stops early, as Next.js does with a picture too large to
+      // resize: until then the timer keeps what was read in memory.
+      const transfer = setTimeout(() => controller.abort(), TRANSFER_TIMEOUT_MS).unref();
+      const done = () => clearTimeout(transfer);
+      // `as`: TypeScript does not know `cancel` yet.
+      body = upstream.body?.pipeThrough(new TransformStream({ flush: done, cancel: done } as Transformer)) ?? null;
+      length = declared;
+    } else {
+      const bytes = await readBody(upstream, MAX_IMAGE_BYTES);
+      body = bytes;
+      length = String(bytes.byteLength);
+    }
+    if (!withBody && body instanceof ReadableStream) await body.cancel().catch(() => undefined);
+
+    return new Response(withBody ? body : null, {
       status: 200,
       headers: {
         ...baseHeaders(IMMUTABLE_CACHE),
         "content-type": type,
-        "content-length": String(body.byteLength),
+        "content-length": length,
         "content-disposition": "inline",
         "cross-origin-resource-policy": "cross-origin",
         etag,
@@ -79,7 +104,7 @@ async function serve(request: Request, cid: string, withBody: boolean) {
       },
     });
   } catch (error) {
-    if (error instanceof ImageTooLargeError) {
+    if (error instanceof BodyTooLargeError) {
       return refuse(413, "Image is too large", NOT_FOUND_CACHE);
     }
     if (controller.signal.aborted) {

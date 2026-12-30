@@ -33,6 +33,7 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env.local
 .env.development.local
+.env.production
 .env
 
 # vercel
@@ -51,3 +52,4 @@ package-lock.json
 /e2e/aa-stack/node_modules/
 !/e2e/aa-stack/package-lock.json
 .env.e2e.local
+/infra/stack/images.env

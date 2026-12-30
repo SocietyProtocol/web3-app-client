@@ -13,7 +13,40 @@ const optionalWalletModules = [
   "@solana/kit",
 ] as const;
 
+// No limits on scripts and connections: wallets and analytics bring their own.
+const securityHeaders = {
+  "Content-Security-Policy": [
+    "base-uri 'self'",
+    "form-action 'self'",
+    "object-src 'none'",
+    // Safe opens the app in a frame (safeWallet in src/lib/wallets.ts).
+    "frame-ancestors 'self' https://app.safe.global",
+  ].join("; "),
+  "Permissions-Policy": "camera=(), geolocation=(), microphone=()",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Strict-Transport-Security": "max-age=31536000",
+  "X-Content-Type-Options": "nosniff",
+};
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  // Every picture being resized is held in memory whole, so none may be larger
+  // than what people can upload (MAX_UPLOAD_IMAGE_BYTES).
+  images: { maximumResponseBody: 2 * 1024 * 1024 },
+  // src/proxy.ts refuses every request with a body. The default keeps 10 MB of
+  // each one in memory. The routes it does not run for have their own limits.
+  experimental: {
+    proxyClientMaxBodySize: "1kb",
+    // Some pictures are decoded as a whole, 4 bytes a pixel: 64 MB at most. Larger ones are passed on as they are.
+    imgOptMaxInputPixels: 16_000_000,
+  },
+  headers: async () => [
+    {
+      // Pictures from IPFS set their own, stricter ones.
+      source: "/((?!ipfs/).*)",
+      headers: Object.entries(securityHeaders).map(([key, value]) => ({ key, value })),
+    },
+  ],
   // Enabled inside Docker builds (`NEXT_OUTPUT_STANDALONE=1`) so the runtime
   // image ships a minimal standalone server (~250 MB instead of ~6.45 GB)
   // without affecting local `next start` or the hermetic E2E launcher.

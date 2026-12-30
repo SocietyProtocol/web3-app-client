@@ -32,7 +32,7 @@ describe("/api/graphql", () => {
   });
 
   it("loads exactly the checked-in query operation set", () => {
-    expect(PERSISTED_GRAPH_DOCUMENTS.size).toBe(13);
+    expect(PERSISTED_GRAPH_DOCUMENTS.size).toBe(14);
   });
 
   it("accepts a minified Graph Client query without operationName", async () => {

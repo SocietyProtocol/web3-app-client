@@ -65,7 +65,7 @@ test.describe("badge detail", () => {
     { tag: ["@smoke"] },
     async ({ pages, chain, subgraph, graphql }) => {
       // The Governor badge of the fork: an individual badge with more holders than the section shows.
-      const { data } = await graphql<BadgeQuery>("Badge", { id: GOVERNOR_BADGE });
+      const { data } = await graphql<BadgeQuery>("BadgeDetails", { id: GOVERNOR_BADGE });
       expect(data?.badge).toMatchObject({ isOfficial: false, isCommunity: false });
       const holders = await subgraph.holdersOf(GOVERNOR_BADGE);
       expect(holders.length).toBeGreaterThan(6);
@@ -120,7 +120,7 @@ test.describe("badge detail", () => {
       await chain.writeBadgesAs(creator.address, "mint", [once.address, badgeId, BigInt(1), "0x"]);
       expect(await chain.badgeTotalSupply(badgeId)).toBe(BigInt(3));
 
-      const { data } = await graphql<BadgeQuery>("Badge", { id: badgeId.toString() });
+      const { data } = await graphql<BadgeQuery>("BadgeDetails", { id: badgeId.toString() });
       expect(data?.badge).toMatchObject({ name, isOfficial: true, isCommunity: false });
       const holders = [twice.address.toLowerCase(), once.address.toLowerCase()];
       expect(data?.badge?.holders.map((holder) => holder.id).sort()).toEqual([...holders].sort());

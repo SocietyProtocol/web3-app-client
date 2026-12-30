@@ -1,6 +1,5 @@
-import { authenticateRequest } from "@/lib/auth";
 import { pinJson, rewriteDataUriImages } from "@/lib/filebase";
-import { BodyTooLargeError } from "@/lib/read-body";
+import { handleUpload, uploadError } from "@/lib/upload-request";
 import { accountValidationSchema } from "@/validation/account";
 import { UploadRefusedError } from "@/validation/uploadImage";
 import { NextRequest, NextResponse } from "next/server";
@@ -21,30 +20,11 @@ export interface ProfileErrorResponse {
 /** One 2 MB picture as base64, and the text. */
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 
-export async function POST(request: NextRequest) {
-  let body: unknown;
+export function POST(request: NextRequest) {
+  return handleUpload(request, "/api/profile", MAX_BODY_BYTES, pinProfile);
+}
 
-  try {
-    const auth = await authenticateRequest(request, "/api/profile", MAX_BODY_BYTES);
-
-    if (!auth.authenticated) {
-      return NextResponse.json({ error: auth.error }, { status: 401 });
-    }
-
-    body = JSON.parse(auth.body);
-  } catch (error) {
-    if (error instanceof BodyTooLargeError) {
-      return NextResponse.json(
-        { error: "The upload is too large. Each image can be up to 2MB." },
-        { status: 413 },
-      );
-    }
-    return NextResponse.json(
-      { error: "Invalid JSON in request body" },
-      { status: 400 },
-    );
-  }
-
+async function pinProfile(body: unknown) {
   // Validate request body
   const validation = accountValidationSchema.safeParse(body);
 
@@ -82,13 +62,10 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     // A name or bio that is written like a picture gets here.
     if (error instanceof UploadRefusedError) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      return uploadError(error.message, 400);
     }
     console.error("Account upload error:", error);
 
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+    return uploadError("Internal server error", 500);
   }
 }

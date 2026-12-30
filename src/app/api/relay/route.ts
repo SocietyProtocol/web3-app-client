@@ -1,4 +1,5 @@
 import { clientIp } from "@/lib/rate-limit";
+import { BodyTooLargeError, readText } from "@/lib/read-body";
 import {
   RELAY_MAX_BODY_BYTES,
   handleRelayHealth,
@@ -7,8 +8,6 @@ import {
 import { getRelayLimitStore } from "@/lib/relay-limits";
 
 export const runtime = "nodejs";
-
-class RequestBodyTooLargeError extends Error {}
 
 function jsonResponse(
   body: unknown,
@@ -30,45 +29,20 @@ function jsonError(
   return jsonResponse({ error: { code, message } }, status, headers);
 }
 
-async function readLimitedBody(request: Request): Promise<string> {
-  const declaredLength = request.headers.get("content-length");
-  if (declaredLength) {
-    const parsedLength = Number(declaredLength);
-    if (Number.isFinite(parsedLength) && parsedLength > RELAY_MAX_BODY_BYTES) {
-      throw new RequestBodyTooLargeError();
-    }
-  }
-
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > RELAY_MAX_BODY_BYTES) {
-        await reader.cancel();
-        throw new RequestBodyTooLargeError();
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8", { fatal: true }).decode(body);
+/** The 429 for a visitor who asks too often, or undefined. */
+function refuseTooMany(ip: string) {
+  const check = getRelayLimitStore().takeIpRequest(ip);
+  if (check.ok) return undefined;
+  return jsonError(check.status, check.code, check.message, {
+    "retry-after": String(check.retryAfterSeconds),
+  });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  // With sponsorship on, every answer costs an RPC call.
+  const refused = refuseTooMany(clientIp(request.headers));
+  if (refused) return refused;
+
   const result = await handleRelayHealth();
   return jsonResponse(
     result.body,
@@ -79,15 +53,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const ip = clientIp(request.headers);
-  const ipRateCheck = getRelayLimitStore().takeIpRequest(ip);
-  if (!ipRateCheck.ok) {
-    return jsonError(
-      ipRateCheck.status,
-      ipRateCheck.code,
-      ipRateCheck.message,
-      { "retry-after": String(ipRateCheck.retryAfterSeconds) },
-    );
-  }
+  const refused = refuseTooMany(ip);
+  if (refused) return refused;
 
   const contentType = request.headers.get("content-type") || "";
   if (!contentType.toLowerCase().startsWith("application/json")) {
@@ -96,10 +63,10 @@ export async function POST(request: Request) {
 
   let parsedJson: unknown;
   try {
-    const rawBody = await readLimitedBody(request);
+    const rawBody = await readText(request, RELAY_MAX_BODY_BYTES);
     parsedJson = JSON.parse(rawBody);
   } catch (error) {
-    if (error instanceof RequestBodyTooLargeError) {
+    if (error instanceof BodyTooLargeError) {
       return jsonError(413, -32600, "Relay request body is too large");
     }
     return jsonError(400, -32700, "Invalid JSON in relay request body");

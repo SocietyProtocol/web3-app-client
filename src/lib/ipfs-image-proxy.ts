@@ -18,7 +18,7 @@
  * directly). Everything else is refused.
  */
 import { URLS } from "@/consts/urls";
-import { TokenBucketLimiter } from "@/lib/rate-limit";
+import { VisitorLimiter } from "@/lib/rate-limit";
 import { e2eOverride } from "@/lib/e2e-overrides";
 
 /** Images the proxy passes on. Anything else is refused with 415. */
@@ -34,7 +34,11 @@ export const ALLOWED_IMAGE_TYPES = new Set([
 /** Largest image passed on. Profile and badge pictures are far smaller. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
+/** For the gateway to start its answer. */
 export const UPSTREAM_TIMEOUT_MS = 15_000;
+
+/** For the whole picture after that, so a slow reader cannot hold a connection open. */
+export const TRANSFER_TIMEOUT_MS = 60_000;
 
 /** IPFS content never changes for a CID: browsers and Cloudflare keep it a year. */
 export const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
@@ -63,10 +67,10 @@ export function isSupportedCid(value: string): boolean {
  * shows at most about a hundred pictures, and Cloudflare answers repeat
  * requests from its cache, so only floods from one address are stopped.
  */
-const limiter = new TokenBucketLimiter(1000, 60_000);
+const limiter = new VisitorLimiter(1000, 60_000);
 
 export function takeImageRequest(ip: string): boolean {
-  return limiter.take(ip);
+  return limiter.take(ip) === 0;
 }
 
 /** The gateway the server fetches images from (the hermetic suite's fake S3 in e2e). */
@@ -77,41 +81,6 @@ export function imageUpstreamBase(): string {
 /** The media type without parameters, lowercased; "" when absent. */
 export function mediaType(contentType: string | null): string {
   return (contentType ?? "").split(";", 1)[0]!.trim().toLowerCase();
-}
-
-export class ImageTooLargeError extends Error {}
-
-/** The whole body, refusing it past `limit` bytes without reading further. */
-export async function readLimited(
-  response: Response,
-  limit = MAX_IMAGE_BYTES,
-): Promise<Uint8Array> {
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > limit) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new ImageTooLargeError();
-  }
-  if (!response.body) return new Uint8Array();
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel().catch(() => undefined);
-      throw new ImageTooLargeError();
-    }
-    chunks.push(value);
-  }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
 }
 
 /** Headers every answer of the route carries, success or not. */

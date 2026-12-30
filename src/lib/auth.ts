@@ -18,6 +18,12 @@ const MESSAGE_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
 // The device that signs may have a clock that runs a little ahead of ours.
 const MAX_CLOCK_AHEAD_MS = 60 * 1000;
 
+/**
+ * For the body to arrive: 10 seconds and one more for every 16 KB received,
+ * at most 60. Whoever sends next to nothing soon loses the place among the uploads.
+ */
+const bodyTimeout = (received: number) => Math.min(60_000, 10_000 + received / 16);
+
 function authPublicClient() {
   const chain = env.environment === "production" ? mainnet : sepolia;
   return createPublicClient({
@@ -74,7 +80,8 @@ export async function verifyAuth(
 
 /**
  * Verifies the authentication in the request headers against the body, and
- * returns the body. Throws BodyTooLargeError when it is larger than `maxBytes`.
+ * returns the body. Throws BodyTooLargeError when it is larger than `maxBytes`,
+ * and BodyTooSlowError when it takes too long to arrive.
  */
 export async function authenticateRequest(
   request: NextRequest,
@@ -120,7 +127,7 @@ export async function authenticateRequest(
     return { authenticated: false, error: "Invalid timestamp" };
   }
 
-  const body = await readText(request, maxBytes);
+  const body = await readText(request, maxBytes, bodyTimeout);
   const verification = await verifyAuth(
     { address, message, signature, timestamp: timestamp as number },
     // The proxy in front routes by this header, so it is a name of this site.

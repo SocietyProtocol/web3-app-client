@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
 
 vi.mock("../../../.graphclient", () => ({
-  BadgeDocument: {},
+  BadgeDetailsDocument: {},
   BadgesDocument: {},
   execute,
 }));
@@ -49,6 +49,7 @@ describe("fetchBadge", () => {
               },
             },
           ],
+          managers: [],
         },
       },
     });
@@ -58,6 +59,47 @@ describe("fetchBadge", () => {
     expect(result.badge?.holders?.[0]?.imageUrl).toBe(
       "data:image/png;base64,abc",
     );
+  });
+
+  it("keeps of up to 1,000 holders and managers only what the pages show", async () => {
+    const metadata = { name: "Ada", bio: "Builder", imageUrl: "ipfs://ada" };
+    const member = { id: "0x1", name: null, bio: null, imageUrl: null, metadata };
+    execute.mockResolvedValue({
+      data: { badge: { id: "13", metadata: { description: "A badge" }, holders: [member], managers: [member] } },
+    });
+
+    const { badge } = await fetchBadge("13");
+    expect(badge?.holders).toEqual([{ id: "0x1", name: "Ada", imageUrl: "ipfs://ada" }]);
+    // The bio is in the preview of a manager.
+    expect(badge?.managers).toEqual([{ id: "0x1", name: "Ada", imageUrl: "ipfs://ada", bio: "Builder" }]);
+    expect(badge?.metadata).toEqual({ description: "A badge" });
+  });
+
+  it("returns no badge when there is none", async () => {
+    execute.mockResolvedValue({ data: { badge: null } });
+    expect(await fetchBadge("404")).toEqual({ badge: null });
+  });
+
+  it("returns no badge for an id that no badge can have, without asking", async () => {
+    execute.mockReset();
+    for (const id of ["not-a-badge", "9".repeat(129)]) {
+      expect(await fetchBadge(id)).toEqual({ badge: null });
+    }
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("asks for an id as long as the longest there can be", async () => {
+    execute.mockReset().mockResolvedValue({ data: { badge: null } });
+    await fetchBadge("9".repeat(78));
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails when the badge is missing because of an error", async () => {
+    execute.mockResolvedValue({
+      data: { badge: null },
+      errors: [new Error("Upstream GraphQL error")],
+    });
+    await expect(fetchBadge("13")).rejects.toThrow("Badge data is unavailable");
   });
 });
 

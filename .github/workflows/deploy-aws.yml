@@ -35,9 +35,9 @@ jobs:
     outputs:
       ecr_image: ${{ steps.meta.outputs.ecr_image }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::019141478782:role/society-github-deploy
           aws-region: us-east-1
@@ -64,10 +64,10 @@ jobs:
             --output text > .env.production
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Build and push standalone image to ECR
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
@@ -92,7 +92,7 @@ jobs:
       group: aws-outpost-web-${{ github.ref_name }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Still the tip of the branch
         id: tip
@@ -107,7 +107,7 @@ jobs:
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         if: steps.tip.outputs.deploy == 'true'
         with:
           role-to-assume: arn:aws:iam::019141478782:role/society-github-deploy

@@ -393,6 +393,23 @@ test.describe("badges list", () => {
   );
 
   test(
+    "G3: the address field keeps the focus while the page address catches up, on a slow device",
+    { tag: ["@core"] },
+    async ({ page }) => {
+      const list = new BadgesListPage(page);
+      await list.open("?category=individual");
+      // Slow enough that keys arrive before the page has taken over its new address.
+      const devtools = await page.context().newCDPSession(page);
+      await devtools.send("Emulation.setCPUThrottlingRate", { rate: 8 });
+      await list.chooseCreatedBy("Address");
+      await list.createdByAddressInput.pressSequentially("0x1234");
+
+      await expect(list.createdByAddressInput).toBeFocused();
+      await expect(list.createdByAddressInput).toHaveValue("0x1234");
+    },
+  );
+
+  test(
     "G4: a search that matches nothing says so, and the list comes back when it is cleared",
     { tag: ["@edge"] },
     async ({ page, nextAccount }) => {

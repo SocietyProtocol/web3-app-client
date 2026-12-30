@@ -15,6 +15,13 @@ export const truncateAddress = (address: Address, length = 6): string => {
 };
 
 /**
+ * Whether a badge or community can have this id: they are uint256 numbers, of
+ * at most 78 digits. The query gateway refuses much longer texts, which would
+ * look like a failure and not like something that does not exist.
+ */
+export const isNumericId = (id: string): boolean => /^\d{1,78}$/.test(id);
+
+/**
  * Validates whether a given string is a well-formed URL.
  *
  * @param urlString - The string to validate as a URL.

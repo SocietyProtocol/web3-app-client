@@ -6,8 +6,8 @@ import {
 } from "viem";
 import {
   Badge_filter,
-  BadgeDocument,
-  BadgeQuery,
+  BadgeDetailsDocument,
+  BadgeDetailsQuery,
   BadgesDocument,
   BadgesQuery,
   execute,
@@ -17,6 +17,7 @@ import { defaultOptions } from "./consts";
 import { BadgeCategory, BadgeQueryOptions, FullBadgeData } from "./types";
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import { requireGraphData } from "@/lib/graph-response";
+import { isNumericId } from "@/utils/string";
 
 const NUMERIC_ID_RE = /^\d+$/;
 
@@ -183,17 +184,40 @@ export const buildWhereClause = (options: {
 };
 
 /**
- * Fetches a badge by its ID.
+ * Fetches a badge by its ID. Of its holders and managers, up to 1,000 each, it
+ * keeps only what is shown: the badge page is rendered from this answer and
+ * carries it to the browser, and the bios alone were most of both.
  *
  * @param id Badge ID
  * @returns Badge data
  */
 export const fetchBadge = async (id: string) => {
-  const res = await execute(BadgeDocument, {
+  if (!isNumericId(id)) return { badge: null };
+
+  const res = await execute(BadgeDetailsDocument, {
     id,
   });
 
-  return requireGraphData(res.data as BadgeQuery | undefined, "Badge");
+  const data = res.data as BadgeDetailsQuery | undefined;
+  // Null together with errors is a failed lookup, not a badge that does not exist.
+  const failed = !data?.badge && res.errors?.length;
+  const { badge } = requireGraphData(failed ? undefined : data, "Badge");
+  return {
+    badge: badge && {
+      ...badge,
+      holders: badge.holders.map(({ id, name, imageUrl }) => ({
+        id,
+        name,
+        imageUrl,
+      })),
+      managers: badge.managers.map(({ id, name, imageUrl, bio }) => ({
+        id,
+        name,
+        imageUrl,
+        bio,
+      })),
+    },
+  };
 };
 
 /**

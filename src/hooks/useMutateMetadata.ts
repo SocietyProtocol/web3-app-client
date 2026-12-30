@@ -22,7 +22,11 @@ export const useMutateMetadata = ({
     Record<string, unknown> | Record<string, unknown>[]
   >({
     mutationFn: async (data) => {
-      const authPayload = await generateAuthPayload();
+      const body = JSON.stringify(data);
+      const authPayload = await generateAuthPayload(
+        "/api/upload-metadata",
+        body,
+      );
 
       const response = await fetch("/api/upload-metadata", {
         method: "POST",
@@ -30,7 +34,7 @@ export const useMutateMetadata = ({
           "Content-Type": "application/json",
           "x-auth-payload": JSON.stringify(authPayload),
         },
-        body: JSON.stringify(data),
+        body,
       });
 
       if (!response.ok) {

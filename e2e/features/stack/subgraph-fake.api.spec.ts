@@ -14,13 +14,13 @@ test.describe("subgraph fake", () => {
     graphql,
     subgraph,
   }) => {
-    const before = await graphql<{ badge: { name: string } }>("Badge", { id: GOVERNOR_BADGE });
+    const before = await graphql<{ badge: { name: string } }>("BadgeDetails", { id: GOVERNOR_BADGE });
     await subgraph.overlay(badge(GOVERNOR_BADGE, { name: "Renamed by an overlay" }));
-    const during = await graphql<{ badge: { name: string } }>("Badge", { id: GOVERNOR_BADGE });
+    const during = await graphql<{ badge: { name: string } }>("BadgeDetails", { id: GOVERNOR_BADGE });
     expect(during.data?.badge.name).toBe("Renamed by an overlay");
 
     await subgraph.reset();
-    const after = await graphql<{ badge: { name: string } }>("Badge", { id: GOVERNOR_BADGE });
+    const after = await graphql<{ badge: { name: string } }>("BadgeDetails", { id: GOVERNOR_BADGE });
     expect(after.data?.badge.name).toBe(before.data?.badge.name);
     expect(after.data?.badge.name).not.toBe("Renamed by an overlay");
   });
@@ -47,7 +47,7 @@ test.describe("subgraph fake", () => {
     expect(user.data?.user.badges.map((entry) => entry.id)).toEqual(["900002"]);
 
     // The derived side: the badge lists the user as its holder.
-    const held = await graphql<{ badge: { holders: { id: string }[] } }>("Badge", { id: "900002" });
+    const held = await graphql<{ badge: { holders: { id: string }[] } }>("BadgeDetails", { id: "900002" });
     expect(held.data?.badge.holders.map((holder) => holder.id)).toEqual([address.toLowerCase()]);
 
     // The fake enforces the schema like a subgraph does: a badge without its

@@ -36,7 +36,7 @@ describe("/api/relay HTTP route", () => {
       },
     });
 
-    const res = await GET();
+    const res = await GET(new Request("http://localhost/api/relay"));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual({
@@ -46,6 +46,19 @@ describe("/api/relay HTTP route", () => {
       balanceWei: null,
       lowBalance: false,
     });
+  });
+
+  it("limits health checks per visitor, before any RPC call", async () => {
+    vi.stubEnv("RELAY_IP_REQUESTS_PER_MINUTE", "1");
+    resetRelayLimitStore();
+    handleRelayHealthMock.mockResolvedValue({ ok: true, status: 200, body: {} });
+    const ask = (ip: string) =>
+      GET(new Request("http://localhost/api/relay", { headers: { "cf-connecting-ip": ip } }));
+
+    expect((await ask("203.0.113.1")).status).toBe(200);
+    expect((await ask("203.0.113.1")).status).toBe(429);
+    expect((await ask("203.0.113.2")).status).toBe(200);
+    expect(handleRelayHealthMock).toHaveBeenCalledTimes(2);
   });
 
   it("enforces per-IP HTTP request rate limit before JSON parsing or RPC/GraphQL calls", async () => {

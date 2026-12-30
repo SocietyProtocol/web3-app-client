@@ -61,6 +61,15 @@ const OPERATIONS: Record<
     variables: () => ({ id: GOVERNOR_BADGE }),
     check: (data) => expect((data.badge as { id: string }).id).toBe(GOVERNOR_BADGE),
   },
+  BadgeDetails: {
+    variables: () => ({ id: GOVERNOR_BADGE }),
+    check: (data) => {
+      const badge = data.badge as { id: string; holders: object[] };
+      expect(badge.id).toBe(GOVERNOR_BADGE);
+      expect(badge.holders.length).toBeGreaterThan(0);
+      expect(JSON.stringify(badge.holders)).not.toContain('"bio"');
+    },
+  },
   User: {
     variables: (subject) => ({ id: subject }),
     check: (data, subject) => {

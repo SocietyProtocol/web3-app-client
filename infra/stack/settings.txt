@@ -1,0 +1,12 @@
+# Every setting in SSM Parameter Store, as /outpost/<environment>/web/<line>. "?" at the end = optional.
+# Values that end up in the browser (NEXT_PUBLIC_*) are not here: they are built into the image.
+# The same token as the gateway's.
+web/GRAPH_QUERY_GATEWAY_TOKEN
+# A key that can write to this one bucket only.
+web/FILEBASE_KEY
+web/FILEBASE_SECRET
+web/FILEBASE_BUCKET
+# Requests per visitor, see .env.example.
+web/GRAPHQL_RATE_LIMIT_BURST?
+web/GRAPHQL_RATE_LIMIT_PER_SECOND?
+cloudflared/TUNNEL_TOKEN

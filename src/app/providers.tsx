@@ -22,12 +22,15 @@ import { LoadingBarContainer } from "react-top-loading-bar";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import "@/patches/bigintToJsonPatch"; // Import the instrumentation to patch BigInt serialization
 
-const queryClient = getQueryClient();
-
 export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     initializeWagmiWatcher();
   }, []);
+
+  // Not outside the component: the server would then keep one cache for all
+  // visitors, with every badge and community ever opened, until it runs out of
+  // memory. In the browser this is the same client every time.
+  const queryClient = getQueryClient();
 
   return (
     <QueryClientProvider client={queryClient}>

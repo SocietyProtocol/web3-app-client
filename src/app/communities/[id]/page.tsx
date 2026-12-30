@@ -30,18 +30,10 @@ export default async function CommunityPage({
   // The community is fetched once, here, and handed to the browser under
   // the key useCommunity reads, so the browser does not send it again.
   const queryClient = getQueryClient();
-  let communityExists = false;
-  try {
-    const data = await queryClient.fetchQuery(communityQueryOptions(id));
-    communityExists = !!data?.community;
-  } catch (error) {
-    console.error("Error fetching community", {
-      communityId: id,
-      error,
-    });
-  }
-
-  if (!communityExists) {
+  // When this fails, error.tsx is shown: only an answer without a community
+  // means that there is none.
+  const { community } = await queryClient.fetchQuery(communityQueryOptions(id));
+  if (!community) {
     notFound();
   }
 

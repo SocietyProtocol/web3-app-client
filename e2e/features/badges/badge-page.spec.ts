@@ -71,13 +71,13 @@ test.describe("badge page", () => {
       // not ask for it again, and the creator comes with the badge instead of
       // in a User request: one Badge per server render of the page, none from
       // the browser.
-      expect(graph.browser("Badge"), "Badge requests from the browser").toEqual([]);
+      expect(graph.browser("BadgeDetails"), "Badge requests from the browser").toEqual([]);
       expect(graph.browser("User"), "User requests from the browser").toEqual([]);
       await expect
         .poll(
           async () =>
             (await subgraph.requests()).filter(
-              (request) => request.operationName === "Badge" && request.variables.id === badgeId.toString(),
+              (request) => request.operationName === "BadgeDetails" && request.variables.id === badgeId.toString(),
             ).length - graph.renders(),
           { message: "Badge requests beyond one per server render" },
         )
@@ -116,6 +116,7 @@ test.describe("badge page", () => {
   for (const [what, id] of [
     ["a number no badge has", "999999999999"],
     ["something that is not a number", "not-a-badge"],
+    ["a number longer than the gateway accepts", "9".repeat(129)],
   ] as const) {
     test(`G6: /badges/<${what}> is the 404 page`, { tag: ["@core"] }, async ({ page, pages }) => {
       const response = await page.goto(`/badges/${id}`);

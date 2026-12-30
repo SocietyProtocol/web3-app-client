@@ -1,9 +1,11 @@
 name: Deploy to the app server
 
-# By hand only: "Run workflow" on the branch staging deploys to staging, on main to production.
+# A push to staging deploys to staging, a push to main to production. "Run workflow" does the same by hand.
 # Both come from the same code, but are built apart, because the NEXT_PUBLIC_* values are part of the build.
 # What has to be set up first: infra/stack/README.md
 on:
+  push:
+    branches: [main, staging]
   workflow_dispatch:
 
 permissions:

@@ -6,13 +6,11 @@ fetch the settings, start the release and go back when it fails, are not in this
 
 The workflow runs `test.sh` on the built image before anything is pushed. It needs only Docker.
 
-`.github/workflows/deploy-aws.yml` is a separate deployment and knows nothing of this folder.
-
 ## Deploying
 
-Actions > **Deploy to the app server** > Run workflow. The branch decides: `staging` deploys to staging, `main` to
-production. The stack `graph` has to run on that server first, because it owns the network `outpost-graph`, and its
-gateway has to accept the query `BadgeDetails` before this app is released, here or by `deploy-aws.yml`: until then
+`.github/workflows/deploy.yml` starts with every push: `staging` deploys to staging, `main` to production, each only
+after the checks and the browser smoke tests. To repeat a deploy: Actions > **Deploy to the app server** > Run workflow. The stack `graph` has to run on that server first, because it owns the network `outpost-graph`, and its
+gateway has to accept the query `BadgeDetails` before this app is released: until then
 badge pages show an error.
 
 The public hostname of the tunnel points to `http://web:3000`, with "HTTP Host Header" (`httpHostHeader`) left empty.

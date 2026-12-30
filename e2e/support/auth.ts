@@ -1,24 +1,41 @@
 import type { LocalAccount } from "viem";
+import { uploadMessage, type UploadRoute } from "../../src/lib/upload-message";
+import { URLS } from "../env/hermetic";
+
+type Payload = { address: string; message: string; signature: string; timestamp: number };
 
 /**
- * The x-auth-payload header that /api/profile and /api/upload-metadata
- * expect: a timestamped message signed by the wallet (src/lib/auth.ts and
- * src/hooks/useAuth.ts). The message text is repeated here because
- * src/lib/auth.ts cannot be imported outside the app (it needs the app's
- * environment). If the app changes the text, the API tests fail with
- * "Message format mismatch", which is the signal to update this.
+ * The request that /api/profile and /api/upload-metadata expect: `data` as
+ * JSON (a string is sent as it is), and an x-auth-payload header with the
+ * wallet's signature for exactly that upload (src/hooks/useAuth.ts).
+ * `signedFor` signs for something else; `build` changes the header.
  */
-export function authMessage(address: string, timestamp: number): string {
-  return `Sign this message to authenticate with Society Protocol.\n\nAddress: ${address}\nTimestamp: ${timestamp}`;
-}
-
-export async function authPayloadHeader(
+export async function signedUpload(
   account: LocalAccount,
-  overrides: { address?: string; timestamp?: number } = {},
-): Promise<Record<string, string>> {
-  const address = overrides.address ?? account.address;
-  const timestamp = overrides.timestamp ?? Date.now();
-  const message = authMessage(address, timestamp);
+  route: UploadRoute,
+  data: unknown,
+  {
+    signedFor,
+    build = (payload) => payload,
+  }: {
+    signedFor?: Partial<Parameters<typeof uploadMessage>[0]>;
+    build?: (payload: Payload) => unknown;
+  } = {},
+): Promise<{ headers: Record<string, string>; data: Buffer }> {
+  const body = typeof data === "string" ? data : JSON.stringify(data);
+  const upload = {
+    host: new URL(URLS.app).host,
+    route,
+    body,
+    address: account.address as string,
+    timestamp: Date.now(),
+    ...signedFor,
+  };
+  const message = await uploadMessage(upload);
   const signature = await account.signMessage({ message });
-  return { "x-auth-payload": JSON.stringify({ address, message, signature, timestamp }) };
+  const payload = build({ address: upload.address, message, signature, timestamp: upload.timestamp });
+  return {
+    headers: { "content-type": "application/json", "x-auth-payload": JSON.stringify(payload) },
+    data: Buffer.from(body, "utf8"),
+  };
 }

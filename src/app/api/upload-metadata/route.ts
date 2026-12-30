@@ -17,7 +17,7 @@ export interface UploadMetadataErrorResponse {
 const MAX_BODY_BYTES = 9 * 1024 * 1024;
 
 export function POST(request: NextRequest) {
-  return handleUpload(request, MAX_BODY_BYTES, pinMetadata);
+  return handleUpload(request, "/api/upload-metadata", MAX_BODY_BYTES, pinMetadata);
 }
 
 async function pinMetadata(body: unknown) {

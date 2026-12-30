@@ -7,23 +7,28 @@ vi.mock("@/lib/env", () => ({ env: { environment: "development", alchemyApiKey: 
 
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import { POST } from "@/app/api/upload-metadata/route";
-import { generateAuthMessage } from "@/lib/auth";
+import { uploadMessage } from "@/lib/upload-message";
 import { PICTURES } from "@/validation/uploadImage.samples";
 import { handleUpload, resetUploadLimits } from "./upload-request";
 
 const account = privateKeyToAccount(generatePrivateKey());
 
-async function proof(timestamp: unknown = Date.now()) {
-  const message = generateAuthMessage(account.address, timestamp as number);
+const ROUTE = "/api/upload-metadata";
+const HOST = "app.example";
+
+async function proof(body: string, timestamp: unknown = Date.now()) {
+  const { address } = account;
+  const message = await uploadMessage({ host: HOST, route: ROUTE, body, address, timestamp: timestamp as number });
   const signature = await account.signMessage({ message });
-  return JSON.stringify({ address: account.address, message, signature, timestamp });
+  return JSON.stringify({ address, message, signature, timestamp });
 }
 
-async function upload(body: unknown, { auth, ip = "203.0.113.9" }: { auth?: string; ip?: string } = {}) {
-  return new NextRequest("https://app.example/api/upload-metadata", {
+async function upload(content: unknown, { auth, ip = "203.0.113.9" }: { auth?: string; ip?: string } = {}) {
+  const body = typeof content === "string" ? content : JSON.stringify(content);
+  return new NextRequest(`https://${HOST}${ROUTE}`, {
     method: "POST",
-    headers: { "x-auth-payload": auth ?? (await proof()), "cf-connecting-ip": ip },
-    body: typeof body === "string" ? body : JSON.stringify(body),
+    headers: { host: HOST, "x-auth-payload": auth ?? (await proof(body)), "cf-connecting-ip": ip },
+    body,
   });
 }
 
@@ -53,13 +58,13 @@ describe("uploads", () => {
 
   it("refuses a body larger than the limit", async () => {
     const pin = vi.fn();
-    const response = await handleUpload(await upload("x".repeat(101)), 100, pin);
+    const response = await handleUpload(await upload("x".repeat(101)), ROUTE, 100, pin);
     expect(response.status).toBe(413);
     expect(pin).not.toHaveBeenCalled();
   });
 
   it.each([["never"], [{}], [1.5]])("refuses a signed proof whose time is %j", async (timestamp) => {
-    const response = await POST(await upload({ name: "x" }, { auth: await proof(timestamp) }));
+    const response = await POST(await upload({ name: "x" }, { auth: await proof('{"name":"x"}', timestamp) }));
     expect(response.status).toBe(401);
     expect(pinJson).not.toHaveBeenCalled();
   });
@@ -70,6 +75,44 @@ describe("uploads", () => {
       expect((await POST(await upload({ name: "x" }, { auth }))).status).toBe(401);
     },
   );
+
+  it("hands over only the content that was signed, and frees the place of a refused upload", async () => {
+    const pin = vi.fn(async () => NextResponse.json({}));
+    const auth = await proof('{"name":"x"}');
+    for (let i = 0; i < 3; i += 1) {
+      expect((await handleUpload(await upload({ name: "y" }, { auth }), ROUTE, 1000, pin)).status).toBe(401);
+    }
+    expect(pin).not.toHaveBeenCalled();
+    expect((await handleUpload(await upload({ name: "x" }, { auth }), ROUTE, 1000, pin)).status).toBe(200);
+    expect(pin.mock.calls).toEqual([[{ name: "x" }]]);
+  });
+
+  it("reads no body without a free place", async () => {
+    const { headers } = await upload({});
+    headers.delete("content-length");
+    const pulled = [0, 0, 0];
+    let finish = () => {};
+    const done = new Promise<void>((resolve) => (finish = resolve));
+    const answers = pulled.map((_, i) => {
+      const body = new ReadableStream<Uint8Array>(
+        {
+          async pull(controller) {
+            pulled[i] += 1;
+            await done;
+            controller.enqueue(new TextEncoder().encode("{}"));
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const request = new NextRequest(`https://${HOST}${ROUTE}`, { method: "POST", headers, body, duplex: "half" });
+      return handleUpload(request, ROUTE, 1000, async () => NextResponse.json({}));
+    });
+    expect((await answers[2]).status).toBe(503);
+    finish();
+    expect((await Promise.all(answers)).map(({ status }) => status)).toEqual([200, 200, 503]);
+    expect(pulled).toEqual([1, 1, 0]);
+  });
 
   it("gives each visitor 30 uploads, whatever the wallet", async () => {
     const now = Date.now();
@@ -95,7 +138,7 @@ describe("uploads", () => {
     };
     // Three networks of the same /48.
     const requests = await Promise.all([1, 2, 3].map((i) => upload({}, { ip: `2001:db8:1:${i}::1` })));
-    const answers = requests.map((request) => handleUpload(request, 1000, pin));
+    const answers = requests.map((request) => handleUpload(request, ROUTE, 1000, pin));
     expect((await Promise.race(answers)).status).toBe(503);
     finish();
     expect((await Promise.all(answers)).map(({ status }) => status).sort()).toEqual([200, 200, 503]);
@@ -118,7 +161,7 @@ describe("uploads", () => {
     try {
       const statuses: number[] = [];
       for (const request of requests) {
-        void handleUpload(request, 1_000_000, vi.fn()).then(({ status }) => statuses.push(status));
+        void handleUpload(request, ROUTE, 1_000_000, vi.fn()).then(({ status }) => statuses.push(status));
       }
       await vi.waitFor(() => expect(vi.getTimerCount()).toBe(2));
       await vi.advanceTimersByTimeAsync(10_000);
@@ -126,7 +169,7 @@ describe("uploads", () => {
       await vi.advanceTimersByTimeAsync(10_000);
       expect(statuses).toEqual([408, 408]);
       expect(cancelled).toHaveBeenCalledTimes(2);
-      expect((await handleUpload(next, 1000, async () => NextResponse.json({}))).status).toBe(200);
+      expect((await handleUpload(next, ROUTE, 1000, async () => NextResponse.json({}))).status).toBe(200);
     } finally {
       vi.useRealTimers();
     }
@@ -140,10 +183,10 @@ describe("uploads", () => {
       return NextResponse.json({});
     };
     const requests = await Promise.all(Array.from({ length: 5 }, (_, i) => upload({}, { ip: `203.0.113.${i}` })));
-    const answers = requests.map((request) => handleUpload(request, 1000, pin));
+    const answers = requests.map((request) => handleUpload(request, ROUTE, 1000, pin));
     expect((await Promise.race(answers)).status).toBe(503);
     finish();
     expect((await Promise.all(answers)).map(({ status }) => status).sort()).toEqual([200, 200, 200, 200, 503]);
-    expect((await handleUpload(await upload({}), 1000, pin)).status).toBe(200);
+    expect((await handleUpload(await upload({}), ROUTE, 1000, pin)).status).toBe(200);
   });
 });

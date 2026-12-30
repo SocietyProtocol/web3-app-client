@@ -1,4 +1,4 @@
-import { generateAuthMessage } from "@/lib/auth";
+import { uploadMessage, type UploadRoute } from "@/lib/upload-message";
 import { useCallback } from "react";
 import { useAccount, useSignMessage } from "wagmi";
 
@@ -10,20 +10,27 @@ export interface AuthPayload {
 }
 
 /**
- * Hook for generating authentication payload
+ * Hook for generating the authentication payload of one upload. `body` is the
+ * request body exactly as it will be sent.
  */
 export function useAuth() {
   const { address } = useAccount();
   const { signMessageAsync } = useSignMessage();
 
-  const generateAuthPayload =
-    useCallback(async (): Promise<AuthPayload | null> => {
+  const generateAuthPayload = useCallback(
+    async (route: UploadRoute, body: string): Promise<AuthPayload> => {
       if (!address) {
         throw new Error("Wallet not connected");
       }
 
       const timestamp = Date.now();
-      const message = generateAuthMessage(address, timestamp);
+      const message = await uploadMessage({
+        host: window.location.host,
+        route,
+        body,
+        address,
+        timestamp,
+      });
 
       const signature = await signMessageAsync({ message });
 
@@ -33,7 +40,9 @@ export function useAuth() {
         signature,
         timestamp,
       };
-    }, [address, signMessageAsync]);
+    },
+    [address, signMessageAsync],
+  );
 
   return { generateAuthPayload, address };
 }

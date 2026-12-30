@@ -11,7 +11,13 @@ The workflow runs `test.sh` on the built image before anything is pushed. It nee
 ## Deploying
 
 Actions > **Deploy to the app server** > Run workflow. The branch decides: `staging` deploys to staging, `main` to
-production. The stack `graph` has to run on that server first, because it owns the network `outpost-graph`.
+production. The stack `graph` has to run on that server first, because it owns the network `outpost-graph`, and its
+gateway has to accept the query `BadgeDetails` before this app is released, here or by `deploy-aws.yml`: until then
+badge pages show an error.
+
+The public hostname of the tunnel points to `http://web:3000`, with "HTTP Host Header" (`httpHostHeader`) left empty.
+Cloudflare then passes the name in the browser's address bar on as it is. The app compares that name with the one the
+wallet signed: with another one every upload is refused with "This page is out of date".
 
 Variables of the repo (Settings > Secrets and variables > Actions > Variables). None of them is a secret:
 
@@ -35,7 +41,7 @@ the container short-lived access to its one KMS key. Never store an AWS key for 
 | :-- | :-- | :-- |
 | Pages | Everyone, GET and HEAD only | 600 requests at once per visitor, then 10 a second |
 | `POST /api/graphql` | Everyone, only the queries of `src/queries` | The same allowance, counted apart; body 128 KB |
-| `POST /api/profile` | Whoever signs with a wallet, not older than 5 minutes | 30 uploads at once per visitor, then one a minute; two at a time, four in all; 10 seconds for the body and one more per 16 KB received, at most 60; body 3 MB |
+| `POST /api/profile` | Whoever signs this very upload with a wallet (site, route and content), not older than 5 minutes | 30 uploads at once per visitor, then one a minute; two at a time, four in all; 10 seconds for the body and one more per 16 KB received, at most 60; body 3 MB |
 | `POST /api/upload-metadata` | The same | The same uploads; body 9 MB, 10 objects, 10 pictures of 2 MB, 100,000 characters of text |
 | `GET /ipfs/<cid>` | Everyone, pictures only | 1000 at once per visitor, then 1000 a minute; 10 MB a picture |
 | `GET /_next/image` | Everyone, only pictures of the app itself and `/ipfs/<cid>`, no SVG | 20 at once per visitor, then one a second; for `/ipfs/<cid>` also 1000 at once and then 1000 a minute for all visitors together, because Next.js fetches it without their address; 2 MB a picture; above 16 megapixels it is passed on as it is |

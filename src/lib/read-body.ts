@@ -41,7 +41,7 @@ export async function readBody(
   let size = 0;
   for (;;) {
     const { done, value } = await (msAllowed
-      ? readWithin(reader, started + msAllowed(size) - Date.now())
+      ? readWithin(reader, Math.max(0, started + msAllowed(size) - Date.now()))
       : reader.read());
     if (done) break;
     size += value.byteLength;

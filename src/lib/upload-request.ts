@@ -1,6 +1,7 @@
 import { authenticateRequest } from "@/lib/auth";
 import { VisitorLimiter, clientIp, ipSubnetKey } from "@/lib/rate-limit";
-import { BodyTooLargeError, BodyTooSlowError, readText } from "@/lib/read-body";
+import { BodyTooLargeError, BodyTooSlowError } from "@/lib/read-body";
+import type { UploadRoute } from "@/lib/upload-message";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
@@ -15,12 +16,6 @@ const MAX_AT_ONCE = 4;
 
 const MAX_AT_ONCE_PER_VISITOR = 2;
 
-/**
- * For the body to arrive: 10 seconds and one more for every 16 KB received,
- * at most 60. Whoever sends next to nothing soon loses the place.
- */
-const bodyTimeout = (received: number) => Math.min(60_000, 10_000 + received / 16);
-
 const limiter = new VisitorLimiter(VISITOR_UPLOADS, VISITOR_REFILL_MS);
 /** The visitor of every upload being handled. */
 const running: string[] = [];
@@ -30,12 +25,15 @@ export function uploadError(error: string, status: number) {
 }
 
 /**
- * What every route that pins to IPFS does first: the visitor's allowance, the
- * wallet's signed proof, then the JSON body up to `maxBytes`. `pin` gets the
- * parsed body and answers the request.
+ * What every route that pins to IPFS does first: the visitor's allowance, a
+ * place among the uploads being handled, then the JSON body up to `maxBytes`
+ * and the wallet's signature for it. The place comes first because checking the
+ * signature takes the whole body. `pin` gets the parsed body and answers the
+ * request.
  */
 export async function handleUpload(
   request: NextRequest,
+  route: UploadRoute,
   maxBytes: number,
   pin: (body: unknown) => Promise<NextResponse>,
 ): Promise<NextResponse> {
@@ -48,11 +46,6 @@ export async function handleUpload(
     );
   }
 
-  const auth = await authenticateRequest(request);
-  if (!auth.authenticated) {
-    return uploadError(auth.error || "Authentication required", 401);
-  }
-
   // For IPv6 the larger network: with a /48 one person has thousands of the smaller ones.
   const visitor = ipSubnetKey(ip, 48) ?? ip;
   const own = running.filter((other) => other === visitor).length;
@@ -63,7 +56,9 @@ export async function handleUpload(
   try {
     let body: unknown;
     try {
-      body = JSON.parse(await readText(request, maxBytes, bodyTimeout));
+      const auth = await authenticateRequest(request, route, maxBytes);
+      if (!auth.authenticated) return uploadError(auth.error, 401);
+      body = JSON.parse(auth.body);
     } catch (error) {
       if (error instanceof BodyTooLargeError) {
         return uploadError("The upload is too large. Each image can be up to 2MB.", 413);

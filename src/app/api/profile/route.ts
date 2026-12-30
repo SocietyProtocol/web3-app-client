@@ -21,7 +21,7 @@ export interface ProfileErrorResponse {
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 
 export function POST(request: NextRequest) {
-  return handleUpload(request, MAX_BODY_BYTES, pinProfile);
+  return handleUpload(request, "/api/profile", MAX_BODY_BYTES, pinProfile);
 }
 
 async function pinProfile(body: unknown) {

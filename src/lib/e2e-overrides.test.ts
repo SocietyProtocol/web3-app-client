@@ -130,14 +130,16 @@ describe("verifyAuth chain reads", () => {
     );
 
     vi.resetModules();
-    const { generateAuthMessage, verifyAuth } = await import("@/lib/auth");
+    const { verifyAuth } = await import("@/lib/auth");
+    const { uploadMessage } = await import("@/lib/upload-message");
     const claimed = privateKeyToAccount(generatePrivateKey()).address;
     const timestamp = Date.now();
-    const message = generateAuthMessage(claimed, timestamp);
+    const upload = { host: "app.example", route: "/api/profile", body: "{}" } as const;
+    const message = await uploadMessage({ ...upload, address: claimed, timestamp });
     const signature = await privateKeyToAccount(generatePrivateKey()).signMessage({
       message,
     });
-    const result = await verifyAuth({ address: claimed, message, signature, timestamp });
+    const result = await verifyAuth({ address: claimed, message, signature, timestamp }, upload);
     expect(result).toEqual({ valid: false, error: "Invalid signature" });
     expect(urls.length).toBeGreaterThan(0);
     // viem may hand fetch a Request, which normalises the URL.

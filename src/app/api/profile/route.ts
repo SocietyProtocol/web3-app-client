@@ -1,6 +1,6 @@
 import { authenticateRequest } from "@/lib/auth";
 import { pinJson, rewriteDataUriImages } from "@/lib/filebase";
-import { BodyTooLargeError, readText } from "@/lib/read-body";
+import { BodyTooLargeError } from "@/lib/read-body";
 import { accountValidationSchema } from "@/validation/account";
 import { UploadRefusedError } from "@/validation/uploadImage";
 import { NextRequest, NextResponse } from "next/server";
@@ -22,20 +22,16 @@ export interface ProfileErrorResponse {
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
-  // Authenticate the request
-  const auth = await authenticateRequest(request);
-
-  if (!auth.authenticated) {
-    return NextResponse.json(
-      { error: auth.error || "Authentication required" },
-      { status: 401 },
-    );
-  }
-
   let body: unknown;
 
   try {
-    body = JSON.parse(await readText(request, MAX_BODY_BYTES));
+    const auth = await authenticateRequest(request, "/api/profile", MAX_BODY_BYTES);
+
+    if (!auth.authenticated) {
+      return NextResponse.json({ error: auth.error }, { status: 401 });
+    }
+
+    body = JSON.parse(auth.body);
   } catch (error) {
     if (error instanceof BodyTooLargeError) {
       return NextResponse.json(

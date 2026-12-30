@@ -58,7 +58,8 @@ export const useProfileMutation = (
   const uploadIpfsResult = useMutation<ProfileResponse, Error, AccountData>({
     mutationFn: async (data) => {
       // Generate authentication payload
-      const authPayload = await generateAuthPayload();
+      const body = JSON.stringify(data);
+      const authPayload = await generateAuthPayload("/api/profile", body);
 
       const response = await fetch("/api/profile", {
         method: "POST",
@@ -66,9 +67,7 @@ export const useProfileMutation = (
           "Content-Type": "application/json",
           "x-auth-payload": JSON.stringify(authPayload),
         },
-        body: JSON.stringify({
-          ...data,
-        }),
+        body,
       });
 
       if (!response.ok) {

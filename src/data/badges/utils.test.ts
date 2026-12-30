@@ -80,6 +80,20 @@ describe("fetchBadge", () => {
     expect(await fetchBadge("404")).toEqual({ badge: null });
   });
 
+  it("returns no badge for an id that no badge can have, without asking", async () => {
+    execute.mockReset();
+    for (const id of ["not-a-badge", "9".repeat(129)]) {
+      expect(await fetchBadge(id)).toEqual({ badge: null });
+    }
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("asks for an id as long as the longest there can be", async () => {
+    execute.mockReset().mockResolvedValue({ data: { badge: null } });
+    await fetchBadge("9".repeat(78));
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
   it("fails when the badge is missing because of an error", async () => {
     execute.mockResolvedValue({
       data: { badge: null },

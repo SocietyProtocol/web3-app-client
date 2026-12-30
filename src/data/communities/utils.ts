@@ -9,6 +9,7 @@ import {
   InputMaybe,
 } from "../../../.graphclient";
 import { requireGraphData } from "@/lib/graph-response";
+import { isNumericId } from "@/utils/string";
 import { defaultOptions } from "./consts";
 import { CommunityQueryOptions, CommunityTier } from "./types";
 
@@ -178,6 +179,8 @@ export const fetchCommunities = async (options?: CommunityQueryOptions) => {
  * @returns Community data or null if not found
  */
 export const fetchCommunity = async (id: string): Promise<CommunityQuery> => {
+  if (!isNumericId(id)) return { community: null };
+
   const res = await execute(CommunityDocument, { id });
   const data = res.data as CommunityQuery | undefined;
   // Null together with errors is a failed lookup, not a community that does not exist.

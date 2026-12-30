@@ -17,6 +17,7 @@ import { defaultOptions } from "./consts";
 import { BadgeCategory, BadgeQueryOptions, FullBadgeData } from "./types";
 import { SocietyProtocolBadgesABI } from "@/abis/SocietyProtocolBadges";
 import { requireGraphData } from "@/lib/graph-response";
+import { isNumericId } from "@/utils/string";
 
 const NUMERIC_ID_RE = /^\d+$/;
 
@@ -191,6 +192,8 @@ export const buildWhereClause = (options: {
  * @returns Badge data
  */
 export const fetchBadge = async (id: string) => {
+  if (!isNumericId(id)) return { badge: null };
+
   const res = await execute(BadgeDetailsDocument, {
     id,
   });

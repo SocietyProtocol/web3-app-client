@@ -116,6 +116,7 @@ test.describe("badge page", () => {
   for (const [what, id] of [
     ["a number no badge has", "999999999999"],
     ["something that is not a number", "not-a-badge"],
+    ["a number longer than the gateway accepts", "9".repeat(129)],
   ] as const) {
     test(`G6: /badges/<${what}> is the 404 page`, { tag: ["@core"] }, async ({ page, pages }) => {
       const response = await page.goto(`/badges/${id}`);

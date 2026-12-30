@@ -36,6 +36,14 @@ describe("fetchCommunity", () => {
     expect(await fetchCommunity("404")).toEqual({ community: null });
   });
 
+  it("answers null for an id that no community can have, without asking", async () => {
+    execute.mockReset();
+    for (const id of ["not-a-community", "9".repeat(129)]) {
+      expect(await fetchCommunity(id)).toEqual({ community: null });
+    }
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("fails when the community is missing because of an error", async () => {
     execute.mockResolvedValue({
       data: { community: null },

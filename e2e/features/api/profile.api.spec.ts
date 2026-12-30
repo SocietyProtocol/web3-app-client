@@ -1,6 +1,6 @@
 import { IPFS_GATEWAY } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
-import { authPayloadHeader } from "../../support/auth";
+import { signedUpload } from "../../support/auth";
 import { cidOf } from "../../support/backends/s3";
 
 /**
@@ -17,10 +17,10 @@ test.describe("/api/profile", () => {
 
   test("P4: refuses a stale signature", { tag: ["@core"] }, async ({ api, nextAccount, s3 }) => {
     const account = nextAccount();
-    const response = await api.post("/api/profile", {
-      headers: await authPayloadHeader(account, { timestamp: Date.now() - 6 * 60 * 1000 }),
-      data: { name: "Too late" },
-    });
+    const response = await api.post(
+      "/api/profile",
+      await signedUpload(account, "/api/profile", { name: "Too late" }, { signedFor: { timestamp: Date.now() - 6 * 60 * 1000 } }),
+    );
     expect(response.status()).toBe(401);
     expect(await response.json()).toEqual({ error: "Message expired" });
     expect(await s3.requests()).toEqual([]);
@@ -29,10 +29,10 @@ test.describe("/api/profile", () => {
   test("P4: refuses a signature made by another key", { tag: ["@core"] }, async ({ api, nextAccount, s3 }) => {
     const claimed = nextAccount();
     const signer = nextAccount();
-    const response = await api.post("/api/profile", {
-      headers: await authPayloadHeader(signer, { address: claimed.address }),
-      data: { name: "Impostor" },
-    });
+    const response = await api.post(
+      "/api/profile",
+      await signedUpload(signer, "/api/profile", { name: "Impostor" }, { signedFor: { address: claimed.address } }),
+    );
     expect(response.status()).toBe(401);
     expect(await response.json()).toEqual({ error: "Invalid signature" });
     expect(await s3.requests()).toEqual([]);
@@ -43,10 +43,10 @@ test.describe("/api/profile", () => {
     { tag: ["@smoke"] },
     async ({ api, nextAccount, s3 }) => {
       const account = nextAccount();
-      const response = await api.post("/api/profile", {
-        headers: await authPayloadHeader(account),
-        data: { name: "Ada", bio: "First programmer" },
-      });
+      const response = await api.post(
+        "/api/profile",
+        await signedUpload(account, "/api/profile", { name: "Ada", bio: "First programmer" }),
+      );
       expect(response.status()).toBe(200);
       const { uri } = (await response.json()) as { uri: string };
       expect(uri.startsWith(`${IPFS_GATEWAY}/`)).toBe(true);
@@ -62,10 +62,10 @@ test.describe("/api/profile", () => {
     const account = nextAccount();
     // The AWS SDK retries a 500 a few times; fail them all.
     await s3.failNext(10, 500);
-    const response = await api.post("/api/profile", {
-      headers: await authPayloadHeader(account),
-      data: { name: "Unlucky" },
-    });
+    const response = await api.post(
+      "/api/profile",
+      await signedUpload(account, "/api/profile", { name: "Unlucky" }),
+    );
     expect(response.status()).toBe(500);
     expect(await response.json()).toEqual({ error: "Internal server error" });
   });

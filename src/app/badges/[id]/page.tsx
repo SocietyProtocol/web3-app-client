@@ -31,15 +31,10 @@ export default async function BadgePage({
   // The badge is fetched once, here, and handed to the browser under the
   // key useBadge reads, so the browser does not send the same query again.
   const queryClient = getQueryClient();
-  let badgeExists = false;
-  try {
-    const data = await queryClient.fetchQuery(badgeQueryOptions(id));
-    badgeExists = !!data?.badge;
-  } catch (error) {
-    console.error("Error prefetching badge:", error);
-  }
-
-  if (!badgeExists) {
+  // When this fails, error.tsx is shown: only an answer without a badge means
+  // that there is none.
+  const { badge } = await queryClient.fetchQuery(badgeQueryOptions(id));
+  if (!badge) {
     notFound();
   }
 

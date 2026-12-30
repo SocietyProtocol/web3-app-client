@@ -1,0 +1,99 @@
+query BadgeDetails($id: ID!) {
+  badge(id: $id) {
+    id
+    name
+    description
+    isOfficial
+    isCommunity
+    uri
+    hookAddress
+    imageUrl
+    metadata {
+      description
+      imageUrl
+    }
+    creatorAddress
+    createdBy {
+      id
+      name
+      bio
+      imageUrl
+      metadata {
+        name
+        bio
+        imageUrl
+      }
+    }
+    createdAt
+    holdersCount
+    profileUser {
+      name
+      metadata {
+        name
+      }
+    }
+    community {
+      id
+      name
+    }
+    holders(first: 1000) {
+      id
+      name
+      imageUrl
+      metadata {
+        name
+        imageUrl
+      }
+    }
+    managers(first: 1000) {
+      id
+      name
+      bio
+      imageUrl
+      metadata {
+        name
+        bio
+        imageUrl
+      }
+    }
+    minters {
+      id
+      name
+      profileUser {
+        name
+        metadata {
+          name
+        }
+      }
+      holders(first: 1000) {
+        id
+      }
+    }
+    burners {
+      id
+      name
+      profileUser {
+        name
+        metadata {
+          name
+        }
+      }
+      holders(first: 1000) {
+        id
+      }
+    }
+    transferers {
+      id
+      name
+      profileUser {
+        name
+        metadata {
+          name
+        }
+      }
+      holders(first: 1000) {
+        id
+      }
+    }
+  }
+}

@@ -70,4 +70,9 @@ describe("the community page", () => {
     graph.fetchCommunity.mockResolvedValue({ community: null });
     await expect(render("404")).rejects.toThrow("NEXT_NOT_FOUND");
   });
+
+  it("does not say that the community does not exist when the gateway fails", async () => {
+    graph.fetchCommunity.mockRejectedValue(new Error("gateway down"));
+    await expect(render("89")).rejects.toThrow("gateway down");
+  });
 });

@@ -596,7 +596,7 @@ async function verifyContractCompatibleTypedData(params: {
 }
 
 /**
- * Queries the approved persisted `Badge($id: ID!)` document via the server
+ * Queries the approved persisted `BadgeDetails($id: ID!)` document via the server
  * GraphQL query gateway to read `badge.createdAt` (Unix seconds) for an
  * inviter's profile badge. Throws on HTTP or GraphQL errors so callers fail
  * closed with 503.
@@ -604,9 +604,9 @@ async function verifyContractCompatibleTypedData(params: {
 export async function defaultFetchInviterCreatedAt(
   profileBadgeId: bigint,
 ): Promise<number | null> {
-  const query = PERSISTED_GRAPH_DOCUMENTS.get("Badge");
+  const query = PERSISTED_GRAPH_DOCUMENTS.get("BadgeDetails");
   if (!query) {
-    throw new Error("Persisted Badge GraphQL document is missing");
+    throw new Error("Persisted BadgeDetails GraphQL document is missing");
   }
   const gateway = getGraphGatewayEnv();
   const controller = new AbortController();
@@ -621,7 +621,7 @@ export async function defaultFetchInviterCreatedAt(
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        operationName: "Badge",
+        operationName: "BadgeDetails",
         query,
         variables: { id: profileBadgeId.toString() },
       }),

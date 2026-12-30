@@ -136,7 +136,7 @@ test.describe("community detail: looking at a community", () => {
       expect((await detail.open(real.id))?.status()).toBe(200);
       await expect(detail.name("K2 Exists")).toBeVisible();
 
-      for (const missing of ["9100299", "not-a-community"]) {
+      for (const missing of ["9100299", "not-a-community", "9".repeat(129)]) {
         const response = await detail.open(missing);
         expect(response?.status(), `/communities/${missing}`).toBe(404);
         await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();

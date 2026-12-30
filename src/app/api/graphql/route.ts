@@ -1,6 +1,7 @@
 import { parse, print, type DocumentNode } from "graphql";
 import { clientIp } from "@/lib/rate-limit";
 import { takeGraphqlRequest } from "@/lib/graphql-rate-limit-budget";
+import { BodyTooLargeError, readBody, readText } from "@/lib/read-body";
 import { getGraphGatewayEnv } from "@/lib/server-env";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
 import { stripDataUriImages } from "@/lib/strip-data-uri";
@@ -34,9 +35,6 @@ const MAX_BUSY_RETRY_AFTER_SECONDS = 60;
  */
 const GATEWAY_REFUSALS_PASSED_ON = new Set([400, 413, 422]);
 const MAX_LOGGED_MESSAGE_LENGTH = 200;
-
-class RequestBodyTooLargeError extends Error {}
-class UpstreamResponseTooLargeError extends Error {}
 
 function jsonError(message: string, status: number, headers?: HeadersInit) {
   return Response.json(
@@ -75,41 +73,6 @@ async function discardBody(response: Response) {
  */
 function rateLimitRetryAfter(request: Request) {
   return takeGraphqlRequest(clientIp(request.headers));
-}
-
-async function readLimitedBody(request: Request) {
-  const declaredLength = request.headers.get("content-length");
-  if (declaredLength && Number(declaredLength) > MAX_BODY_BYTES) {
-    throw new RequestBodyTooLargeError();
-  }
-
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_BODY_BYTES) {
-        await reader.cancel();
-        throw new RequestBodyTooLargeError();
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8", { fatal: true }).decode(body);
 }
 
 function validateRequestBody(value: unknown) {
@@ -171,36 +134,6 @@ function validateRequestBody(value: unknown) {
     variables: body.variables ?? {},
     operationName,
   };
-}
-
-async function readLimitedResponse(response: Response) {
-  if (!response.body) return "";
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_RESPONSE_BYTES) {
-        await reader.cancel();
-        throw new UpstreamResponseTooLargeError();
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const body = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(body);
 }
 
 /** The first error message of a gateway answer, for the log. Never the variables. */
@@ -299,7 +232,7 @@ export async function POST(request: Request) {
       return jsonError("GraphQL requests must use application/json", 415);
     }
 
-    const rawBody = await readLimitedBody(request);
+    const rawBody = await readText(request, MAX_BODY_BYTES);
     try {
       payload = validateRequestBody(JSON.parse(rawBody));
     } catch (error) {
@@ -309,7 +242,7 @@ export async function POST(request: Request) {
       );
     }
   } catch (error) {
-    if (error instanceof RequestBodyTooLargeError) {
+    if (error instanceof BodyTooLargeError) {
       return jsonError("GraphQL request body is too large", 413);
     }
     return jsonError("GraphQL request body could not be read", 400);
@@ -348,7 +281,9 @@ export async function POST(request: Request) {
       });
     }
 
-    const text = await readLimitedResponse(upstream);
+    const text = new TextDecoder().decode(
+      await readBody(upstream, MAX_RESPONSE_BYTES),
+    );
     if (upstream.status >= 400 && upstream.status < 500) {
       return gatewayRefusal(upstream.status, payload.operationName, text);
     }
@@ -375,7 +310,7 @@ export async function POST(request: Request) {
       headers: { "cache-control": "no-store" },
     });
   } catch (error) {
-    if (error instanceof UpstreamResponseTooLargeError) {
+    if (error instanceof BodyTooLargeError) {
       logGatewayFailure(payload.operationName, "the query gateway answer is too large; answering 502");
       return jsonError("GraphQL upstream response is too large", 502);
     }

@@ -12,9 +12,10 @@ import { getQueryClient } from "@/lib/tanstack-query";
 import { fetchAuctionStatus } from "@/data/auction/utils";
 import { auctionStatusQueryKey } from "@/data/auction/queryKeys";
 import { env } from "@/lib/env";
+import { releaseRenderWhenDone } from "@/lib/release-render";
 import PostHogPageView from "@/components/PostHogPageView";
 
-export const metadata: Metadata = {
+const metadata: Metadata = {
   title: {
     default: "Society Protocol",
     template: "%s | Society Protocol",
@@ -36,6 +37,13 @@ export const metadata: Metadata = {
     apple: "/logo/logo-icon-dark.svg",
   },
 };
+
+// Next.js asks for the metadata in every render, but renders this layout only
+// for a whole page, not for a click on a link or a prefetch.
+export function generateMetadata(): Metadata {
+  releaseRenderWhenDone();
+  return metadata;
+}
 
 export default async function RootLayout({
   children,

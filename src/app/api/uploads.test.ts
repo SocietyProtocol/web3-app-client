@@ -2,10 +2,16 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth", () => ({ authenticateRequest: async () => ({ authenticated: true }) }));
+vi.mock("@/lib/auth", () => ({
+  authenticateRequest: async (request: Request, _route: string, maxBytes: number) => ({
+    authenticated: true,
+    body: await readText(request, maxBytes),
+  }),
+}));
 
 import { POST as postProfile } from "./profile/route";
 import { POST as postMetadata } from "./upload-metadata/route";
+import { readText } from "@/lib/read-body";
 import { throwResponseError } from "@/utils/errors";
 import { dataUri, NOT_PICTURES, PICTURES } from "@/validation/uploadImage.samples";
 

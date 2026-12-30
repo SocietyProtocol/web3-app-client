@@ -1,8 +1,7 @@
 import type { APIResponse } from "@playwright/test";
-import type { LocalAccount } from "viem";
 import { IPFS_GATEWAY } from "../../env/hermetic";
 import { expect, test } from "../../fixtures";
-import { authMessage, authPayloadHeader } from "../../support/auth";
+import { signedUpload } from "../../support/auth";
 import { cidOf } from "../../support/backends/s3";
 
 /**
@@ -22,18 +21,6 @@ const TINY_PNG_BASE64 =
 
 const MINUTE = 60 * 1000;
 
-/** An x-auth-payload header put together by hand, to get it wrong on purpose. */
-async function authHeader(
-  account: LocalAccount,
-  build: (payload: { address: string; message: string; signature: string; timestamp: number }) => unknown,
-  timestamp = Date.now(),
-): Promise<Record<string, string>> {
-  const message = authMessage(account.address, timestamp);
-  const signature = await account.signMessage({ message });
-  const payload = build({ address: account.address, message, signature, timestamp });
-  return { "x-auth-payload": typeof payload === "string" ? payload : JSON.stringify(payload) };
-}
-
 async function expectError(response: APIResponse, status: number, error: string) {
   expect(response.status(), error).toBe(status);
   expect(await response.json(), error).toEqual({ error });
@@ -48,54 +35,73 @@ test.describe("/api/profile and /api/upload-metadata", () => {
       const other = nextAccount();
       const data = { name: "Nobody" };
 
-      const cases: { what: string; headers: Record<string, string> | undefined; error: string }[] = [
-        { what: "no header", headers: undefined, error: "Missing authentication" },
+      const otherRoute = ROUTES.find((candidate) => candidate !== route)!;
+      const OUT_OF_DATE = "This page is out of date. Please reload it and try again.";
+      const upload = (options?: Parameters<typeof signedUpload>[3], signer = account) =>
+        signedUpload(signer, route, data, options);
+
+      const cases: { what: string; request: Awaited<ReturnType<typeof upload>> | { data: object }; error: string }[] = [
+        { what: "no header", request: { data }, error: "Missing authentication" },
         {
           what: "a header that is not JSON",
-          headers: { "x-auth-payload": "not json" },
+          request: { ...(await upload()), headers: { "x-auth-payload": "not json" } },
           error: "Invalid authentication format",
         },
         {
           what: "no signature",
-          headers: await authHeader(account, ({ address, message, timestamp }) => ({ address, message, timestamp })),
+          request: await upload({ build: ({ address, message, timestamp }) => ({ address, message, timestamp }) }),
           error: "Missing authentication fields",
         },
         {
           what: "no address",
-          headers: await authHeader(account, ({ message, signature, timestamp }) => ({ message, signature, timestamp })),
+          request: await upload({ build: ({ message, signature, timestamp }) => ({ message, signature, timestamp }) }),
           error: "Missing authentication fields",
         },
         {
           what: "signed more than five minutes ago",
-          headers: await authPayloadHeader(account, { timestamp: Date.now() - 6 * MINUTE }),
+          request: await upload({ signedFor: { timestamp: Date.now() - 6 * MINUTE } }),
           error: "Message expired",
         },
         {
           what: "a timestamp in the future",
-          headers: await authPayloadHeader(account, { timestamp: Date.now() + 5 * MINUTE }),
+          request: await upload({ signedFor: { timestamp: Date.now() + 5 * MINUTE } }),
           error: "Invalid timestamp",
         },
         {
           what: "a message with another wording",
-          headers: await authHeader(account, (payload) => ({
-            ...payload,
-            message: `${payload.message}\nAnd pin whatever I send.`,
-          })),
-          error: "Message format mismatch",
+          request: await upload({
+            build: (payload) => ({ ...payload, message: `${payload.message}\nAnd pin whatever I send.` }),
+          }),
+          error: OUT_OF_DATE,
         },
         {
           what: "a message for another moment than the timestamp says",
-          headers: await authHeader(account, (payload) => ({ ...payload, timestamp: payload.timestamp - 1 })),
-          error: "Message format mismatch",
+          request: await upload({ build: (payload) => ({ ...payload, timestamp: payload.timestamp - 1 }) }),
+          error: OUT_OF_DATE,
+        },
+        {
+          what: "signed for another content",
+          request: await upload({ signedFor: { body: JSON.stringify({ name: "Somebody" }) } }),
+          error: OUT_OF_DATE,
+        },
+        {
+          what: "signed for the other route",
+          request: await upload({ signedFor: { route: otherRoute } }),
+          error: OUT_OF_DATE,
+        },
+        {
+          what: "signed for another site",
+          request: await upload({ signedFor: { host: "app.example" } }),
+          error: OUT_OF_DATE,
         },
         {
           what: "signed by another key",
-          headers: await authPayloadHeader(other, { address: account.address }),
+          request: await upload({ signedFor: { address: account.address } }, other),
           error: "Invalid signature",
         },
       ];
-      for (const { what, headers, error } of cases) {
-        const response = await api.post(route, { headers, data });
+      for (const { what, request, error } of cases) {
+        const response = await api.post(route, request);
         expect(response.status(), what).toBe(401);
         expect(await response.json(), what).toEqual({ error });
       }
@@ -104,10 +110,7 @@ test.describe("/api/profile and /api/upload-metadata", () => {
   }
 
   test("P4: /api/profile refuses a body that is not JSON", { tag: ["@core"] }, async ({ api, nextAccount, s3 }) => {
-    const response = await api.post("/api/profile", {
-      headers: { ...(await authPayloadHeader(nextAccount())), "content-type": "application/json" },
-      data: Buffer.from("{ not json", "utf8"),
-    });
+    const response = await api.post("/api/profile", await signedUpload(nextAccount(), "/api/profile", "{ not json"));
     await expectError(response, 400, "Invalid JSON in request body");
     expect(await s3.requests()).toEqual([]);
   });
@@ -116,7 +119,8 @@ test.describe("/api/profile and /api/upload-metadata", () => {
     "P4: /api/profile validates name, bio and avatar and says which field is wrong",
     { tag: ["@core"] },
     async ({ api, nextAccount, s3 }) => {
-      const headers = await authPayloadHeader(nextAccount());
+      const account = nextAccount();
+      const send = async (data: object) => api.post("/api/profile", await signedUpload(account, "/api/profile", data));
       const oversizedPng = `data:image/png;base64,${Buffer.alloc(2 * 1024 * 1024 + 1, 1).toString("base64")}`;
 
       const cases: { data: Record<string, unknown>; details: Record<string, string[]> }[] = [
@@ -140,17 +144,14 @@ test.describe("/api/profile and /api/upload-metadata", () => {
         },
       ];
       for (const { data, details } of cases) {
-        const response = await api.post("/api/profile", { headers, data });
+        const response = await send(data);
         expect(response.status(), JSON.stringify(details)).toBe(400);
         expect(await response.json()).toEqual({ error: "Validation failed", details });
       }
       expect(await s3.requests(), "nothing was pinned").toEqual([]);
 
       // The limits themselves are allowed.
-      const atTheLimit = await api.post("/api/profile", {
-        headers,
-        data: { name: "n".repeat(100), bio: "b".repeat(500) },
-      });
+      const atTheLimit = await send({ name: "n".repeat(100), bio: "b".repeat(500) });
       expect(atTheLimit.status()).toBe(200);
       const { uri } = (await atTheLimit.json()) as { uri: string };
       expect(await s3.getJson(cidOf(uri))).toMatchObject({ name: "n".repeat(100), bio: "b".repeat(500) });
@@ -161,10 +162,14 @@ test.describe("/api/profile and /api/upload-metadata", () => {
     "P4: /api/profile pins an avatar by itself and stores its address in the metadata",
     { tag: ["@core"] },
     async ({ api, nextAccount, s3 }) => {
-      const response = await api.post("/api/profile", {
-        headers: await authPayloadHeader(nextAccount()),
-        data: { name: "Ada", bio: "", imageUrl: `data:image/png;base64,${TINY_PNG_BASE64}` },
-      });
+      const response = await api.post(
+        "/api/profile",
+        await signedUpload(nextAccount(), "/api/profile", {
+          name: "Ada",
+          bio: "",
+          imageUrl: `data:image/png;base64,${TINY_PNG_BASE64}`,
+        }),
+      );
       expect(response.status()).toBe(200);
       const { uri } = (await response.json()) as { uri: string };
 
@@ -182,8 +187,9 @@ test.describe("/api/profile and /api/upload-metadata", () => {
     nextAccount,
     s3,
   }) => {
-    const headers = { ...(await authPayloadHeader(nextAccount())), "content-type": "application/json" };
-    const send = (body: string) => api.post("/api/upload-metadata", { headers, data: Buffer.from(body, "utf8") });
+    const account = nextAccount();
+    const send = async (body: string) =>
+      api.post("/api/upload-metadata", await signedUpload(account, "/api/upload-metadata", body));
 
     await expectError(await send("{ not json"), 400, "Invalid JSON in request body");
     await expectError(
@@ -201,10 +207,12 @@ test.describe("/api/profile and /api/upload-metadata", () => {
     "P4: /api/upload-metadata pins one object, or every object of a list in order, and returns the gateway URIs",
     { tag: ["@smoke"] },
     async ({ api, nextAccount, s3 }) => {
-      const headers = await authPayloadHeader(nextAccount());
+      const account = nextAccount();
+      const send = async (data: object) =>
+        api.post("/api/upload-metadata", await signedUpload(account, "/api/upload-metadata", data));
       const badge = { name: "Early Member", description: "Joined in the first month.", attributes: [{ tier: 1 }] };
 
-      const one = await api.post("/api/upload-metadata", { headers, data: badge });
+      const one = await send(badge);
       expect(one.status()).toBe(200);
       const single = (await one.json()) as { uris: string[] };
       expect(single.uris).toHaveLength(1);
@@ -214,7 +222,7 @@ test.describe("/api/profile and /api/upload-metadata", () => {
 
       const manager = { name: "Guild Manager", imageUrl: `data:image/png;base64,${TINY_PNG_BASE64}` };
       const member = { name: "Guild Member", description: "" };
-      const many = await api.post("/api/upload-metadata", { headers, data: [manager, member] });
+      const many = await send([manager, member]);
       expect(many.status()).toBe(200);
       const list = (await many.json()) as { uris: string[] };
       expect(list.uris).toHaveLength(2);
@@ -236,18 +244,21 @@ test.describe("/api/profile and /api/upload-metadata", () => {
   }) => {
     // The AWS SDK retries a 500 a few times; fail them all.
     await s3.failNext(10, 500);
-    const response = await api.post("/api/upload-metadata", {
-      headers: await authPayloadHeader(nextAccount()),
-      data: { name: "Unlucky" },
-    });
+    const response = await api.post(
+      "/api/upload-metadata",
+      await signedUpload(nextAccount(), "/api/upload-metadata", { name: "Unlucky" }),
+    );
     await expectError(response, 500, "Failed to upload metadata to IPFS");
     await s3.failNext(0);
 
     // An inline picture of a type that cannot be pinned is refused, with the reason.
-    const badImage = await api.post("/api/upload-metadata", {
-      headers: await authPayloadHeader(nextAccount()),
-      data: { name: "Bitmap", imageUrl: "data:image/bmp;base64,Qk0=" },
-    });
+    const badImage = await api.post(
+      "/api/upload-metadata",
+      await signedUpload(nextAccount(), "/api/upload-metadata", {
+        name: "Bitmap",
+        imageUrl: "data:image/bmp;base64,Qk0=",
+      }),
+    );
     await expectError(badImage, 400, "Image must be a valid JPEG, PNG, WebP, or GIF and not exceed 2MB");
   });
 });

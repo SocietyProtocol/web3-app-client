@@ -17,17 +17,8 @@ import { showSavedProfile } from "@/data/users/showSavedProfile";
 import { capturePostHogEvent } from "@/lib/posthog";
 import { PREVIEW_METADATA_URI } from "@/lib/payment-label";
 import { NAME_MATCH_QUERY_KEY_PREFIX } from "@/data/community-members/queryKeys";
-import { type RelayInvitePayload } from "@/lib/relay-typed-data";
 
-export interface UseProfileMutationOptions {
-  relayInvite?: RelayInvitePayload;
-}
-
-export const useProfileMutation = (
-  overrideAddress?: Address,
-  options?: UseProfileMutationOptions,
-) => {
-  const relayInvite = options?.relayInvite;
+export const useProfileMutation = (overrideAddress?: Address) => {
   const contractAddress = useChainVar(contracts.badges);
   const { address } = useAccount();
   const userAddress = overrideAddress || address;
@@ -102,7 +93,6 @@ export const useProfileMutation = (
 
   const transaction = useTransaction({
     preview,
-    relayInvite: profileId === undefined ? relayInvite : undefined,
     // A new member has no profile to show until the user is refetched, so
     // that comes before the success. An existing one would lose the name and
     // picture until the subgraph has them: showSavedProfile refetches it.
@@ -188,7 +178,6 @@ export const useProfileMutation = (
           user.data?.profile?.id !== undefined
             ? [BigInt(user.data?.profile?.id), ipfsData.uri]
             : [ipfsData.uri],
-        relayInvite: profileExists ? undefined : relayInvite,
         previewLabel: profileExists
           ? "Update profile"
           : trimmedName
@@ -196,14 +185,7 @@ export const useProfileMutation = (
             : "Create profile",
       });
     },
-    [
-      user,
-      userAddress,
-      uploadIpfsResult,
-      transaction,
-      contractAddress,
-      relayInvite,
-    ],
+    [user, userAddress, uploadIpfsResult, transaction, contractAddress],
   );
 
   const reset = useCallback(() => {

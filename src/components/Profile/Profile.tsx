@@ -1,7 +1,7 @@
 "use client";
 
 import { AccountSetupWizard } from "@/components/AccountSetup/AccountSetupWizard";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useAccount } from "wagmi";
 import { useWagmiReady } from "@/atoms/wagmiReady";
 import { AccountDetails } from "@/components/AccountSetup/AccountDetails";
@@ -19,11 +19,6 @@ export const Profile = () => {
     "setupOpen",
     parseAsBoolean.withDefault(false),
   );
-  // Keeps the setup wizard mounted across profile creation when a post-profile
-  // step (e.g. referral invitation acceptance) is still running for this address.
-  const [wizardMountedForAddress, setWizardMountedForAddress] = useState<
-    string | null
-  >(null);
 
   const wagmiReady = useWagmiReady();
   const { address } = useAccount();
@@ -41,14 +36,7 @@ export const Profile = () => {
     }
   }, [address, setAccountSetupOpen]);
 
-  const handleWizardStayMounted = useCallback(() => {
-    if (address) {
-      setWizardMountedForAddress(address.toLowerCase());
-    }
-  }, [address]);
-
   const handleWizardComplete = useCallback(() => {
-    setWizardMountedForAddress(null);
     void setAccountSetupOpen(false);
   }, [setAccountSetupOpen]);
 
@@ -76,13 +64,7 @@ export const Profile = () => {
     );
   }
 
-  const keepWizardMounted = Boolean(
-    accountSetupOpen &&
-      address &&
-      wizardMountedForAddress === address.toLowerCase(),
-  );
-  const showWizard =
-    keepWizardMounted || (!user.data?.profile && accountSetupOpen);
+  const showWizard = !user.data?.profile && accountSetupOpen;
 
   return (
     <ErrorBoundary>
@@ -97,10 +79,7 @@ export const Profile = () => {
         }}
       >
         {showWizard ? (
-          <AccountSetupWizard
-            onStayMounted={handleWizardStayMounted}
-            onComplete={handleWizardComplete}
-          />
+          <AccountSetupWizard onComplete={handleWizardComplete} />
         ) : user.data?.profile ? (
           <AccountDetails />
         ) : null}

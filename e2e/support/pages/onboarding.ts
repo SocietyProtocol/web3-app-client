@@ -24,14 +24,6 @@ export class OnboardingPage {
     return this.page.getByTestId("onboarding-bio-input");
   }
 
-  get referralInput(): Locator {
-    return this.page.getByTestId("onboarding-referral-input");
-  }
-
-  get referralSummary(): Locator {
-    return this.page.getByTestId("onboarding-referral-summary");
-  }
-
   get review(): Locator {
     return this.page.getByTestId("onboarding-review");
   }

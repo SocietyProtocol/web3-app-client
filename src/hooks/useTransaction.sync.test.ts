@@ -30,7 +30,6 @@ vi.mock("react", async (importOriginal) => ({
 vi.mock("wagmi", () => ({
   useAccount: () => ({}),
   useChainId: () => 11155111,
-  useSignTypedData: () => ({ signTypedDataAsync: vi.fn(), isPending: false }),
   useSimulateContract: () => ({}),
   useWaitForTransactionReceipt: () => ({ data: { blockNumber: BigInt(7) } }),
   useWriteContract: () => ({ writeContractAsync: vi.fn(), isPending: false }),
@@ -44,7 +43,6 @@ vi.mock("@/hooks/useExplorerLinkBuilder", () => ({ useExplorerLinkBuilder: () =>
 vi.mock("@/lib/account-executor", () => ({}));
 vi.mock("@/lib/account-capabilities", () => ({}));
 vi.mock("@/lib/payment-label", () => ({
-  routeKindAfterRefusal: () => undefined,
   walletPrompt: () => "",
 }));
 vi.mock("@/lib/transaction-notices", () => ({}));

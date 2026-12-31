@@ -1,27 +1,10 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  ReactNode,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { createContext, useContext, ReactNode, useEffect } from "react";
 import { useForm, UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { useProfileMutation } from "./useProfileMutation";
 import { ValidationError } from "@/errors/ValidationError";
 import { AccountData, accountValidationSchema } from "@/validation/account";
 import { useUserQuery } from "@/data/users/useUserQuery";
-import { useChainVar } from "@/hooks/useChainVar";
-import { contracts } from "@/consts/contracts";
-import { type RelayInvitePayload } from "@/lib/relay-typed-data";
-import {
-  type ParsedReferralCode,
-  parseSetupReferralCode,
-  verifySetupReferralBinding,
-} from "./referralSetup";
 
 interface AccountSetupContextType {
   form: UseFormReturn<AccountData>;
@@ -33,13 +16,6 @@ interface AccountSetupContextType {
   serverError: Error | null;
   reset: () => void;
   getServerFieldError: (field: keyof AccountData) => string | undefined;
-  referralCode: string;
-  setReferralCode: (value: string) => void;
-  resetReferralCode: () => void;
-  referralError?: string;
-  isValidatingReferral: boolean;
-  parsedReferral?: ParsedReferralCode;
-  relayInvite?: RelayInvitePayload;
 }
 
 const AccountSetupContext = createContext<AccountSetupContextType | undefined>(
@@ -61,99 +37,6 @@ interface AccountSetupProviderProps {
 export const AccountSetupProvider = ({
   children,
 }: AccountSetupProviderProps) => {
-  const { address } = useAccount();
-  const chainId = useChainId();
-  const publicClient = usePublicClient();
-  const badgesContractAddress = useChainVar(contracts.badges);
-
-  const [referralCode, setReferralCodeState] = useState("");
-  const [bindingState, setBindingState] = useState<{
-    key: string;
-    valid: boolean;
-    error?: string;
-  } | null>(null);
-
-  const parsedSync = useMemo(
-    () => parseSetupReferralCode(referralCode, address),
-    [referralCode, address],
-  );
-
-  const bindingKey =
-    parsedSync.status === "valid" && address
-      ? `${chainId}:${badgesContractAddress.toLowerCase()}:${address.toLowerCase()}:${referralCode.trim()}`
-      : "";
-
-  useEffect(() => {
-    if (parsedSync.status !== "valid" || !address || !bindingKey) return;
-    if (bindingState?.key === bindingKey) return;
-
-    let cancelled = false;
-    void verifySetupReferralBinding({
-      parsed: parsedSync.parsed,
-      invitee: address,
-      chainId,
-      verifyingContract: badgesContractAddress,
-      verifyTypedData: publicClient
-        ? (args) => publicClient.verifyTypedData(args)
-        : undefined,
-    }).then((result) => {
-      if (cancelled) return;
-      if (result.valid) {
-        setBindingState({ key: bindingKey, valid: true });
-      } else {
-        setBindingState({
-          key: bindingKey,
-          valid: false,
-          error: result.error,
-        });
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    parsedSync,
-    address,
-    chainId,
-    badgesContractAddress,
-    publicClient,
-    bindingKey,
-    bindingState?.key,
-  ]);
-
-  const isValidatingReferral = Boolean(
-    bindingKey && bindingState?.key !== bindingKey,
-  );
-
-  const referralError =
-    parsedSync.status === "invalid"
-      ? parsedSync.error
-      : bindingKey &&
-          bindingState?.key === bindingKey &&
-          !bindingState.valid
-        ? bindingState.error
-        : undefined;
-
-  const isReferralBound = Boolean(
-    parsedSync.status === "valid" &&
-      bindingKey &&
-      bindingState?.key === bindingKey &&
-      bindingState.valid,
-  );
-
-  const parsedReferral = isReferralBound
-    ? parsedSync.status === "valid"
-      ? parsedSync.parsed
-      : undefined
-    : undefined;
-
-  const relayInvite = isReferralBound
-    ? parsedSync.status === "valid"
-      ? parsedSync.relayInvite
-      : undefined
-    : undefined;
-
   const {
     username,
     user,
@@ -162,20 +45,7 @@ export const AccountSetupProvider = ({
     isUploadingToIpfs,
     error: serverError,
     reset,
-  } = useProfileMutation(undefined, { relayInvite });
-
-  const setReferralCode = useCallback(
-    (value: string) => {
-      setReferralCodeState(value);
-      reset();
-    },
-    [reset],
-  );
-
-  const resetReferralCode = useCallback(() => {
-    setReferralCodeState("");
-    setBindingState(null);
-  }, []);
+  } = useProfileMutation();
 
   const form = useForm<AccountData>({
     resolver: zodResolver(accountValidationSchema),
@@ -226,13 +96,6 @@ export const AccountSetupProvider = ({
         serverError,
         reset,
         getServerFieldError,
-        referralCode,
-        setReferralCode,
-        resetReferralCode,
-        referralError,
-        isValidatingReferral,
-        parsedReferral,
-        relayInvite,
       }}
     >
       {children}

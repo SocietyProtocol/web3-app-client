@@ -65,7 +65,6 @@ const nextConfig: NextConfig = {
     "thread-stream",
     "@walletconnect/ethereum-provider",
     "@aws-sdk/client-s3",
-    "@aws-sdk/client-kms",
     "node-libcurl",
     "@whatwg-node/fetch",
   ],

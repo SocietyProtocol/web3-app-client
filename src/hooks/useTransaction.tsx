@@ -11,7 +11,6 @@ import {
 import {
   useAccount,
   useChainId,
-  useSignTypedData,
   useSimulateContract,
   useWaitForTransactionReceipt,
   useWriteContract,
@@ -29,26 +28,11 @@ import { QueryKey, useQueryClient } from "@tanstack/react-query";
 import { useStableArray } from "./useStableArray";
 import {
   sendContractCall,
-  waitForGasDripConfirmation,
   walletSupportsSendCalls,
 } from "@/lib/account-executor";
 import { submitAccountWrite } from "@/lib/account-capabilities";
-import {
-  WriteRouteKind,
-  routeKindAfterRefusal,
-  walletPrompt,
-} from "@/lib/payment-label";
+import { WriteRouteKind, walletPrompt } from "@/lib/payment-label";
 import { createTransactionNotices } from "@/lib/transaction-notices";
-import {
-  buildGasDripTypedDataForRequest,
-  computeRelayDeadline,
-  dryRunRelay,
-  isClientSponsorshipEnabled,
-  submitGasDrip,
-  toRelayDryRunRequest,
-} from "@/lib/relay-client";
-import { type RelayInvitePayload } from "@/lib/relay-typed-data";
-import { sponsorshipIsUnavailable } from "@/lib/sponsorship-errors";
 
 type TransactionStatus = "idle" | "executing" | "success" | "error";
 
@@ -64,12 +48,6 @@ interface UseTransactionParams {
   // execute time (e.g. an IPFS URI uploaded on submit). Used only to work
   // out who pays and the fee before the click; never simulated or sent.
   preview?: ExecuteTransactionParams;
-
-  // Optional invite payload for invite-gated sponsored createProfile.
-  relayInvite?: RelayInvitePayload;
-
-  // Optional human-readable action label shown before asking for a free signature.
-  previewLabel?: string;
 
   // Simulation options
   simulate?: boolean;
@@ -99,11 +77,7 @@ export interface ExecuteTransactionParams {
   functionName: string;
   args?: unknown[];
   value?: bigint;
-  relayInvite?: RelayInvitePayload;
-  previewLabel?: string;
 }
-
-const DRY_RUN_DEBOUNCE_MS = 100;
 
 const TransactionNotificationActions = ({
   txHash,
@@ -163,8 +137,6 @@ export const useTransaction = ({
   args,
   value,
   preview,
-  relayInvite,
-  previewLabel,
 
   // Options
   simulate = true,
@@ -187,11 +159,6 @@ export const useTransaction = ({
 }: UseTransactionParams = {}) => {
   const [status, setStatus] = useState<TransactionStatus>("idle");
   const [txHash, setTxHash] = useState<Hex>();
-  const [sponsorshipRefused, setSponsorshipRefused] = useState(false);
-  const [dryRunResult, setDryRunResult] = useState<{
-    key: string;
-    status: "sponsored" | "unavailable";
-  } | null>(null);
   const handledTxHashRef = useRef<Hex | undefined>(undefined);
   // The call behind txHash, to name the contract error if it reverts on chain.
   const sentCallRef = useRef<ExecuteTransactionParams | undefined>(undefined);
@@ -209,15 +176,13 @@ export const useTransaction = ({
   const queryClient = useQueryClient();
 
   const { writeContractAsync, isPending } = useWriteContract();
-  const { signTypedDataAsync, isPending: isTypedDataPending } =
-    useSignTypedData();
   const chainId = useChainId();
   const { address: accountAddress } = useAccount();
 
   // Who pays is worked out from the configured call, or from the preview
   // when the call is only known at execute time.
   const priced = address
-    ? { address, abi, functionName, args, value, relayInvite }
+    ? { address, abi, functionName, args, value }
     : (preview ?? {});
 
   const hasPricedCall = Boolean(
@@ -230,90 +195,9 @@ export const useTransaction = ({
       priced.args,
   );
 
-  const sponsorshipEnabled = isClientSponsorshipEnabled();
-
-  const pricedRelayRequest = useMemo(() => {
-    if (
-      !sponsorshipEnabled ||
-      !hasPricedCall ||
-      !accountAddress ||
-      !priced.address ||
-      !priced.abi ||
-      !priced.functionName
-    ) {
-      return null;
-    }
-    return toRelayDryRunRequest({
-      chainId,
-      address: priced.address,
-      abi: priced.abi,
-      functionName: priced.functionName,
-      args: priced.args,
-      value: priced.value,
-      user: accountAddress,
-      invite: priced.relayInvite ?? relayInvite,
-    });
-  }, [
-    sponsorshipEnabled,
-    hasPricedCall,
-    accountAddress,
-    chainId,
-    priced.address,
-    priced.abi,
-    priced.functionName,
-    priced.args,
-    priced.value,
-    priced.relayInvite,
-    relayInvite,
-  ]);
-
-  const dryRunKey = useMemo(
-    () => (pricedRelayRequest ? JSON.stringify(pricedRelayRequest) : ""),
-    [pricedRelayRequest],
-  );
-
-  // Check `/api/relay?dryRun=1` before showing "Free - Society covers gas".
-  useEffect(() => {
-    if (!dryRunKey || !pricedRelayRequest) return;
-    if (dryRunResult?.key === dryRunKey) return;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      void dryRunRelay(pricedRelayRequest, controller.signal)
-        .then(() => {
-          if (!controller.signal.aborted) {
-            setSponsorshipRefused(false);
-            setDryRunResult({ key: dryRunKey, status: "sponsored" });
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) {
-            setDryRunResult({ key: dryRunKey, status: "unavailable" });
-          }
-        });
-    }, DRY_RUN_DEBOUNCE_MS);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [dryRunKey, pricedRelayRequest, dryRunResult?.key]);
-
-  const dryRunLoading = Boolean(
-    dryRunKey && dryRunResult?.key !== dryRunKey,
-  );
-
-  const baseRouteKind: WriteRouteKind | undefined = !hasPricedCall
-    ? undefined
-    : dryRunKey
-      ? dryRunResult?.key === dryRunKey
-        ? dryRunResult.status === "sponsored"
-          ? "sponsored"
-          : "owner"
-        : undefined
-      : "owner";
-
-  const routeKind = routeKindAfterRefusal(baseRouteKind, sponsorshipRefused);
+  const routeKind: WriteRouteKind | undefined = hasPricedCall
+    ? "owner"
+    : undefined;
 
   const simulation = useSimulateContract(
     simulate && address && abi && functionName && args && enabled
@@ -341,7 +225,7 @@ export const useTransaction = ({
     { enabled: waitForSync },
   );
 
-  // Estimate gas when the wallet will pay (skipped while confirmed sponsored).
+  // Estimate gas when the wallet will pay.
   const gasEstimation = useEstimateGas({
     ...priced,
     enabled: hasPricedCall && routeKind === "owner",
@@ -354,8 +238,6 @@ export const useTransaction = ({
       const finalFunctionName = params?.functionName ?? functionName;
       const finalArgs = params?.args ?? args;
       const finalValue = params?.value ?? value;
-      const finalInvite = params?.relayInvite ?? relayInvite;
-      const finalPreviewLabel = params?.previewLabel ?? previewLabel;
 
       if (!enabled || !finalAddress || !finalAbi || !finalFunctionName) return;
       sentCallRef.current = {
@@ -380,119 +262,34 @@ export const useTransaction = ({
         setStatus("executing");
         closeSnackbar(`${snackbarKeyPrefixFinal}-error`);
 
-        let hash: Hex | undefined;
-        let gasFunded = false;
-        const relayRequest =
-          sponsorshipEnabled && accountAddress
-            ? toRelayDryRunRequest({
-                chainId,
-                address: finalAddress,
-                abi: finalAbi,
-                functionName: finalFunctionName,
-                args: finalArgs,
-                value: finalValue,
-                user: accountAddress,
-                invite: finalInvite,
-              })
-            : null;
+        enqueueSnackbar(pendingMessage ?? walletPrompt("owner"), {
+          key: `${snackbarKeyPrefixFinal}-pending`,
+          variant: "info",
+        });
 
-        if (relayRequest && !sponsorshipRefused) {
-          let signatureRequested = false;
-          try {
-            // Re-check eligibility and fetch fresh drip quote + one-time nonce right before signing.
-            const dryRun = await dryRunRelay(relayRequest);
-            const deadline = computeRelayDeadline(dryRun.deadlineMaxSeconds);
-            const typedData = buildGasDripTypedDataForRequest({
-              chainId: dryRun.chainId,
-              verifyingContract: finalAddress,
-              request: relayRequest,
-              maxDripWei: dryRun.maxDripWei,
-              nonce: dryRun.nonce,
-              deadline,
-            });
-
-            const signPrompt =
-              pendingMessage ??
-              (finalPreviewLabel
-                ? `${finalPreviewLabel} — ${walletPrompt("sponsored")}`
-                : walletPrompt("sponsored"));
-
-            enqueueSnackbar(signPrompt, {
-              key: `${snackbarKeyPrefixFinal}-pending`,
-              variant: "info",
-            });
-
-            signatureRequested = true;
-            const signature = await signTypedDataAsync(
-              typedData as Parameters<typeof signTypedDataAsync>[0],
-            );
-
+        const hash = await submitAccountWrite({
+          supportsSendCalls: await walletSupportsSendCalls(chainId),
+          write: () =>
+            writeContractAsync({
+              address: finalAddress,
+              abi: finalAbi,
+              functionName: finalFunctionName,
+              args: finalArgs,
+              ...(finalValue !== undefined && { value: finalValue }),
+            } as Parameters<typeof writeContractAsync>[0]),
+          send: async () => {
             closeSnackbar(`${snackbarKeyPrefixFinal}-pending`);
-            notices.show("Sending gas to your wallet...");
-
-            const drip = await submitGasDrip({
-              ...relayRequest,
-              maxDripWei: dryRun.maxDripWei.toString(),
-              nonce: dryRun.nonce.toString(),
-              deadline: deadline.toString(),
-              signature,
+            notices.show("Waiting for the transaction to execute");
+            return sendContractCall({
+              chainId,
+              address: finalAddress,
+              abi: finalAbi as readonly unknown[],
+              functionName: finalFunctionName,
+              args: finalArgs,
+              value: finalValue,
             });
-
-            // Wait for the gas drip to mine before prompting the wallet so the
-            // user's wallet immediately sees the funded ETH balance.
-            await waitForGasDripConfirmation(drip.hash, dryRun.chainId, {
-              recipient: accountAddress,
-              expectedMinBalanceWei: dryRun.requiredWei,
-            });
-            notices.close();
-            gasFunded = true;
-          } catch (sponsorError) {
-            closeSnackbar(`${snackbarKeyPrefixFinal}-pending`);
-            notices.close();
-            // CRITICAL INVARIANT: never auto-pay after signTypedDataAsync was requested.
-            if (
-              !sponsorshipIsUnavailable(sponsorError, { signatureRequested })
-            ) {
-              throw sponsorError;
-            }
-            setSponsorshipRefused(true);
-          }
-        }
-
-        if (!hash) {
-          const confirmPrompt = gasFunded
-            ? "Gas received! Please confirm the transaction in your wallet"
-            : (pendingMessage ?? walletPrompt("owner"));
-
-          enqueueSnackbar(confirmPrompt, {
-            key: `${snackbarKeyPrefixFinal}-pending`,
-            variant: "info",
-          });
-
-          hash = await submitAccountWrite({
-            supportsSendCalls: await walletSupportsSendCalls(chainId),
-            write: () =>
-              writeContractAsync({
-                address: finalAddress,
-                abi: finalAbi,
-                functionName: finalFunctionName,
-                args: finalArgs,
-                ...(finalValue !== undefined && { value: finalValue }),
-              } as Parameters<typeof writeContractAsync>[0]),
-            send: async () => {
-              closeSnackbar(`${snackbarKeyPrefixFinal}-pending`);
-              notices.show("Waiting for the transaction to execute");
-              return sendContractCall({
-                chainId,
-                address: finalAddress,
-                abi: finalAbi as readonly unknown[],
-                functionName: finalFunctionName,
-                args: finalArgs,
-                value: finalValue,
-              });
-            },
-          });
-        }
+          },
+        });
 
         setTxHash(hash);
         closeSnackbar(`${snackbarKeyPrefixFinal}-pending`);
@@ -527,18 +324,12 @@ export const useTransaction = ({
       functionName,
       args,
       value,
-      relayInvite,
-      previewLabel,
       enabled,
       status,
       closeSnackbar,
       snackbarKeyPrefixFinal,
       enqueueSnackbar,
       pendingMessage,
-      sponsorshipEnabled,
-      sponsorshipRefused,
-      accountAddress,
-      signTypedDataAsync,
       writeContractAsync,
       chainId,
       submittedMessage,
@@ -551,7 +342,6 @@ export const useTransaction = ({
   const reset = useCallback(() => {
     setStatus("idle");
     setTxHash(undefined);
-    setSponsorshipRefused(false);
   }, []);
 
   // Handle transaction success/error
@@ -638,10 +428,7 @@ export const useTransaction = ({
     reset,
     status,
     isLoading:
-      status === "executing" ||
-      isPending ||
-      isTypedDataPending ||
-      (waitForSync && isWaiting),
+      status === "executing" || isPending || (waitForSync && isWaiting),
     isSigning: status === "executing" && !txHash,
     isConfirming: status === "executing" && txHash && txReceipt.isLoading,
     isExecuting: status === "executing",
@@ -658,15 +445,13 @@ export const useTransaction = ({
       isSuccess: simulation.isSuccess,
     },
 
-    // Who acts and pays: sponsored when dry-run approves, wallet otherwise.
+    // Who acts and pays: always the connected wallet.
     sender: accountAddress,
     routeKind,
 
     // Gas estimation
     gas: routeKind === "owner" ? gasEstimation.totalUsd : undefined,
-    gasLoading:
-      hasPricedCall &&
-      (dryRunLoading || (routeKind === "owner" && gasEstimation.isLoading)),
+    gasLoading: hasPricedCall && routeKind === "owner" && gasEstimation.isLoading,
     gasError:
       hasPricedCall && routeKind === "owner" && gasEstimation.isError,
     txReceipt,

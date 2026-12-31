@@ -169,7 +169,6 @@ export const useProfileMutation = (overrideAddress?: Address) => {
         };
       }
 
-      const trimmedName = data.name?.trim();
       await transaction.execute({
         address: contractAddress,
         abi: SocietyProtocolBadgesABI,
@@ -178,11 +177,6 @@ export const useProfileMutation = (overrideAddress?: Address) => {
           user.data?.profile?.id !== undefined
             ? [BigInt(user.data?.profile?.id), ipfsData.uri]
             : [ipfsData.uri],
-        previewLabel: profileExists
-          ? "Update profile"
-          : trimmedName
-            ? `Create profile '${trimmedName}'`
-            : "Create profile",
       });
     },
     [user, userAddress, uploadIpfsResult, transaction, contractAddress],

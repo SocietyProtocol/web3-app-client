@@ -30,9 +30,6 @@ The deploy role `outpost-<environment>-web-deploy` accepts only `deploy.yml` on 
 
 `settings.txt` is the whole list. The gateway's and kubo's addresses are in `compose.yml`.
 
-Sponsored gas (`SPONSORSHIP_ENABLED`, `RELAY_*`) is off and not in the list. To switch it on, add its settings and give
-the container short-lived access to its one KMS key. Never store an AWS key for it.
-
 ## Who may call what
 
 | Route | Who | Limits |
@@ -44,7 +41,6 @@ the container short-lived access to its one KMS key. Never store an AWS key for 
 | `GET /ipfs/<cid>` | Everyone, pictures only | 1000 at once per visitor, then 1000 a minute; 10 MB a picture |
 | `GET /_next/image` | Everyone, only pictures of the app itself and `/ipfs/<cid>`, no SVG | 20 at once per visitor, then one a second; for `/ipfs/<cid>` also 1000 at once and then 1000 a minute for all visitors together, because Next.js fetches it without their address; 2 MB a picture; above 16 megapixels it is passed on as it is |
 | `GET /api/copywriting/<name>` | Everyone, a fixed list of files | |
-| `/api/relay` | Off. When on: whoever signs with a wallet and has an invitation | See `src/lib/relay-limits.ts` |
 
 A visitor is the address in `CF-Connecting-IP`, for IPv6 its /64 network. All visitors of one IPv6 /48 together get ten
 times the allowance of one, and two uploads at a time. This does not stop someone with many IPv4 addresses or /48
@@ -101,5 +97,3 @@ For a filter on the way out. The browser's own connections (wallets, analytics, 
 | web | `gateway`, `kubo-proxy` | 8080, 5002 | Network `outpost-graph`, never leaves the server |
 | cloudflared | `region1.v2.argotunnel.com`, `region2.v2.argotunnel.com` | 7844, TCP and UDP | The tunnel. A filter that reads TLS names also has to allow `cftunnel.com`, `h2.cftunnel.com` and `quic.cftunnel.com`. |
 | both | The server's DNS | 53 | |
-
-With sponsored gas on, also `kms.<region>.amazonaws.com`, port 443.

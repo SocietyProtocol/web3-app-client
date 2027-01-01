@@ -11,10 +11,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-${{ github.ref_name }}
-  cancel-in-progress: false
-
 # Nothing that another run left behind may get into a release.
 cache-mode: none
 
@@ -72,15 +68,24 @@ jobs:
 
   deploy:
     name: Deploy
-    # Not a re-run: for AWS that still comes from whoever started the first one, but others can click it too.
-    if: github.run_attempt == 1
     needs: [ci, e2e, image]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # One after the other. All of them wait, because a run that is no longer the newest must not push out the newest.
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      queue: max
     permissions:
       contents: read
       id-token: write
     steps:
+      # For AWS a re-run still comes from whoever started the first one, but others can click it too.
+      - name: Not a re-run?
+        if: github.run_attempt != 1
+        run: |
+          echo "::error::Nothing was deployed: a re-run never deploys. Actions > Deploy to the app server > Run workflow on $GITHUB_REF_NAME does."
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

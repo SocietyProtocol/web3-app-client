@@ -760,9 +760,8 @@ keep their own `pull_request` trigger, so a pull request still gets both, withou
 - **The tested build and the shipped one** come from the same commit, lock file and bundler, but are two builds: the
   suite's has dummy public values and the mark that allows its test switches, which no deployment may have.
 - **Pull requests** cancel their older runs when a new commit is pushed to them.
-- **One run per branch at a time**, never cancelled half-way. A second push to the same branch
-  waits; a third replaces the second in that queue, and the replaced commit is not deployed.
-  `main` (production) and `staging` deploy independently.
+- **Pushes** do not wait for each other's tests. Only the deploy jobs of a branch wait for each other, and one whose
+  commit is no longer the newest of its branch deploys nothing. `main` (production) and `staging` deploy independently.
 
 The workflows use the action versions the repository already used (`actions/checkout@v4`
 and so on). Pinning each action to a commit is left to do: it needs a look at the actions'

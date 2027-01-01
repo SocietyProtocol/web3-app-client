@@ -1,5 +1,6 @@
 #!/bin/bash
 # Pushes the image web:build and a release image that names its digest, then asks the server to deploy that release.
+# A commit that is no longer the newest of its branch is left out, so that an older one never replaces a newer one.
 # Needs OUTPOST_ENV (staging or production), AWS_REGION and AWS_ACCOUNT_ID.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -8,6 +9,15 @@ case ${OUTPOST_ENV:?} in
   staging) server=outpost-staging-all ;;
   production) server=outpost-production-app ;;
 esac
+
+newest=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f 1)
+if [[ $newest != "$GITHUB_SHA" ]]; then
+  message="Nothing was deployed: $GITHUB_REF_NAME has a newer commit, ${newest::12}, with a run of its own."
+  echo "::warning::$message"
+  echo "$message" >> "$GITHUB_STEP_SUMMARY"
+  exit 0
+fi
+
 registry=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/outpost/web
 
 # Swaps the job's GitHub identity for an hour with the deploy role. No action from someone else sees the token.

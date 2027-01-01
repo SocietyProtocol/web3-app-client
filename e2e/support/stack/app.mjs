@@ -91,7 +91,7 @@ export async function ensureBuild({ onChild, build = true } = {}) {
     ...options,
     env: { ...env, GRAPHCLIENT_CODEGEN: "1" },
   });
-  await run("app-build", bin("next"), ["build", "--webpack"], options);
+  await run("app-build", bin("next"), ["build"], options);
   fs.writeFileSync(STAMP_FILE, `${stamp}\n`);
   return { stamp, built: true, ms: Date.now() - started };
 }

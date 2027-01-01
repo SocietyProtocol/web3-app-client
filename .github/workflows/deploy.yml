@@ -57,5 +57,5 @@ jobs:
         env:
           OUTPOST_ENV: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
           AWS_REGION: ${{ vars.AWS_REGION }}
-          AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
         run: .github/scripts/release.sh

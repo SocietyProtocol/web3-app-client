@@ -50,11 +50,11 @@ for _ in {1..60}; do
 done
 [[ $online == Online ]] || { echo "The server $server does not answer" >&2; exit 1; }
 
-command=$(aws ssm send-command --document-name "outpost-$OUTPOST_ENV-web-deploy" --instance-ids "$id" \
+command=$(aws ssm send-command --document-name "outpost-$OUTPOST_ENV-web-deploy" --instance-ids "$id" --timeout-seconds 300 \
   --parameters "release=$digest" --query Command.CommandId --output text)
-# AWS stops the command after 75 minutes at most. Waiting longer than that shows how every deploy ended.
-status=Pending failed=0 error=$(mktemp) end=$((SECONDS + 80 * 60))
-while [[ $status =~ ^(Pending|InProgress|Delayed)$ ]] && ((SECONDS < end)); do
+# The server has 5 minutes to take the command, and AWS ends it after 78. Waiting longer than that shows how every deploy ended.
+status=Pending failed=0 error=$(mktemp) end=$((SECONDS + 85 * 60))
+while [[ $status =~ ^(Pending|InProgress|Delayed|Cancelling)$ ]] && ((SECONDS < end)); do
   sleep 5
   ((SECONDS - signed_in < 45 * 60)) || sign_in || true
   if answer=$(aws ssm get-command-invocation --command-id "$command" --instance-id "$id" --query Status --output text 2> "$error"); then

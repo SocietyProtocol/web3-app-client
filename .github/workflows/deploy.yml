@@ -31,7 +31,7 @@ jobs:
     if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging') && github.run_attempt == 1
     needs: [ci, e2e]
     runs-on: ubuntu-24.04
-    timeout-minutes: 100 # longer than release.sh waits
+    timeout-minutes: 120 # longer than release.sh waits
     permissions:
       contents: read
       id-token: write

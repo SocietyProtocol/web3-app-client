@@ -156,7 +156,7 @@ async function up() {
     if (busy.length) {
       throw new Error(
         `Cannot start ${count} hermetic stacks: port ${busy.join(", ")} is already in use.\n` +
-          "If an earlier stack is still running, stop it with `yarn test:e2e:stack:down`.\n" +
+          "If an earlier stack is still running, stop it with `pnpm test:e2e:stack:down`.\n" +
           "Otherwise find the owner with `lsof -nP -iTCP:<port> -sTCP:LISTEN` and stop it.",
       );
     }
@@ -271,7 +271,7 @@ async function status() {
   // Ready means: stack 0 and every stack it is responsible for.
   const expected = first ? (first.stacks ?? 1) : 0;
   const ready = !!first && ALL_STACKS.slice(0, expected).every((index) => all[index]?.ready);
-  if (!first) console.log("[stack] stack 0 is not running, but other stacks are: run `yarn test:e2e:stack:down`");
+  if (!first) console.log("[stack] stack 0 is not running, but other stacks are: run `pnpm test:e2e:stack:down`");
   else if (!ready) console.log(`[stack] not all of the ${expected} stacks are ready`);
   process.exit(ready ? 0 : 1);
 }

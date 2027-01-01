@@ -11,7 +11,8 @@ const STAMP_FILE = path.join(REPO_DIR, ".next", "e2e-build-stamp");
 const BUILD_INPUT_DIRS = ["src", "public"];
 const BUILD_INPUT_FILES = [
   "package.json",
-  "yarn.lock",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
   "next.config.ts",
   "tsconfig.json",
   "schema.graphql",
@@ -58,7 +59,7 @@ function builtStamp() {
 function bin(name) {
   const file = path.join(REPO_DIR, "node_modules", ".bin", name);
   if (!fs.existsSync(file)) {
-    throw new Error(`${name} is not installed. Run \`yarn install --frozen-lockfile\` in the repository root first.`);
+    throw new Error(`${name} is not installed. Run \`pnpm install --frozen-lockfile\` in the repository root first.`);
   }
   return file;
 }
@@ -85,7 +86,7 @@ export async function ensureBuild({ onChild, build = true } = {}) {
   const started = Date.now();
   const env = { ...baseEnv(), ...APP_BUILD_ENV, NODE_OPTIONS: "--max-old-space-size=4096" };
   const options = { cwd: REPO_DIR, env, onChild };
-  // The same three steps as `yarn build`, without needing yarn on the PATH.
+  // The same three steps as `pnpm build`, without needing pnpm on the PATH.
   await run("app-codegen-persisted", process.execPath, ["scripts/generate-persisted-graphql.mjs"], options);
   await run("app-codegen-graphclient", bin("graphclient"), ["build"], {
     ...options,

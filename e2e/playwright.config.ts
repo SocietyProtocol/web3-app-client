@@ -6,9 +6,9 @@ import { STAGING } from "./env/staging";
 /**
  * Outpost browser tests. See e2e/README.md.
  *
- *   yarn test:e2e          api + hermetic + hermetic-serial + hermetic-timetravel
- *   yarn test:e2e:smoke    the @smoke tests of those projects
- *   yarn test:e2e:api      the route contracts only
+ *   pnpm test:e2e          api + hermetic + hermetic-serial + hermetic-timetravel
+ *   pnpm test:e2e:smoke    the @smoke tests of those projects
+ *   pnpm test:e2e:api      the route contracts only
  *
  * Tests tagged @unverified are left out of all three unless
  * E2E_INCLUDE_UNVERIFIED=1 (see "Unverified specs" in e2e/README.md).

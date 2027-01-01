@@ -1,5 +1,5 @@
 // Unit tests of the gateway checks the subgraph fake applies (policy.mjs).
-// They run with vitest (`yarn test`), not with Playwright.
+// They run with vitest (`pnpm test`), not with Playwright.
 import { describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";

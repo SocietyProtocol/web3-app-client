@@ -94,33 +94,32 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: yarn
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: corepack enable && pnpm install --frozen-lockfile
 
       - name: Restore Chromium
         id: browsers
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
-          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
+          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
-        run: yarn playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Install Chromium's system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
-        run: yarn playwright install-deps chromium
+        run: pnpm exec playwright install-deps chromium
 
       - name: Restore the Next build cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .next/cache
-          key: e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
+          key: e2e-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
           restore-keys: |
-            e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
+            e2e-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             e2e-next-${{ runner.os }}-
 
       - name: Choose the tests
@@ -142,10 +141,10 @@ jobs:
           E2E_GREP: ${{ steps.choose.outputs.grep }}
           SHARD: ${{ matrix.shard }}
         run: |
-          yarn playwright test --config e2e/playwright.config.ts --project api --project hermetic --grep "$E2E_GREP" --shard="${SHARD}/2" --pass-with-no-tests
+          pnpm exec playwright test --config e2e/playwright.config.ts --project api --project hermetic --grep "$E2E_GREP" --shard="${SHARD}/2" --pass-with-no-tests
           if [ "$SHARD" = "2" ]; then
-            yarn playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps --grep "$E2E_GREP" --pass-with-no-tests
-            yarn playwright test --config e2e/playwright.config.ts --project hermetic-timetravel --no-deps --grep "$E2E_GREP" --pass-with-no-tests
+            pnpm exec playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps --grep "$E2E_GREP" --pass-with-no-tests
+            pnpm exec playwright test --config e2e/playwright.config.ts --project hermetic-timetravel --no-deps --grep "$E2E_GREP" --pass-with-no-tests
           fi
 
       - name: Keep the report and the stack's logs of a failed run
@@ -179,39 +178,38 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: yarn
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: corepack enable && pnpm install --frozen-lockfile
 
       - name: Restore Chromium
         id: browsers
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
-          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
+          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
-        run: yarn playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Install Chromium's system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
-        run: yarn playwright install-deps chromium
+        run: pnpm exec playwright install-deps chromium
 
       - name: Restore the Next build cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .next/cache
-          key: e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
+          key: e2e-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
           restore-keys: |
-            e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
+            e2e-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             e2e-next-${{ runner.os }}-
 
       - name: Run sharded api + hermetic tests (${{ matrix.shard }}/4)
         env:
           E2E_WORKERS: ${{ github.event_name == 'workflow_dispatch' && inputs.workers || '' }}
-        run: yarn playwright test --config e2e/playwright.config.ts --project api --project hermetic --shard=${{ matrix.shard }}/4
+        run: pnpm exec playwright test --config e2e/playwright.config.ts --project api --project hermetic --shard=${{ matrix.shard }}/4
 
       - name: Keep the report and the stack's logs of a failed run
         if: failure()
@@ -240,39 +238,38 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: yarn
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: corepack enable && pnpm install --frozen-lockfile
 
       - name: Restore Chromium
         id: browsers
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
-          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
+          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Chromium
         if: steps.browsers.outputs.cache-hit != 'true'
-        run: yarn playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Install Chromium's system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
-        run: yarn playwright install-deps chromium
+        run: pnpm exec playwright install-deps chromium
 
       - name: Restore the Next build cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .next/cache
-          key: e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
+          key: e2e-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
           restore-keys: |
-            e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
+            e2e-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             e2e-next-${{ runner.os }}-
 
       - name: Run serial & timetravel tests
         run: |
-          yarn playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps
-          yarn playwright test --config e2e/playwright.config.ts --project hermetic-timetravel --no-deps
+          pnpm exec playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps
+          pnpm exec playwright test --config e2e/playwright.config.ts --project hermetic-timetravel --no-deps
 
       - name: Keep the report and the stack's logs of a failed run
         if: failure()

@@ -14,7 +14,7 @@ the same pull request.
 | `extension` | Not implemented. See [extension/README.md](extension/README.md). | The real MetaMask extension. | |
 | `live` | Not implemented. See [live/README.md](live/README.md). | Deployed staging: the real Pimlico policy, subgraph, Filebase and forum. | |
 
-Unit tests stay in vitest (`yarn test`). WalletConnect, Coinbase / Base Account and Safe
+Unit tests stay in vitest (`pnpm test`). WalletConnect, Coinbase / Base Account and Safe
 connectors are covered by no layer.
 
 ## Run it
@@ -22,32 +22,32 @@ connectors are covered by no layer.
 Once per checkout:
 
 ```
-yarn install --frozen-lockfile
-yarn test:e2e:install        # the local chain stack (e2e/aa-stack) and Chromium
+pnpm install --frozen-lockfile
+pnpm test:e2e:install        # the local chain stack (e2e/aa-stack) and Chromium
 ```
 
 Then:
 
 ```
-yarn test:e2e                # api + hermetic + hermetic-serial + hermetic-timetravel
-yarn test:e2e:smoke          # only the @smoke tests
-yarn test:e2e:api            # only the route contracts
-yarn test:e2e -g "C3"        # one scenario
-yarn test:e2e:unverified     # only the specs that have never been run (see "Unverified specs")
+pnpm test:e2e                # api + hermetic + hermetic-serial + hermetic-timetravel
+pnpm test:e2e:smoke          # only the @smoke tests
+pnpm test:e2e:api            # only the route contracts
+pnpm test:e2e -g "C3"        # one scenario
+pnpm test:e2e:unverified     # only the specs that have never been run (see "Unverified specs")
 ```
 
 The run starts the whole stack, runs the tests with one worker and stops the stack. The first
 start builds the app (several minutes); later starts reuse the build while `src/`, `public/`
-and the build inputs are unchanged, and take 15 to 40 seconds. `E2E_WORKERS=4 yarn test:e2e`
+and the build inputs are unchanged, and take 15 to 40 seconds. `E2E_WORKERS=4 pnpm test:e2e`
 runs with four workers, each on a stack of its own (see "Several workers").
 
 While writing tests, keep the stack running in another terminal. A test run then uses it and
 leaves it running:
 
 ```
-yarn test:e2e:stack          # start and stay in the foreground; Ctrl-C stops everything
-yarn test:e2e:stack:status
-yarn test:e2e:stack:down     # stop a stack, also one that is still starting
+pnpm test:e2e:stack          # start and stay in the foreground; Ctrl-C stops everything
+pnpm test:e2e:stack:status
+pnpm test:e2e:stack:down     # stop a stack, also one that is still starting
 ```
 
 A stack started by a test run stops with it, even if the run is killed: each supervisor
@@ -55,7 +55,7 @@ notices within a second that the process that started it is gone, and stops its 
 nothing can stop is a supervisor that is itself killed outright (`kill -9`, out of memory):
 the chain, bundler, paymaster and app server it started do not watch it. Where the launcher
 does that itself (a stack that does not stop in time) it kills those processes first, from
-the stack's `state.json`; after a kill from outside, `yarn test:e2e:stack:down` stops what is
+the stack's `state.json`; after a kill from outside, `pnpm test:e2e:stack:down` stops what is
 still listening.
 
 **The projects run in order, through Playwright's project dependencies**: `hermetic-serial`
@@ -68,7 +68,7 @@ after `hermetic`, `hermetic-timetravel` after `hermetic-serial`. Two consequence
   dependency. A run that selects a serial or time-travel test also runs **every** test of the
   projects before it (`playwright test --list` with the same arguments shows it). To run one
   serial or time-travel file by itself, name its project and add `--no-deps`:
-  `yarn playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps e2e/features/lock-spec`.
+  `pnpm exec playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps e2e/features/lock-spec`.
 
 Logs of every process are in `e2e/.stack/logs/`. Every browser test attaches the wallet's
 request log, the blocked network requests and the browser's console errors and warnings; a
@@ -79,7 +79,7 @@ failed one adds a screenshot, a trace and the last lines of the app, bundler and
 | Variable | Effect |
 |---|---|
 | `E2E_FORK_RPC_URL` | Sepolia archive RPC that Anvil forks from. Default: the public, keyless endpoint in `env/hermetic.json`. Never commit a URL that contains a key. |
-| `E2E_FORK_BLOCK` | Fork block. Default: the pinned block in `env/hermetic.json`. A different block needs its own baseline (`yarn test:e2e:baseline`). |
+| `E2E_FORK_BLOCK` | Fork block. Default: the pinned block in `env/hermetic.json`. A different block needs its own baseline (`pnpm test:e2e:baseline`). |
 | `E2E_FORCE_BUILD=1` | Rebuild the app even if the build looks current. |
 | `E2E_ALLOW_STALE_STACK=1` | Use a running stack although the app sources changed since it was built. |
 | `E2E_RUN_SALT` | Fixes the per-run salt that test keys derive from, to reproduce a run on a fresh stack. |
@@ -93,11 +93,11 @@ failed one adds a screenshot, a trace and the last lines of the app, bundler and
 
 The default timeouts are generous, because a failure then only takes longer to show. While
 working on one test that is too long to wait for a wrong locator. Keep the stack running in
-another terminal (`yarn test:e2e:stack`) and shorten both for your own runs:
+another terminal (`pnpm test:e2e:stack`) and shorten both for your own runs:
 
 ```
-E2E_TEST_TIMEOUT_MS=30000 E2E_EXPECT_TIMEOUT_MS=8000 yarn test:e2e -g "C3" -x
-yarn test:e2e --last-failed
+E2E_TEST_TIMEOUT_MS=30000 E2E_EXPECT_TIMEOUT_MS=8000 pnpm test:e2e -g "C3" -x
+pnpm test:e2e --last-failed
 ```
 
 Timeouts written into a test (`{ timeout: 60_000 }` on a write's success toast) are not
@@ -127,7 +127,7 @@ into the bundle is answered by Anvil, the IPFS gateway by the S3 fake, and every
 RPC, so a run needs network access to that one endpoint.
 
 **Fork pin.** The block is pinned so that the state is the same on every run. To move it,
-change `fork.block` in `env/hermetic.json`, run `yarn test:e2e:baseline`, commit both files and
+change `fork.block` in `env/hermetic.json`, run `pnpm test:e2e:baseline`, commit both files and
 delete the old baseline.
 
 **No revert.** The chain is shared by every test of a worker and is never reset: the app's server
@@ -241,9 +241,9 @@ How it is put together:
   from a stack index. In a Playwright worker the index is the worker's parallel index
   (`TEST_PARALLEL_INDEX`, 0 to N-1; a worker that replaces a failed one keeps the number), so
   every fixture talks to its own stack without knowing about it.
-- `yarn test:e2e:stack` with `E2E_WORKERS=N` starts stack 0 and then, one after another, a
+- `pnpm test:e2e:stack` with `E2E_WORKERS=N` starts stack 0 and then, one after another, a
   supervisor for each further stack. The ports of all N stacks are checked before anything
-  is built or started. Stopping stack 0 (Ctrl-C, `yarn test:e2e:stack:down`, the
+  is built or started. Stopping stack 0 (Ctrl-C, `pnpm test:e2e:stack:down`, the
   end of the test run) stops them all; a further stack that dies takes the set down; each
   supervisor also stops when the process that started it is gone. `stack:down` and
   `stack:status` look at all eight possible stacks, whatever `E2E_WORKERS` is at that moment.
@@ -303,7 +303,7 @@ page's refetch, not indexing.
 `@pimlico/alto` is GPL-3.0-or-later. The suite never imports it: it is started as a separate
 process (`support/chain/aa-stack.mjs`) and spoken to over HTTP. It is installed from its own
 package, `e2e/aa-stack`, with its own lockfile, so that it and its several hundred dependencies
-stay out of the app's `yarn.lock` and out of the app's bundle. Keep it that way: do not add
+stay out of the app's `pnpm-lock.yaml` and out of the app's bundle. Keep it that way: do not add
 alto to the root `package.json` and do not import from it.
 
 ## Layout
@@ -379,15 +379,15 @@ tagged `@unverified`, on the `test.describe` or on each test:
 test.describe("profile", { tag: "@unverified" }, () => { /* ... */ });
 ```
 
-Tests with that tag are left out of every run: `yarn test:e2e`, the smoke run and CI, also
+Tests with that tag are left out of every run: `pnpm test:e2e`, the smoke run and CI, also
 when the pull request changed their file and also when `--grep` or `--grep-invert` is given
 on the command line (the filter is in the config, and Playwright applies both). They are in
 the repository so that they can be reviewed and then proven:
 
 ```
-yarn test:e2e:unverified                                     # all of them
-yarn test:e2e:unverified e2e/features/profile                # one area
-E2E_INCLUDE_UNVERIFIED=1 yarn test:e2e                       # everything, verified or not
+pnpm test:e2e:unverified                                     # all of them
+pnpm test:e2e:unverified e2e/features/profile                # one area
+E2E_INCLUDE_UNVERIFIED=1 pnpm test:e2e                       # everything, verified or not
 ```
 
 When a test passes (or fails for a reason that is an app bug, and is then marked
@@ -714,7 +714,7 @@ lock on the test switches"). These are not, and are meant:
 | The phone drawer only opens below the `md` breakpoint. On a wide screen it was an open modal hidden by CSS, which marked the rest of the page `aria-hidden` and trapped focus. | `src/components/Sidebar/Sidebar.tsx` | Role locators (and screen readers) could not see the page. On a phone whose drawer is open at the first render it now opens one render later. |
 | `aria-label` on the header's menu button and on the toast's close button. | `Header.tsx`, `src/app/providers.tsx` | Controls need an accessible name. |
 | The toast's message is wrapped in a `span`; the step notice of a transaction is enqueued as an element, not a string. | `Snackbar.tsx`, `useTransaction.tsx` | Test ids on toasts. No visible difference by reading. |
-| Two `eslint-disable-next-line` comments, with the reason. | `Auction/CountDown.tsx`, `LockSpec/useCurrentLock.ts` | `yarn lint` (now in CI) fails on these two lines of `staging`. Their behaviour is left exactly as it is; a real fix is an app change for its own pull request. |
+| Two `eslint-disable-next-line` comments, with the reason. | `Auction/CountDown.tsx`, `LockSpec/useCurrentLock.ts` | `pnpm lint` (now in CI) fails on these two lines of `staging`. Their behaviour is left exactly as it is; a real fix is an app change for its own pull request. |
 
 Say so in the pull request: this branch is not test-only.
 
@@ -732,7 +732,7 @@ runs for pull requests from forks. It never deploys anything itself.
 `@unverified` tests run in none of them. A pull request that changes only app code or the
 suite's support code runs the smoke tests only; the full set follows on the push to `main`
 or `staging`, before that commit is deployed. Cached
-between runs: yarn's download cache, `e2e/aa-stack/node_modules`, Chromium
+between runs: `e2e/aa-stack/node_modules`, Chromium
 (`~/.cache/ms-playwright`) and the Next compiler cache (`.next/cache`). The app is still
 built from the commit's sources every time. A failed run keeps the HTML report and the
 stack's logs for a week. In CI a failed test is retried twice, except in
@@ -779,11 +779,11 @@ repositories.
 6. Anything that touches the Pimlico policy, the subgraph schema or the forum adds a `live`
    journey (once that layer exists).
 7. No sleeps and no CSS-structure locators.
-8. `yarn lint`, `yarn type-check` and `yarn test:e2e` pass.
+8. `pnpm lint`, `pnpm type-check` and `pnpm test:e2e` pass.
 
 ## Troubleshooting
 
-- **"port ... is already in use"**: an earlier stack is still up (`yarn test:e2e:stack:down`),
+- **"port ... is already in use"**: an earlier stack is still up (`pnpm test:e2e:stack:down`),
   or something else owns the port (`lsof -nP -iTCP:<port> -sTCP:LISTEN`).
 - **"serves a build of older app sources"**: the running stack was built before you changed
   `src/`. Stop it and run again.
@@ -795,4 +795,4 @@ repositories.
 - **"has 1 stack(s), and this run has N workers"**: a stack is already running with fewer
   stacks than the run has workers. Stop it, or start it with the same `E2E_WORKERS`.
 - **A worker's tests all fail with a connection error**: its stack went away. See
-  `e2e/.stack/stack-<i>/logs/supervisor.log`; `yarn test:e2e:stack:down` clears what is left.
+  `e2e/.stack/stack-<i>/logs/supervisor.log`; `pnpm test:e2e:stack:down` clears what is left.

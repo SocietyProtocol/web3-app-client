@@ -1,6 +1,6 @@
 // Tests how the subgraph fake evaluates the hooked-badge discovery filter
 // (`hookAddress_not` under `and`) on the persisted Badges document.
-// Unit tests: they run with vitest (`yarn test`), not with Playwright.
+// Unit tests: they run with vitest (`pnpm test`), not with Playwright.
 import { describe, expect, it } from "vitest";
 import { zeroAddress } from "viem";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";

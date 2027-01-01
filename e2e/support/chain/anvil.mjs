@@ -30,7 +30,7 @@ export function anvilBinary() {
   } catch {
     throw new Error(
       `No anvil binary for ${process.platform}/${process.arch} in node_modules.\n` +
-        "Run `yarn install --frozen-lockfile` in the repository root, or set E2E_ANVIL_BIN.",
+        "Run `pnpm install --frozen-lockfile` in the repository root, or set E2E_ANVIL_BIN.",
     );
   }
 }

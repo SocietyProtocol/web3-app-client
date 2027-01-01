@@ -22,7 +22,7 @@
 | Requirement             | Minimum Version    |
 | ----------------------- | ------------------ |
 | Node.js                 | 18.x LTS or later  |
-| npm / yarn / pnpm / bun | latest stable      |
+| pnpm                    | the version in `package.json` (`corepack enable`) |
 | Git                     | any recent version |
 
 Verify your Node.js version:
@@ -390,7 +390,7 @@ To capture the full schema from a reachable Graph Node endpoint, run the
 dependency-free schema exporter from a server-only or transient service:
 
 ```bash
-GRAPH_SCHEMA_SOURCE_URL='<graph-node-query-url>' yarn export:schema -- --output schema.graphql
+GRAPH_SCHEMA_SOURCE_URL='<graph-node-query-url>' pnpm export:schema --output schema.graphql
 ```
 
 The command sends the standard GraphQL introspection query, sorts the resulting
@@ -401,7 +401,7 @@ never included in command output. Use `--check` with `--output <path>` to fetch
 the schema and verify an existing file without replacing it:
 
 ```bash
-GRAPH_SCHEMA_SOURCE_URL='<graph-node-query-url>' yarn export:schema -- --output schema.graphql --check
+GRAPH_SCHEMA_SOURCE_URL='<graph-node-query-url>' pnpm export:schema --output schema.graphql --check
 ```
 
 The exporter fails for unsuccessful HTTP responses, malformed responses,

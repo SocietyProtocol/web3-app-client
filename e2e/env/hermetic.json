@@ -2,7 +2,7 @@
   "_about": "Shared, public settings of the hermetic layer. Read by the stack launcher (plain Node) and by the tests (through e2e/env/hermetic.ts). Nothing here is a secret.",
   "chainId": 11155111,
   "fork": {
-    "_about": "Anvil forks Sepolia at this pinned block. The default RPC is a public, keyless archive endpoint; override it with E2E_FORK_RPC_URL (never commit a URL that contains a key). When the block changes, regenerate the subgraph baseline: yarn test:e2e:baseline.",
+    "_about": "Anvil forks Sepolia at this pinned block. The default RPC is a public, keyless archive endpoint; override it with E2E_FORK_RPC_URL (never commit a URL that contains a key). When the block changes, regenerate the subgraph baseline: pnpm test:e2e:baseline.",
     "rpcUrl": "https://sepolia.gateway.tenderly.co",
     "block": 12112800
   },

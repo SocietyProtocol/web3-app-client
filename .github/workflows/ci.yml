@@ -38,24 +38,23 @@ jobs:
         with:
           # Same major as the Dockerfile.
           node-version: 22
-          cache: yarn
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: corepack enable && pnpm install --frozen-lockfile
 
       # Writes .graphclient/ (imported by the app, not checked in) and the
       # persisted query list.
       - name: Generate GraphQL code
-        run: yarn codegen
+        run: pnpm codegen
 
       - name: Generated persisted queries are up to date
         run: git diff --exit-code -- src/lib/persisted-graphql.generated.ts
 
       - name: Lint
-        run: yarn lint
+        run: pnpm lint
 
       - name: Type-check
-        run: yarn type-check
+        run: pnpm type-check
 
       - name: Unit tests
-        run: yarn vitest run
+        run: pnpm exec vitest run

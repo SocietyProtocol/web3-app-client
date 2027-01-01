@@ -32,7 +32,7 @@ export async function assertPortsFree(ports) {
   if (busy.length) {
     throw new Error(
       `Cannot start the hermetic stack: port ${busy.join(", ")} is already in use.\n` +
-        "If an earlier stack is still running, stop it with `yarn test:e2e:stack:down`.\n" +
+        "If an earlier stack is still running, stop it with `pnpm test:e2e:stack:down`.\n" +
         "Otherwise find the owner with `lsof -nP -iTCP:<port> -sTCP:LISTEN` and stop it.",
     );
   }

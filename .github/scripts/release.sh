@@ -14,10 +14,15 @@ registry=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/outpost/web
 AWS_WEB_IDENTITY_TOKEN_FILE=$(mktemp)
 export AWS_WEB_IDENTITY_TOKEN_FILE
 export AWS_ROLE_ARN="arn:aws:iam::$AWS_ACCOUNT_ID:role/outpost-$OUTPOST_ENV-web-deploy"
-curl --fail --silent --show-error --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq --raw-output --exit-status .value > "$AWS_WEB_IDENTITY_TOKEN_FILE"
-
-aws ecr get-login-password | docker login --username AWS --password-stdin "${registry%%/*}" > /dev/null
+sign_in() {
+  rm -rf ~/.aws/cli/cache # or it goes on with the hour that has already begun
+  curl --fail --silent --show-error --header "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+    "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" |
+    jq --raw-output --exit-status .value > "$AWS_WEB_IDENTITY_TOKEN_FILE" &&
+    aws ecr get-login-password | docker login --username AWS --password-stdin "${registry%%/*}" > /dev/null &&
+    signed_in=$SECONDS
+}
+sign_in
 
 tag=$OUTPOST_ENV-${GITHUB_SHA::12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT # a tag cannot be used twice
 push() { # push <local image> <name>: prints the pushed image with its digest
@@ -47,16 +52,24 @@ done
 
 command=$(aws ssm send-command --document-name "outpost-$OUTPOST_ENV-web-deploy" --instance-ids "$id" \
   --parameters "release=$digest" --query Command.CommandId --output text)
-status=Pending
-for _ in {1..360}; do
+# AWS stops the command after 75 minutes at most. Waiting longer than that shows how every deploy ended.
+status=Pending failed=0 error=$(mktemp) end=$((SECONDS + 80 * 60))
+while [[ $status =~ ^(Pending|InProgress|Delayed)$ ]] && ((SECONDS < end)); do
   sleep 5
-  status=$(aws ssm get-command-invocation --command-id "$command" --instance-id "$id" --query Status --output text 2> /dev/null || echo Pending)
-  [[ $status =~ ^(Pending|InProgress|Delayed)$ ]] || break
+  ((SECONDS - signed_in < 45 * 60)) || sign_in || true
+  if answer=$(aws ssm get-command-invocation --command-id "$command" --instance-id "$id" --query Status --output text 2> "$error"); then
+    status=$answer failed=0
+  elif ((++failed == 10)); then
+    sign_in || true
+  elif ((failed == 20)); then
+    echo "AWS does not say how the deploy is going. It may still be running. $(< "$error")" >&2
+    exit 1
+  fi
 done
 # Anyone can read this log, so it shows only the last line of the server's answer.
 aws ssm get-command-invocation --command-id "$command" --instance-id "$id" \
   --query '[StandardOutputContent, StandardErrorContent]' --output json | jq -r '.[] | rtrimstr("\n") | split("\n") | last // empty'
-[[ $status == Success ]] || { echo "Deploy ended with: $status. The full answer is in AWS, under Run Command." >&2; exit 1; }
+[[ $status == Success ]] || { echo "The deploy did not succeed: $status. The full answer is in AWS, under Run Command." >&2; exit 1; }
 
 # This mark in the image store keeps the running images from being tidied away.
 for pushed in "$image" "$release"; do

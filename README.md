@@ -22,7 +22,7 @@ A web client for [Society Protocol](https://society.finance) — a framework for
 ### 1. Prerequisites
 
 - Node.js **18.x** or later
-- Yarn
+- pnpm, through `corepack enable`
 
 ### 2. Environment Variables
 

@@ -12,7 +12,7 @@ esac
 
 newest=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f 1)
 if [[ $newest != "$GITHUB_SHA" ]]; then
-  message="Nothing was deployed: $GITHUB_REF_NAME has a newer commit, ${newest::12}, with a run of its own."
+  message="Nothing was deployed: $GITHUB_REF_NAME has a newer commit, ${newest::12}, Deploy that one, with Run workflow if it has no run."
   echo "::warning::$message"
   echo "$message" >> "$GITHUB_STEP_SUMMARY"
   exit 0

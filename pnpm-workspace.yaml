@@ -1,6 +1,9 @@
 # The app and the generated .graphclient/ import packages that package.json does not name.
 nodeLinker: hoisted
 
+# pnpm refuses versions published less than a day ago. For an urgent fix, name the package and version under
+# minimumReleaseAgeExclude.
+
 overrides:
   qr: 0.5.5
   # Optional parts of the GraphQL code generator that nothing here uses. uWebSockets.js, and nan for node-libcurl, come

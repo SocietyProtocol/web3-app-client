@@ -15,6 +15,13 @@ concurrency:
   group: deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
+# Nothing that another run left behind may get into a release.
+cache-mode: none
+
+defaults:
+  run:
+    shell: bash # stops when any part of a pipe fails
+
 jobs:
   ci:
     name: CI
@@ -26,21 +33,19 @@ jobs:
     with:
       mode: smoke
 
-  deploy:
-    # Not a re-run: for AWS that still comes from whoever started the first one, but others can click it too.
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging') && github.run_attempt == 1
-    needs: [ci, e2e]
+  # Runs beside the tests, so it has no rights in AWS.
+  image:
+    name: Image
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.keep.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # No build cache: what other runs leave behind must not get into a release.
       - name: Build
         env:
           PUBLIC_ENV: ${{ github.ref_name == 'main' && vars.PRODUCTION_PUBLIC_ENV || vars.STAGING_PUBLIC_ENV }}
@@ -53,9 +58,43 @@ jobs:
           docker build --tag web:build .
           infra/stack/test.sh web:build
 
+      - name: Pack
+        run: docker save web:build | zstd -T0 > "$RUNNER_TEMP/web.tar.zst"
+
+      - name: Keep for the deploy
+        id: keep
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image
+          path: ${{ runner.temp }}/web.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  deploy:
+    name: Deploy
+    # Not a re-run: for AWS that still comes from whoever started the first one, but others can click it too.
+    if: github.run_attempt == 1
+    needs: [ci, e2e, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.image.outputs.artifact }}
+          path: ${{ runner.temp }}
+
       - name: Push and deploy
         env:
           OUTPOST_ENV: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
           AWS_REGION: ${{ vars.AWS_REGION }}
           AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
-        run: .github/scripts/release.sh
+        run: |
+          zstd --decompress --stdout "$RUNNER_TEMP/web.tar.zst" | docker load
+          .github/scripts/release.sh

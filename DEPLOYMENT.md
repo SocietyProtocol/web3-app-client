@@ -416,8 +416,9 @@ GraphQL errors, or introspection responses without `data.__schema`.
 - **Pull request:** `.github/workflows/ci.yml` (lint, type-check, unit tests) and
   `.github/workflows/e2e.yml` (the hermetic browser tests: `@smoke` plus the spec files the
   pull request changed). Nothing is deployed.
-- **Push to `main` or `staging`:** `.github/workflows/deploy.yml` runs `ci.yml` and the browser smoke tests on the
-  pushed commit, and deploys it (`main` to production, `staging` to staging) only if both pass. The server, its
+- **Push to `main` or `staging`:** `.github/workflows/deploy.yml` runs `ci.yml`, runs the browser smoke tests and builds
+  the image of the pushed commit, all at the same time, and deploys it (`main` to production, `staging` to staging) only
+  if all of them pass. The server, its
   settings, limits per route and outgoing connections are in [infra/stack/README.md](infra/stack/README.md).
 - **Dependencies:** `.github/dependabot.yml` opens pull requests for new versions of the packages that
   answer requests, the images and the actions. Security updates for all other packages need

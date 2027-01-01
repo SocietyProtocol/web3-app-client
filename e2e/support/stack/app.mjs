@@ -84,7 +84,7 @@ export async function ensureBuild({ onChild, build = true } = {}) {
     return { stamp, built: false, ms: 0 };
   }
   const started = Date.now();
-  const env = { ...baseEnv(), ...APP_BUILD_ENV, NODE_OPTIONS: "--max-old-space-size=4096" };
+  const env = { ...baseEnv(), ...APP_BUILD_ENV, NODE_OPTIONS: "--max-old-space-size=4096", TYPES_CHECKED_APART: "1" };
   const options = { cwd: REPO_DIR, env, onChild };
   // The same three steps as `pnpm build`, without needing pnpm on the PATH.
   await run("app-codegen-persisted", process.execPath, ["scripts/generate-persisted-graphql.mjs"], options);

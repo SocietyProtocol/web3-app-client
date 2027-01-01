@@ -12,6 +12,8 @@ COPY .env.production .env.production
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXT_OUTPUT_STANDALONE=1
+# ci.yml checks them, and nothing is deployed without it.
+ENV TYPES_CHECKED_APART=1
 ENV NODE_OPTIONS=--max-old-space-size=4096
 
 # graphclient build reads the process environment. Next loads .env.production

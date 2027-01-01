@@ -725,40 +725,40 @@ runs for pull requests from forks. It never deploys anything itself.
 
 | Event | Tests |
 |---|---|
-| Pull request | The `@smoke` tests, plus every test of a spec file the pull request added or changed (`support/ci/pr-grep.mjs` turns the changed files into one `--grep`). |
+| Pull request into `staging` | The `@smoke` tests, plus every test of a spec file the pull request added or changed (`support/ci/pr-grep.mjs` turns the changed files into one `--grep`). |
+| Pull request into `main`, every night | Everything. |
 | Push to `main` or `staging` | The `@smoke` tests. Started by `deploy.yml` (see "Tests before a deploy"), not by a trigger of its own. |
-| Run by hand (`workflow_dispatch`) | Everything, with the number of workers you enter. |
+| Run by hand (`workflow_dispatch`) | Everything or `@smoke`, with the number of workers you enter for everything. |
 
-`@unverified` tests run in none of them. A pull request that changes only app code or the
-suite's support code runs the smoke tests only; the full set follows on the push to `main`
-or `staging`, before that commit is deployed. Cached
-between runs: `e2e/aa-stack/node_modules`, Chromium
-(`~/.cache/ms-playwright`) and the Next compiler cache (`.next/cache`). The app is still
-built from the commit's sources every time. A failed run keeps the HTML report and the
-stack's logs for a week. In CI a failed test is retried twice, except in
+`@unverified` tests run in none of them. The tests are spread over several runners (Playwright's `--shard`), and each
+builds the app itself from the commit's sources; nothing is cached between runs. The `@smoke` shards split only
+`hermetic`, because the many short `api` tests would upset the balance; the last shard, the one with the least to do,
+also runs `api` and `hermetic-serial`. A command that finds no test fails, so a mistyped tag cannot let a deploy through.
+Only `hermetic-timetravel` in a pull request may find none: it has no `@smoke` test.
+
+A failed run keeps the HTML report and the stack's logs for two weeks. In CI a failed test is retried twice, except in
 `hermetic-timetravel`, which is never retried: after its clock jump the stack cannot sponsor
 writes any more, so a retry could only fail again, on its own persona seeding. Retries in CI
 make a test that passes on the second try "flaky" in the report; read those, they are not
 green.
 
-There is no sharding: every shard would build the app again, and one runner has the cores
-for a few workers with a stack each. `E2E_WORKERS` stays at 1 in CI until several workers
-have been proven green there (run the workflow by hand with a number to try it). The
-workflow takes 1 to 4 and no more than the runner has cores (`ubuntu-24.04` on a public
-repository has four); more would show up as timeouts and killed processes that look like
+`E2E_WORKERS` stays at 1 in CI until several workers
+have been proven green there (run the workflow by hand with a number to try it). Use no more than the runner has cores
+(`ubuntu-24.04` on a public repository has four); more would show up as timeouts and killed processes that look like
 flaky tests.
 
-The projects depend on each other (see "Run it"), so one test of `hermetic` that stays red
-skips `hermetic-serial` and `hermetic-timetravel` in that run, and the commit is not deployed.
+Any test that stays red keeps the commit from being deployed.
 
 ### Tests before a deploy
 
 `.github/workflows/deploy.yml` is the only workflow a push to `main` or `staging` starts.
 It calls `ci.yml` (lint, type-check, unit tests) and `e2e.yml` (this suite, the `@smoke` tests) as
-reusable workflows on the pushed commit, and its deploy job runs only when both succeed for
-that same commit. A red, cancelled or skipped test run means no deploy. `ci.yml` and `e2e.yml`
+reusable workflows on the pushed commit and builds the image beside them. Its deploy job runs only when all three
+succeed for that same commit. A red, cancelled or skipped test run means no deploy. `ci.yml` and `e2e.yml`
 keep their own `pull_request` trigger, so a pull request still gets both, without a deploy.
 
+- **The tested build and the shipped one** come from the same commit, lock file and bundler, but are two builds: the
+  suite's has dummy public values and the mark that allows its test switches, which no deployment may have.
 - **Pull requests** cancel their older runs when a new commit is pushed to them.
 - **One run per branch at a time**, never cancelled half-way. A second push to the same branch
   waits; a third replaces the second in that queue, and the replaced commit is not deployed.

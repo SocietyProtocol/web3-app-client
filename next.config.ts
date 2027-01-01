@@ -39,6 +39,8 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: "1kb",
     // Some pictures are decoded as a whole, 4 bytes a pixel: 64 MB at most. Larger ones are passed on as they are.
     imgOptMaxInputPixels: 16_000_000,
+    // Every release is built from nothing, so writing a cache would only cost time.
+    turbopackFileSystemCacheForBuild: false,
   },
   headers: async () => [
     {
@@ -68,6 +70,8 @@ const nextConfig: NextConfig = {
     "node-libcurl",
     "@whatwg-node/fetch",
   ],
+  // Set by the builds that run beside `pnpm type-check` (Dockerfile, e2e/support/stack/app.mjs), not after it.
+  typescript: { ignoreBuildErrors: process.env.TYPES_CHECKED_APART === "1" },
   turbopack: {
     // CommonJS, because Turbopack refuses a name that an ES module does not export.
     resolveAlias: Object.fromEntries(optionalWalletModules.map((name) => [name, "./src/lib/empty-module.cjs"])),

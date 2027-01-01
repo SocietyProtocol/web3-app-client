@@ -4,7 +4,8 @@ One deploy is one small release image. It holds `compose.yml`, `settings.txt`, `
 names the app image by digest. The server gets only the digest of that release image. The scripts on the server, which
 fetch the settings, start the release and go back when it fails, are not in this repo.
 
-The workflow runs `test.sh` on the built image before anything is pushed. It needs only Docker.
+The workflow builds the image and runs `test.sh` on it beside the other tests, without any rights in AWS. Only when all
+of them have passed does the next job push that same image and deploy it. `test.sh` needs only Docker.
 
 ## Deploying
 

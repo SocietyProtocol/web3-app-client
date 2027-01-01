@@ -21,8 +21,10 @@ Variables of the repo (Settings > Secrets and variables > Actions > Variables). 
 
 | Name | Value |
 | :-- | :-- |
-| `AWS_REGION`, `AWS_ACCOUNT_ID` | |
+| `AWS_REGION` | |
 | `STAGING_PUBLIC_ENV`, `PRODUCTION_PUBLIC_ENV` | The `NEXT_PUBLIC_*` lines of `.env.example`. Every visitor can read them in the browser. Any other line is refused. |
+
+`AWS_ACCOUNT_ID` is a secret of the repo (the tab beside it), only so that GitHub masks it in the deploy logs.
 
 The deploy role `outpost-<environment>-web-deploy` accepts only `deploy.yml` on the right branch.
 

@@ -4,11 +4,11 @@ name: Browser tests
 # local chain and fakes. It needs no secret, so it also runs for pull requests
 # from forks. It never deploys anything.
 #
-#   PR into staging        fast mode: @smoke + specs changed in the PR (~4-5m)
-#   PR into main           full mode: 4-way sharded api+hermetic + parallel serial/timetravel (~6-7m)
-#   push deploy (called)   smoke mode: @smoke across all projects (~4m)
-#   nightly schedule       full mode: every test across 4 parallel shards + serial/timetravel
-#   workflow_dispatch      manual full or smoke run
+#   PR into staging        @smoke + specs changed in the PR
+#   PR into main           every test
+#   push deploy (called)   @smoke
+#   nightly schedule       every test
+#   workflow_dispatch      every test or @smoke
 on:
   pull_request:
   schedule:
@@ -37,53 +37,21 @@ on:
 permissions:
   contents: read
 
-# Newer commits cancel obsolete PR and staging runs immediately so back-to-back
-# staging merges never pile up in a 15-minute queue. Main push runs stay
-# non-cancellable.
+# A newer commit of a pull request cancels the run of the older one. Every other run stands alone.
 concurrency:
-  group: e2e-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref_name == 'staging' }}
+  group: e2e-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
-  plan:
-    name: Plan browser test scope
-    runs-on: ubuntu-24.04
-    outputs:
-      mode: ${{ steps.decide.outputs.mode }}
-    steps:
-      - name: Decide fast vs full sharded mode
-        id: decide
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-          INPUT_MODE: ${{ inputs.mode }}
-        run: |
-          if [ "$INPUT_MODE" = "smoke" ]; then
-            mode="fast"
-          elif [ "$INPUT_MODE" = "full" ] && [ "$EVENT" != "pull_request" ]; then
-            mode="full"
-          elif [ "$EVENT" = "schedule" ]; then
-            mode="full"
-          elif [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" = "main" ]; then
-            mode="full"
-          elif [ "$EVENT" = "pull_request" ]; then
-            mode="fast"
-          else
-            mode="full"
-          fi
-          echo "Browser test mode: $mode (event=$EVENT base=$BASE_REF input=$INPUT_MODE)"
-          echo "mode=$mode" >> "$GITHUB_OUTPUT"
-
   fast:
-    name: Browser tests (smoke & changed ${{ matrix.shard }}/2)
-    needs: [plan]
-    if: needs.plan.outputs.mode == 'fast'
+    name: Browser tests (smoke & changed ${{ matrix.shard }}/4)
+    if: inputs.mode == 'smoke' || (github.event_name == 'pull_request' && github.base_ref != 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -94,34 +62,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: yarn
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: corepack enable && pnpm install --frozen-lockfile
 
-      - name: Restore Chromium
-        id: browsers
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
-
+      # The runner has the system libraries Chromium needs.
       - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: yarn playwright install --with-deps chromium
-
-      - name: Install Chromium's system libraries
-        if: steps.browsers.outputs.cache-hit == 'true'
-        run: yarn playwright install-deps chromium
-
-      - name: Restore the Next build cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: .next/cache
-          key: e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
-          restore-keys: |
-            e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
-            e2e-next-${{ runner.os }}-
+        run: pnpm exec playwright install --only-shell chromium
 
       - name: Choose the tests
         id: choose
@@ -137,15 +84,19 @@ jobs:
           fi
           echo "grep=$grep" >> "$GITHUB_OUTPUT"
 
-      - name: Run smoke & changed browser tests (${{ matrix.shard }}/2)
+      - name: Run smoke & changed browser tests (${{ matrix.shard }}/4)
         env:
           E2E_GREP: ${{ steps.choose.outputs.grep }}
+          EVENT: ${{ github.event_name }}
           SHARD: ${{ matrix.shard }}
         run: |
-          yarn playwright test --config e2e/playwright.config.ts --project api --project hermetic --grep "$E2E_GREP" --shard="${SHARD}/2" --pass-with-no-tests
-          if [ "$SHARD" = "2" ]; then
-            yarn playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps --grep "$E2E_GREP" --pass-with-no-tests
-            yarn playwright test --config e2e/playwright.config.ts --project hermetic-timetravel --no-deps --grep "$E2E_GREP" --pass-with-no-tests
+          run() { pnpm exec playwright test --config e2e/playwright.config.ts --grep "$E2E_GREP" "$@"; }
+          run --project hermetic --shard="$SHARD/4"
+          if [ "$SHARD" = 4 ]; then # the shard with the shortest tests
+            run --project api
+            run --project hermetic-serial --no-deps
+            # There is no @smoke test here, only what a pull request changes.
+            if [ "$EVENT" = pull_request ]; then run --project hermetic-timetravel --no-deps --pass-with-no-tests; fi
           fi
 
       - name: Keep the report and the stack's logs of a failed run
@@ -161,8 +112,7 @@ jobs:
 
   sharded:
     name: Browser tests (shard ${{ matrix.shard }}/4)
-    needs: [plan]
-    if: needs.plan.outputs.mode == 'full'
+    if: inputs.mode != 'smoke' && (github.event_name != 'pull_request' || github.base_ref == 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -179,39 +129,18 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: yarn
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: corepack enable && pnpm install --frozen-lockfile
 
-      - name: Restore Chromium
-        id: browsers
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
-
+      # The runner has the system libraries Chromium needs.
       - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: yarn playwright install --with-deps chromium
-
-      - name: Install Chromium's system libraries
-        if: steps.browsers.outputs.cache-hit == 'true'
-        run: yarn playwright install-deps chromium
-
-      - name: Restore the Next build cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: .next/cache
-          key: e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
-          restore-keys: |
-            e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
-            e2e-next-${{ runner.os }}-
+        run: pnpm exec playwright install --only-shell chromium
 
       - name: Run sharded api + hermetic tests (${{ matrix.shard }}/4)
         env:
           E2E_WORKERS: ${{ github.event_name == 'workflow_dispatch' && inputs.workers || '' }}
-        run: yarn playwright test --config e2e/playwright.config.ts --project api --project hermetic --shard=${{ matrix.shard }}/4
+        run: pnpm exec playwright test --config e2e/playwright.config.ts --project api --project hermetic --shard=${{ matrix.shard }}/4
 
       - name: Keep the report and the stack's logs of a failed run
         if: failure()
@@ -226,8 +155,7 @@ jobs:
 
   serial:
     name: Browser tests (serial & timetravel)
-    needs: [plan]
-    if: needs.plan.outputs.mode == 'full'
+    if: inputs.mode != 'smoke' && (github.event_name != 'pull_request' || github.base_ref == 'main')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -240,39 +168,18 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: yarn
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: corepack enable && pnpm install --frozen-lockfile
 
-      - name: Restore Chromium
-        id: browsers
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: e2e-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
-
+      # The runner has the system libraries Chromium needs.
       - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: yarn playwright install --with-deps chromium
-
-      - name: Install Chromium's system libraries
-        if: steps.browsers.outputs.cache-hit == 'true'
-        run: yarn playwright install-deps chromium
-
-      - name: Restore the Next build cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: .next/cache
-          key: e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts', 'tsconfig.json', 'schema.graphql') }}
-          restore-keys: |
-            e2e-next-${{ runner.os }}-${{ hashFiles('yarn.lock') }}-
-            e2e-next-${{ runner.os }}-
+        run: pnpm exec playwright install --only-shell chromium
 
       - name: Run serial & timetravel tests
         run: |
-          yarn playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps
-          yarn playwright test --config e2e/playwright.config.ts --project hermetic-timetravel --no-deps
+          pnpm exec playwright test --config e2e/playwright.config.ts --project hermetic-serial --no-deps
+          pnpm exec playwright test --config e2e/playwright.config.ts --project hermetic-timetravel --no-deps
 
       - name: Keep the report and the stack's logs of a failed run
         if: failure()

@@ -13,4 +13,4 @@ comments, tooling).
 - [ ] A new persisted query, role or contract comes with what the fakes need (builder, seed step, handler)
 - [ ] New controls have an accessible name or a `data-testid`
 - [ ] No sleeps and no CSS-structure locators
-- [ ] `yarn lint`, `yarn type-check` and `yarn test:e2e` pass locally
+- [ ] `pnpm lint`, `pnpm type-check` and `pnpm test:e2e` pass locally

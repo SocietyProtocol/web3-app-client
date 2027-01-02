@@ -20,56 +20,56 @@ const SLUG_MAP: Record<
   { file: string; contentType: string; encoding?: BufferEncoding }
 > = {
   "general-info": {
-    file: "src/copywriting/General Information.md",
+    file: "General Information.md",
     contentType: "text/markdown; charset=utf-8",
     encoding: "utf8",
   },
   "home-faqs": {
-    file: "src/copywriting/Home FAQs.md",
+    file: "Home FAQs.md",
     contentType: "text/markdown; charset=utf-8",
     encoding: "utf8",
   },
   "communities-faqs": {
-    file: "src/copywriting/Communities FAQs.md",
+    file: "Communities FAQs.md",
     contentType: "text/markdown; charset=utf-8",
     encoding: "utf8",
   },
   "badges-faq": {
-    file: "src/copywriting/Badges FAQ.md",
+    file: "Badges FAQ.md",
     contentType: "text/markdown; charset=utf-8",
     encoding: "utf8",
   },
   governance: {
-    file: "src/copywriting/Governance.md",
+    file: "Governance.md",
     contentType: "text/markdown; charset=utf-8",
     encoding: "utf8",
   },
   ico: {
-    file: "src/copywriting/ICO.md",
+    file: "ICO.md",
     contentType: "text/markdown; charset=utf-8",
     encoding: "utf8",
   },
   "spec-token": {
-    file: "src/copywriting/SPEC Token.md",
+    file: "SPEC Token.md",
     contentType: "text/markdown; charset=utf-8",
     encoding: "utf8",
   },
   "referral-program-intro": {
-    file: "src/copywriting/Referral Program Intro.md",
+    file: "Referral Program Intro.md",
     contentType: "text/markdown; charset=utf-8",
     encoding: "utf8",
   },
   "referral-program-faq": {
-    file: "src/copywriting/Referral Program FAQ.md",
+    file: "Referral Program FAQ.md",
     contentType: "text/markdown; charset=utf-8",
     encoding: "utf8",
   },
   "general-info-image.png": {
-    file: "src/copywriting/general-information.png",
+    file: "general-information.png",
     contentType: "image/png",
   },
   "spec-token-distribution.png": {
-    file: "src/copywriting/spec-token-distribution.png",
+    file: "spec-token-distribution.png",
     contentType: "image/png",
   },
 };
@@ -87,7 +87,8 @@ export async function GET(
     return new Response("Not Found", { status: 404 });
   }
 
-  const filePath = join(process.cwd(), entry.file);
+  // The folder is written out here so that the build packs only this folder with the server.
+  const filePath = join(process.cwd(), "src/copywriting", entry.file);
   const data = await readFile(filePath, entry.encoding);
   const responseBody =
     typeof data === "string" && entry.contentType.startsWith("text/markdown")

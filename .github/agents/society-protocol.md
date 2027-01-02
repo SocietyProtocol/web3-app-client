@@ -82,6 +82,6 @@ src/
 
 1. Read relevant existing files before writing new code
 2. Match conventions of the surrounding code exactly
-3. Run `yarn codegen` after changing GraphQL queries
-4. Run `yarn lint` after edits to catch issues early
+3. Run `pnpm codegen` after changing GraphQL queries
+4. Run `pnpm lint` after edits to catch issues early
 5. Check `get_errors` after any file edit

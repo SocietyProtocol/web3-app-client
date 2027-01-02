@@ -10,7 +10,7 @@ import { MAX_STACKS, stackUrls } from "./env/hermetic";
  * hermetic-serial) and stops it when the run ends.
  *
  * The stack is a separate supervisor process (support/stack/cli.mjs up).
- * If one is already running (`yarn test:e2e:stack`), the run uses it and
+ * If one is already running (`pnpm test:e2e:stack`), the run uses it and
  * leaves it running, which saves the start-up time while writing tests.
  *
  * A run with several workers needs one stack per worker (see "Several
@@ -115,7 +115,7 @@ export default async function globalSetup(config: FullConfig) {
   process.env.E2E_RUN_SALT ||= randomBytes(6).toString("hex");
 
   let running = await health();
-  // A stack that is still starting (someone just ran `yarn test:e2e:stack`): wait for it.
+  // A stack that is still starting (someone just ran `pnpm test:e2e:stack`): wait for it.
   for (const started = Date.now(); running && !running.ready && Date.now() - started < START_TIMEOUT_MS; ) {
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     running = await health();
@@ -126,7 +126,7 @@ export default async function globalSetup(config: FullConfig) {
     if (has < stacks) {
       throw new Error(
         `The hermetic stack that is already running has ${has} stack(s), and this run has ${stacks} workers.\n` +
-          `Stop it (\`yarn test:e2e:stack:down\`) and start it with E2E_WORKERS=${stacks}, or run with ${has} worker(s).`,
+          `Stop it (\`pnpm test:e2e:stack:down\`) and start it with E2E_WORKERS=${stacks}, or run with ${has} worker(s).`,
       );
     }
     // Stack 0 is ready before the stacks it starts after itself.
@@ -141,7 +141,7 @@ export default async function globalSetup(config: FullConfig) {
     if (states.some((state) => state.buildStamp !== stamp)) {
       const message =
         "A hermetic stack is already running, but it serves a build of older app sources.\n" +
-        "Stop it with `yarn test:e2e:stack:down` and run again.";
+        "Stop it with `pnpm test:e2e:stack:down` and run again.";
       // For someone who knows the difference does not matter to what they are testing.
       if (process.env.E2E_ALLOW_STALE_STACK !== "1") throw new Error(message);
       console.warn(`[e2e] WARNING: ${message}\n[e2e] continuing because E2E_ALLOW_STALE_STACK=1`);

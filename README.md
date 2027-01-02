@@ -22,7 +22,7 @@ A web client for [Society Protocol](https://society.finance) — a framework for
 ### 1. Prerequisites
 
 - Node.js **18.x** or later
-- Yarn
+- pnpm, through `corepack enable`
 
 ### 2. Environment Variables
 
@@ -56,10 +56,11 @@ cp .env.example .env.local
 
 ```bash
 # Install dependencies
-yarn install
+corepack enable   # pnpm, in the version package.json names
+pnpm install
 
 # Start the development server
-yarn dev
+pnpm dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
@@ -68,13 +69,13 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 | Script            | Description                                           |
 | ----------------- | ----------------------------------------------------- |
-| `yarn dev`        | Explicit GraphQL code-gen + Next.js dev server with hot reload |
-| `yarn build`      | Explicit GraphQL code-gen + production build                   |
-| `yarn start`      | Start the production server                           |
-| `yarn codegen`    | Regenerate the GraphQL client from subgraph schema    |
-| `yarn type-check` | TypeScript type check without emitting                |
-| `yarn lint`       | ESLint                                                |
-| `yarn test`       | Vitest unit tests                                     |
+| `pnpm dev`        | Explicit GraphQL code-gen + Next.js dev server with hot reload |
+| `pnpm build`      | Explicit GraphQL code-gen + production build                   |
+| `pnpm start`      | Start the production server                           |
+| `pnpm codegen`    | Regenerate the GraphQL client from subgraph schema    |
+| `pnpm type-check` | TypeScript type check without emitting                |
+| `pnpm lint`       | ESLint                                                |
+| `pnpm test`       | Vitest unit tests                                     |
 
 ---
 

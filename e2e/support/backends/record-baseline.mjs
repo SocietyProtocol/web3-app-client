@@ -42,7 +42,7 @@ export async function recordBaseline() {
     `${JSON.stringify(
       {
         _about:
-          "Subgraph fake baseline, recorded by `yarn test:e2e:baseline` from on-chain logs only. Do not edit by hand.",
+          "Subgraph fake baseline, recorded by `pnpm test:e2e:baseline` from on-chain logs only. Do not edit by hand.",
         chainId: 11155111,
         forkBlock: FORK_BLOCK,
         source: { contract: CONTRACTS.badges, fromBlock: CONTRACTS.badgesStartBlock, events: handled },

@@ -5,15 +5,16 @@
   "description": "Society Protocol - A framework for creating Synchronized Network States. The future of human coordination.",
   "author": "Society Protocol Foundation",
   "license": "MIT",
+  "packageManager": "pnpm@12.11.2",
   "scripts": {
-    "dev": "yarn generate:persisted-graphql && GRAPHCLIENT_CODEGEN=1 graphclient build && next dev",
-    "build": "yarn generate:persisted-graphql && GRAPHCLIENT_CODEGEN=1 graphclient build && next build --webpack",
+    "dev": "pnpm generate:persisted-graphql && GRAPHCLIENT_CODEGEN=1 graphclient build && next dev",
+    "build": "pnpm generate:persisted-graphql && GRAPHCLIENT_CODEGEN=1 graphclient build && next build",
     "start": "next start",
     "lint": "eslint .",
-    "codegen": "yarn generate:persisted-graphql && GRAPHCLIENT_CODEGEN=1 graphclient build",
+    "codegen": "pnpm generate:persisted-graphql && GRAPHCLIENT_CODEGEN=1 graphclient build",
     "export:schema": "node scripts/export-schema.mjs",
     "generate:persisted-graphql": "node scripts/generate-persisted-graphql.mjs",
-    "type-check": "tsc --noEmit && tsc --noEmit -p e2e/tsconfig.json",
+    "type-check": "next typegen && tsc --noEmit && tsc --noEmit -p e2e/tsconfig.json",
     "test": "vitest",
     "test:e2e": "playwright test --config e2e/playwright.config.ts --project api --project hermetic --project hermetic-serial --project hermetic-timetravel",
     "test:e2e:smoke": "playwright test --config e2e/playwright.config.ts --project api --project hermetic --project hermetic-serial --project hermetic-timetravel --grep @smoke",
@@ -67,8 +68,5 @@
     "eslint-config-next": "16.5.3",
     "typescript": "^5",
     "vitest": "^1.0.0"
-  },
-  "resolutions": {
-    "qr": "0.5.5"
   }
 }

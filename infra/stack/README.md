@@ -4,12 +4,17 @@ One deploy is one small release image. It holds `compose.yml`, `settings.txt`, `
 names the app image by digest. The server gets only the digest of that release image. The scripts on the server, which
 fetch the settings, start the release and go back when it fails, are not in this repo.
 
-The workflow runs `test.sh` on the built image before anything is pushed. It needs only Docker.
+The workflow builds the image and runs `test.sh` on it beside the other tests, without any rights in AWS. Only when all
+of them have passed does the next job push that same image and deploy it. `test.sh` needs only Docker.
 
 ## Deploying
 
 `.github/workflows/deploy.yml` starts with every push: `staging` deploys to staging, `main` to production, each only
-after the checks and the browser smoke tests. To repeat a deploy: Actions > **Deploy to the app server** > Run workflow. The stack `graph` has to run on that server first, because it owns the network `outpost-graph`, and its
+after the checks and the browser smoke tests. To repeat a deploy: Actions > **Deploy to the app server** > Run workflow. "Re-run jobs" never deploys and ends with an
+error that says so. Deploys of one branch wait for each other, and a commit that is no longer the newest of its branch
+by then is not deployed: the run says so and stays green. When the newest one fails its tests, neither goes live.
+
+The stack `graph` has to run on that server first, because it owns the network `outpost-graph`, and its
 gateway has to accept the query `BadgeDetails` before this app is released: until then
 badge pages show an error.
 

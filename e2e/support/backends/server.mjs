@@ -385,7 +385,7 @@ function createSubgraphFake({ s3Objects }) {
       const file = baselineFile();
       if (!fs.existsSync(file)) {
         throw new Error(
-          `No subgraph baseline for fork block ${FORK_BLOCK} (${file}).\nRecord it with: yarn test:e2e:baseline`,
+          `No subgraph baseline for fork block ${FORK_BLOCK} (${file}).\nRecord it with: pnpm test:e2e:baseline`,
         );
       }
       const baseline = JSON.parse(fs.readFileSync(file, "utf8"));

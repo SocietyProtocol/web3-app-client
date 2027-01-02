@@ -12,19 +12,26 @@ on:
 permissions:
   contents: read
 
-# A newer commit of a pull request cancels the run of the older one. Runs
-# called for a push are never cancelled once started, so every pushed commit
-# gets a verdict; a queued one is still replaced by a newer push, and its
-# deploy is then skipped, never run untested.
+# A newer commit of a pull request cancels the run of the older one. Every other run stands alone.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref_name == 'staging' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   static:
-    name: Lint, type-check and unit tests
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Lint
+            run: pnpm lint
+          - name: Type-check
+            run: pnpm type-check
+          - name: Unit tests
+            run: pnpm exec vitest run
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       # Placeholder, not a real endpoint. The Graph Client codegen reads this
@@ -38,24 +45,17 @@ jobs:
         with:
           # Same major as the Dockerfile.
           node-version: 22
-          cache: yarn
 
       - name: Install dependencies
-        run: yarn install --frozen-lockfile
+        run: corepack enable && pnpm install --frozen-lockfile
 
       # Writes .graphclient/ (imported by the app, not checked in) and the
       # persisted query list.
       - name: Generate GraphQL code
-        run: yarn codegen
+        run: pnpm codegen
 
       - name: Generated persisted queries are up to date
         run: git diff --exit-code -- src/lib/persisted-graphql.generated.ts
 
-      - name: Lint
-        run: yarn lint
-
-      - name: Type-check
-        run: yarn type-check
-
-      - name: Unit tests
-        run: yarn vitest run
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}

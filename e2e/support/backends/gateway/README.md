@@ -16,7 +16,7 @@ gateway refuses fails here too. Before, the fake answered everything, and the me
 | `source.json` | The ref and commit it was copied from, its sha256, and the gateway commit whose validation code `policy.mjs` ports. |
 | `policy.mjs` | A port of the gateway's request checks (`parseGraphQLRequest`, `canonicalizeApprovedDocument`, `validateVariables`). Same messages, same order. |
 | `refresh.mjs` | Copies the registry from a subgraph checkout and refuses to when the gateway's validation code changed since the port. |
-| `policy.test.mjs` | Unit tests (`yarn test`): the port against the gateway's own test cases, the snapshot against the app's persisted documents, and the filters the app builds (members, accounts, badges, communities) against the policy. |
+| `policy.test.mjs` | Unit tests (`pnpm test`): the port against the gateway's own test cases, the snapshot against the app's persisted documents, and the filters the app builds (members, accounts, badges, communities) against the policy. |
 
 ## Why a snapshot, and not a fetch at stack start
 
@@ -44,11 +44,11 @@ When the gateway's registry changes (a gateway fix, a new persisted query), with
 
 ```
 git -C ../web3-app-subgraph fetch origin
-yarn test:e2e:gateway-snapshot                          # copies origin/staging
-yarn test:e2e:gateway-snapshot --ref origin/main        # another ref
-yarn test:e2e:gateway-snapshot --subgraph /path/to/web3-app-subgraph
-yarn test:e2e:gateway-snapshot --check                  # changes nothing; exit 1 if behind
-yarn test
+pnpm test:e2e:gateway-snapshot                          # copies origin/staging
+pnpm test:e2e:gateway-snapshot --ref origin/main        # another ref
+pnpm test:e2e:gateway-snapshot --subgraph /path/to/web3-app-subgraph
+pnpm test:e2e:gateway-snapshot --check                  # changes nothing; exit 1 if behind
+pnpm test
 ```
 
 Commit `registry.cjs` and `source.json` together, with the test changes the new policy

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 // RainbowKit pulls Coinbase CDP, which statically imports optional x402/Solana
-// peers the Outpost does not use. Next 16 Turbopack fails the build on those.
+// peers the Outpost does not use and does not install.
 const optionalWalletModules = [
   "@x402/core",
   "@x402/core/client",
@@ -39,6 +39,8 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: "1kb",
     // Some pictures are decoded as a whole, 4 bytes a pixel: 64 MB at most. Larger ones are passed on as they are.
     imgOptMaxInputPixels: 16_000_000,
+    // Every release is built from nothing, so writing a cache would only cost time.
+    turbopackFileSystemCacheForBuild: false,
   },
   headers: async () => [
     {
@@ -68,18 +70,11 @@ const nextConfig: NextConfig = {
     "node-libcurl",
     "@whatwg-node/fetch",
   ],
-  webpack: (config) => {
-    config.resolve = config.resolve ?? {};
-    const existing = config.resolve.alias;
-    const alias: Record<string, string | false> =
-      existing && !Array.isArray(existing)
-        ? { ...(existing as Record<string, string | false>) }
-        : {};
-    for (const name of optionalWalletModules) {
-      alias[name] = false;
-    }
-    config.resolve.alias = alias;
-    return config;
+  // Set by the builds that run beside `pnpm type-check` (Dockerfile, e2e/support/stack/app.mjs), not after it.
+  typescript: { ignoreBuildErrors: process.env.TYPES_CHECKED_APART === "1" },
+  turbopack: {
+    // CommonJS, because Turbopack refuses a name that an ES module does not export.
+    resolveAlias: Object.fromEntries(optionalWalletModules.map((name) => [name, "./src/lib/empty-module.cjs"])),
   },
 };
 

@@ -1,6 +1,6 @@
 // The app's persisted BadgeDetails document, run against the subgraph fake (which
 // applies graph-node's default of 100 rows to a list without `first`).
-// Unit tests: they run with vitest (`yarn test`), not with Playwright.
+// Unit tests: they run with vitest (`pnpm test`), not with Playwright.
 import { describe, expect, it } from "vitest";
 import { PERSISTED_GRAPH_DOCUMENTS } from "@/lib/persisted-graphql.generated";
 import { badgeCreatorTag } from "@/components/Badges/badgeCreator";

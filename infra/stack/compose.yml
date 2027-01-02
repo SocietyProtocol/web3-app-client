@@ -2,6 +2,9 @@
 # The stack "graph" must be on the same server: it owns the network outpost-graph.
 name: web
 
+# Seconds a deploy waits for this release to start. The server reads this line.
+x-start-limit: 120
+
 x-service: &service
   restart: unless-stopped
   read_only: true
@@ -11,6 +14,14 @@ x-service: &service
   logging:
     driver: local
     options: { max-size: 10m, max-file: '5' }
+
+# Each check starts a program in the container, so they are frequent only until the service has started.
+x-healthcheck: &healthcheck
+  interval: 5m
+  timeout: 5s
+  retries: 3
+  start_period: 3m # longer than x-start-limit: after it, a slow start is looked at only every 5 minutes
+  start_interval: 3s
 
 services:
   # Limits and allowances are counted in memory, so this must stay one container.
@@ -30,12 +41,8 @@ services:
     # Resized pictures. In memory, because only there Docker can limit the size. Next.js uses at most half of it.
     tmpfs: '/app/.next/cache:size=32m,uid=1000,mode=0700'
     healthcheck:
+      <<: *healthcheck
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-      interval: 15s
-      timeout: 5s
-      retries: 4
-      start_period: 60s
-      start_interval: 2s
 
   cloudflared:
     <<: *service
@@ -44,11 +51,8 @@ services:
     env_file: [{ path: env/cloudflared.env, format: raw }]
     mem_limit: 96m
     healthcheck:
+      <<: *healthcheck
       test: [CMD, cloudflared, tunnel, --metrics, '127.0.0.1:20241', ready]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
 
 networks:
   default: # the way out; README.md lists where to

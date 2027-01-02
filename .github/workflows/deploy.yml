@@ -70,7 +70,7 @@ jobs:
     name: Deploy
     needs: [ci, e2e, image]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120 # longer than release.sh waits
     # One after the other. All of them wait, because a run that is no longer the newest must not push out the newest.
     concurrency:
       group: deploy-${{ github.ref_name }}
